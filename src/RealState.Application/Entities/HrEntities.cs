@@ -71,6 +71,11 @@ public class Employee : AuditableEntity, ITenantEntity
 {
     public Guid TenantId { get; set; }
 
+    /// <summary>
+    /// Employee code (كود الموظف) — editable and unique per tenant. Left empty on save it takes the employee's Id
+    /// (existing employees were filled the same way by the EmployeeCode migration).
+    /// </summary>
+    public string Code { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public string? Phone { get; set; }
     public string? Email { get; set; }
@@ -200,4 +205,75 @@ public class Reward : AuditableEntity, ITenantEntity
 
     public PayStatus Status { get; set; } = PayStatus.NotPaid;
     public Guid? ExpenseTxnId { get; set; }       // the payout expense transaction (cash)
+}
+
+/// <summary>
+/// An HR variable type defined in HR settings (المتغيرات) — e.g. خصم، جزاء، بونص، مأمورية — with its effect on the
+/// employee's due: addition (+) or deduction (−).
+/// </summary>
+public class HrVariable : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public HrVariableEffect Effect { get; set; } = HrVariableEffect.Addition;
+    /// <summary>Inactive variables stay on old entries but can't be chosen for new ones.</summary>
+    public bool IsActive { get; set; } = true;
+    public string? Notes { get; set; }
+}
+
+/// <summary>A variable recorded for an employee (متغير موظف) — numbered VAR-{year}{4-digit seq}.</summary>
+public class EmployeeVariable : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public int Number { get; set; }
+    /// <summary>Date and time entered by the user (default now).</summary>
+    public DateTime Date { get; set; }
+
+    public Guid EmployeeId { get; set; }
+    public Employee? Employee { get; set; }
+
+    public Guid HrVariableId { get; set; }
+    public HrVariable? Variable { get; set; }
+    /// <summary>The variable's effect when the entry was saved — editing the variable later doesn't rewrite history.</summary>
+    public HrVariableEffect Effect { get; set; }
+
+    /// <summary>Always positive — the sign comes from <see cref="Effect"/>.</summary>
+    public decimal Amount { get; set; }
+    public string? Notes { get; set; }
+}
+
+/// <summary>
+/// Per-tenant salary settings (single row): the salary month start day and how to read the attendance sheet
+/// (Excel column letters for code / check in / check out, optional date column, 12- or 24-hour times).
+/// Imported sheet rows are linked to employees by <see cref="Employee.Code"/>.
+/// </summary>
+public class SalarySetting : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    /// <summary>Day of month the salary month starts on (1–28), e.g. 26 → 26/10 … 25/11.</summary>
+    public int MonthStartDay { get; set; } = 1;
+
+    /// <summary>Sheet column letters (A, B, … AZ).</summary>
+    public string SheetCodeColumn { get; set; } = "A";
+    public string SheetCheckInColumn { get; set; } = "B";
+    public string SheetCheckOutColumn { get; set; } = "C";
+    /// <summary>Optional column letter — when empty the date is read from the check-in / check-out cells (date + time).</summary>
+    public string? SheetDateColumn { get; set; }
+    public AttendanceTimeFormat SheetTimeFormat { get; set; } = AttendanceTimeFormat.H24;
+}
+
+/// <summary>One attendance punch (حضور / انصراف) of an employee on a date — entered manually or imported from the sheet.</summary>
+public class AttendanceRecord : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public Guid EmployeeId { get; set; }
+    public Employee? Employee { get; set; }
+    /// <summary>The employee's code when the punch was recorded (the sheet links by it).</summary>
+    public string EmployeeCode { get; set; } = string.Empty;
+    /// <summary>The work day (date only).</summary>
+    public DateTime Date { get; set; }
+    public AttendanceDirection Direction { get; set; }
+    /// <summary>Time of day of the punch.</summary>
+    public TimeSpan Time { get; set; }
+    public AttendanceSource Source { get; set; } = AttendanceSource.Manual;
 }

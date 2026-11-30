@@ -85,6 +85,10 @@ public class ApplicationDbContext
     public DbSet<Advance> Advances => Set<Advance>();
     public DbSet<AdvanceRepayment> AdvanceRepayments => Set<AdvanceRepayment>();
     public DbSet<Reward> Rewards => Set<Reward>();
+    public DbSet<HrVariable> HrVariables => Set<HrVariable>();
+    public DbSet<EmployeeVariable> EmployeeVariables => Set<EmployeeVariable>();
+    public DbSet<SalarySetting> SalarySettings => Set<SalarySetting>();
+    public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
     public DbSet<SaleContract> SaleContracts => Set<SaleContract>();
     public DbSet<Installment> Installments => Set<Installment>();
     public DbSet<Safe> Safes => Set<Safe>();
@@ -98,6 +102,7 @@ public class ApplicationDbContext
     public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
     public DbSet<Contractor> Contractors => Set<Contractor>();
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
+    public DbSet<WorkOrderItem> WorkOrderItems => Set<WorkOrderItem>();
     public DbSet<WorkOrderLog> WorkOrderLogs => Set<WorkOrderLog>();
     public DbSet<WorkOrderPayment> WorkOrderPayments => Set<WorkOrderPayment>();
     public DbSet<StageDefinition> StageDefinitions => Set<StageDefinition>();
@@ -366,6 +371,7 @@ public class ApplicationDbContext
         // payments restrict (deletes handled in code).
         builder.Entity<WorkOrder>().HasOne(o => o.Contractor).WithMany().HasForeignKey(o => o.ContractorId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<WorkOrder>().HasOne(o => o.Project).WithMany().HasForeignKey(o => o.ProjectId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<WorkOrderItem>().HasOne(i => i.Order).WithMany(o => o.Items).HasForeignKey(i => i.WorkOrderId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<WorkOrderLog>().HasOne(l => l.Order).WithMany().HasForeignKey(l => l.WorkOrderId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<WorkOrderPayment>().HasOne(p => p.Contractor).WithMany().HasForeignKey(p => p.ContractorId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<WorkOrderPayment>().HasOne(p => p.Order).WithMany().HasForeignKey(p => p.WorkOrderId).OnDelete(DeleteBehavior.Restrict);
@@ -381,12 +387,29 @@ public class ApplicationDbContext
         builder.Entity<Employee>().HasOne(e => e.Branch).WithMany().HasForeignKey(e => e.BranchId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<Branch>().HasIndex(b => new { b.TenantId, b.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
         builder.Entity<Employee>().HasOne(e => e.JobRole).WithMany().HasForeignKey(e => e.JobRoleId).OnDelete(DeleteBehavior.Restrict);
+        // Employee code — unique per tenant among live employees (defaults to the Id when left empty).
+        builder.Entity<Employee>().Property(e => e.Code).HasMaxLength(50).IsRequired();
+        builder.Entity<Employee>().HasIndex(e => new { e.TenantId, e.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
         builder.Entity<EmployeeAttachment>().HasOne(a => a.Employee).WithMany(e => e.Attachments).HasForeignKey(a => a.EmployeeId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<Vacation>().HasOne(v => v.Employee).WithMany().HasForeignKey(v => v.EmployeeId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<LeaveRequest>().HasOne(l => l.Employee).WithMany().HasForeignKey(l => l.EmployeeId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<Advance>().HasOne(a => a.Employee).WithMany().HasForeignKey(a => a.EmployeeId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<AdvanceRepayment>().HasOne(r => r.Advance).WithMany(a => a.Repayments).HasForeignKey(r => r.AdvanceId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<Reward>().HasOne(r => r.Employee).WithMany().HasForeignKey(r => r.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+        // Variables (المتغيرات) — a variable type used by entries can't be deleted; entry numbers are unique per tenant.
+        builder.Entity<HrVariable>().Property(v => v.Name).HasMaxLength(150);
+        builder.Entity<EmployeeVariable>().HasOne(v => v.Employee).WithMany().HasForeignKey(v => v.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<EmployeeVariable>().HasOne(v => v.Variable).WithMany().HasForeignKey(v => v.HrVariableId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<EmployeeVariable>().HasIndex(v => new { v.TenantId, v.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+        // Salary settings (one row per tenant) + attendance punches (looked up by employee and day).
+        builder.Entity<SalarySetting>().Property(s => s.SheetCodeColumn).HasMaxLength(100);
+        builder.Entity<SalarySetting>().Property(s => s.SheetCheckInColumn).HasMaxLength(100);
+        builder.Entity<SalarySetting>().Property(s => s.SheetCheckOutColumn).HasMaxLength(100);
+        builder.Entity<SalarySetting>().Property(s => s.SheetDateColumn).HasMaxLength(100);
+        builder.Entity<AttendanceRecord>().Property(a => a.EmployeeCode).HasMaxLength(50);
+        builder.Entity<AttendanceRecord>().HasOne(a => a.Employee).WithMany().HasForeignKey(a => a.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<AttendanceRecord>().HasIndex(a => new { a.TenantId, a.EmployeeId, a.Date });
+        builder.Entity<AttendanceRecord>().HasIndex(a => new { a.TenantId, a.Date });
 
         // Tasks — restrict the department/assignee references (deletes handled in code); logs and
         // attachments cascade with their parent task.
@@ -408,6 +431,7 @@ public class ApplicationDbContext
         builder.Entity<BalanceAdjustment>().HasIndex(a => new { a.TenantId, a.Number });
         builder.Entity<BalanceAdjustment>().HasIndex(a => a.CustomerId);
         builder.Entity<BalanceAdjustment>().HasIndex(a => a.SupplierId);
+        builder.Entity<BalanceAdjustment>().HasIndex(a => a.ContractorId);
         builder.Entity<MaterialCustodyAttachment>().HasOne(a => a.Custody).WithMany(c => c.Attachments).HasForeignKey(a => a.MaterialCustodyId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<FinancialCustody>().HasOne(c => c.Employee).WithMany().HasForeignKey(c => c.EmployeeId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<FinancialCustody>().HasIndex(c => new { c.TenantId, c.Number });

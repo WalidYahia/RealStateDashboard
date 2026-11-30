@@ -33,7 +33,7 @@
     <table>
         <thead>
             <tr>
-                <th>م</th><th>المشروع</th><th>التاريخ</th><th>البيان</th><th>الوحدة</th><th>الكمية</th><th>الفئة</th>
+                <th>م</th><th>المشروع</th><th>التاريخ</th><th>البيان</th><th>الإجمالي</th>
                 <th>نسبة التنفيذ</th><th>المستحق</th><th>التعلية</th><th>الخصومات</th><th>المستحق بعد التعلية</th>
                 <th>الدفعة</th><th>الرصيد</th><th>ملاحظات</th>
             </tr>
@@ -44,7 +44,7 @@
             if (r.Kind == ContractorLedgerKind.PeriodOpening)
             {
                 @* «الرصيد الافتتاحي للفترة»: the balance carried in from before the period — balance only. *@
-                <tr class="period-opening"><td></td><td></td><td>@D(r.Date)</td><td colspan="10">@r.Statement</td><td><strong>@N(r.Balance)</strong></td><td></td></tr>
+                <tr class="period-opening"><td></td><td></td><td>@D(r.Date)</td><td colspan="8">@r.Statement</td><td><strong>@N(r.Balance)</strong></td><td></td></tr>
                 continue;
             }
             var isOrder = r.Kind == ContractorLedgerKind.Order;
@@ -53,9 +53,7 @@
                 <td>@(isOrder ? r.Project : "")</td>
                 <td>@D(r.Date)</td>
                 <td>@r.Statement</td>
-                <td>@(isOrder ? r.Unit : "")</td>
-                <td>@(isOrder ? N(r.Quantity) : "")</td>
-                <td>@(isOrder ? N(r.Rate) : "")</td>
+                <td>@(isOrder ? N(r.Total) : "")</td>
                 <td>@(isOrder ? P(r.ExecutionPercent) : "")</td>
                 <td>@(isOrder ? N(r.Due) : "")</td>
                 <td>@(isOrder ? P(r.UpliftPercent) : "")</td>
@@ -66,10 +64,10 @@
                 <td>@r.Notes</td>
             </tr>
         }
-        @if (Model.Rows.Count == 0) { <tr><td colspan="15">لا توجد حركات في هذه الفترة.</td></tr> }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="13">لا توجد حركات في هذه الفترة.</td></tr> }
         </tbody>
         <tfoot>
-            <tr><th colspan="11" style="text-align:start;">الإجمالي</th><th>@N(Model.TotalObligations)</th><th>@N(Model.TotalPaid)</th><th>@N(Model.ClosingBalance)</th><th></th></tr>
+            <tr><th colspan="9" style="text-align:start;">الإجمالي</th><th>@N(Model.TotalObligations)</th><th>@N(Model.TotalPaid)</th><th>@N(Model.ClosingBalance)</th><th></th></tr>
         </tfoot>
     </table>
     <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>

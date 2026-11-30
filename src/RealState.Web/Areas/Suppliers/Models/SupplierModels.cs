@@ -132,6 +132,10 @@ public class InvoiceFormModel
     [Display(Name = "المشروع")]
     public Guid? ProjectId { get; set; }
 
+    /// <summary>With a project: issue the received stock lines straight to it (automatic إذن صرف). Checked by default.</summary>
+    [Display(Name = "البضاعة تُصرف تلقائيًا من المخزن")]
+    public bool AutoIssueToProject { get; set; } = true;
+
     [Display(Name = "أمر التوريد")]
     public Guid? PurchaseOrderId { get; set; }
 
@@ -200,6 +204,8 @@ public class InvoiceDetailsVm
     public string? CashSafe { get; set; }
     /// <summary>The invoice's automatic goods receipts — the current (posted) one plus any reversed by edits.</summary>
     public List<InvoiceReceiptRef> Receipts { get; set; } = new();
+    /// <summary>The automatic project issues (إذن صرف) — «البضاعة تُصرف تلقائيًا من المخزن».</summary>
+    public List<InvoiceReceiptRef> Issues { get; set; } = new();
     /// <summary>Purchase returns against the invoice (debit notes), oldest first.</summary>
     public List<RealState.Web.Areas.Sales.Models.InvoiceReturnRef> Returns { get; set; } = new();
     public decimal Total => Invoice.Items.Sum(i => i.LineTotal);

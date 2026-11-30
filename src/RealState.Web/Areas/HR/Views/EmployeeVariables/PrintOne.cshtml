@@ -1,0 +1,42 @@
+@model EmployeeVariableRow
+@{
+    Layout = null;
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>متغير VAR-@Model.Number — @Model.Employee</title>
+    <style>
+        body { font-family: "Segoe UI", Tahoma, sans-serif; padding: 24px; color: #111; }
+        h1 { font-size: 19px; text-align: center; margin: 4px 0; }
+        .sub { text-align: center; color: #666; font-size: 12px; margin-bottom: 18px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { border: 1px solid #ccc; padding: 8px 10px; text-align: start; unicode-bidi: plaintext; }
+        th { background: #f2f2f2; width: 200px; }
+        .sign { margin-top: 48px; display: flex; justify-content: space-between; font-size: 13px; }
+        .sign div { width: 40%; text-align: center; border-top: 1px solid #999; padding-top: 6px; }
+        .no-print { margin-bottom: 12px; } @@media print { .no-print { display: none; } }
+    </style>
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <h1>متغير موظف — @Model.Variable</h1>
+    <div class="sub">VAR-@Model.Number · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")</div>
+    <table>
+        <tr><th>الرقم</th><td>VAR-@Model.Number</td></tr>
+        <tr><th>التاريخ</th><td>@AppCulture.When(Model.Date)</td></tr>
+        <tr><th>الموظف</th><td>@Model.Employee</td></tr>
+        <tr><th>كود الموظف</th><td>@(Model.EmployeeCode ?? "—")</td></tr>
+        <tr><th>المتغير</th><td>@Model.Variable</td></tr>
+        <tr><th>التأثير</th><td>@Model.Effect.Ar()</td></tr>
+        <tr><th>المبلغ</th><td style="font-weight:700;">@Model.Effect.Sign() @N(Model.Amount) ج.م</td></tr>
+        <tr><th>ملاحظات</th><td>@(Model.Notes ?? "—")</td></tr>
+    </table>
+    <div class="sign"><div>توقيع الموظف</div><div>اعتماد الموارد البشرية</div></div>
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>

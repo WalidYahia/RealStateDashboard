@@ -140,6 +140,8 @@ public static class PermissionNames
     public const string ContractingDelete = "Contracting.Delete";
     public const string ContractingPay = "Contracting.Pay";
     public const string ContractingDeletePayment = "Contracting.DeletePayment";   // delete a payment (سند صرف) made on a work order
+    public const string ContractingAdjustBalance = "Contracting.AdjustBalance";     // تسوية رصيد مقاول (up / down, non-cash)
+    public const string ContractingDeleteAdjustment = "Contracting.DeleteAdjustment";
 
     // ----- Human Resources ----- (HR.View already exists in some DBs; keep that exact name to avoid
     // a case-insensitive unique-index collision on the Permissions table)
@@ -342,6 +344,8 @@ public static class PermissionNames
         new PermissionInfo(ContractingDelete, "حذف المقاولين وأوامر الشغل",             GContracting),
         new PermissionInfo(ContractingPay,    "سداد دفعات للمقاولين",                   GContracting),
         new PermissionInfo(ContractingDeletePayment, "حذف دفعات المقاولين (سندات الصرف)", GContracting),
+        new PermissionInfo(ContractingAdjustBalance, "تسوية رصيد المقاول (زيادة / تخفيض)", GContracting),
+        new PermissionInfo(ContractingDeleteAdjustment, "حذف تسوية رصيد المقاول", GContracting),
 
         new PermissionInfo(AccountsView,   "عرض دليل الحسابات ودفتر الأستاذ", GAccounting),
         new PermissionInfo(AccountsManage, "إدارة دليل الحسابات (إضافة/تعديل/ترتيب)", GAccounting),
@@ -476,6 +480,8 @@ public static class PermissionNames
         [CustomersDeleteAdjustment] = CustomersEdit,
         [SuppliersAdjustBalance] = SuppliersEdit,
         [SuppliersDeleteAdjustment] = SuppliersEdit,
+        [ContractingAdjustBalance] = ContractingEdit,
+        [ContractingDeleteAdjustment] = ContractingEdit,
     };
 
     /// <summary>Permissions granted to a TenantAdmin: everything except cross-tenant management.</summary>

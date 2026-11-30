@@ -62,13 +62,8 @@ public class ProjectsReportController : Controller
             }).ToListAsync(ct))
             .ToDictionary(x => x.ProjectId);
 
-        // Expenses charged directly to each project (manual project expenses + supplier-order payments),
-        // matching the project details page.
-        var expenseByProject = (await _db.SafeTransactions
-            .Where(t => t.Type == TxnType.Expense && t.ProjectId != null && ids.Contains(t.ProjectId!.Value))
-            .GroupBy(t => t.ProjectId!.Value)
-            .Select(g => new { ProjectId = g.Key, Sum = g.Sum(x => x.Amount) }).ToListAsync(ct))
-            .ToDictionary(x => x.ProjectId, x => x.Sum);
+        // Expenses charged to each project (movements + purchase invoices), matching the project details page.
+        var expenseByProject = await RealState.Web.Areas.Projects.ProjectExpenses.TotalsAsync(_db, ids, ct);
 
         // Incomes: installment collections are linked to an Installment, not a project — resolve them
         // via Installment → SaleContract → Project. Also honour any income tagged directly with a project.

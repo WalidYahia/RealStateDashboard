@@ -128,6 +128,36 @@
     </table>
 </div>
 
+@if (inv.AutoIssueToProject || Model.Issues.Count > 0)
+{
+<div class="card-tile" style="margin-bottom:14px;">
+    <div class="card-head"><h3>الصرف للمشروع (إذن صرف تلقائي)</h3><span style="color:var(--muted);font-size:12.5px;">البضاعة تُصرف تلقائيًا من المخزن إلى @(Model.Project ?? "المشروع")</span></div>
+    <table class="rs-table">
+        <thead><tr><th>رقم الإذن</th><th>التاريخ</th><th>الحالة</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Issues)
+        {
+            <tr>
+                <td dir="ltr" style="text-align:right;">@r.Number</td>
+                <td dir="ltr" style="text-align:right;">@D(r.Date)</td>
+                <td><span style="color:@(r.Status == InventoryDocStatus.Posted ? "var(--good)" : "var(--muted)");">@St(r.Status)</span></td>
+                <td>
+                    @if (canViewInventory)
+                    {
+                        <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("Details", "GoodsIssues", new { area = "Inventory", id = r.Id })', 'تفاصيل إذن الصرف')">📄 التفاصيل</button>
+                    }
+                </td>
+            </tr>
+        }
+        @if (Model.Issues.Count == 0)
+        {
+            <tr><td colspan="4" style="color:var(--muted)">لا توجد أصناف مخزنية في هذه الفاتورة — لم يُنشأ إذن صرف.</td></tr>
+        }
+        </tbody>
+    </table>
+</div>
+}
+
 @if (hasReturns || (canReturn && returnable))
 {
     <div class="card-tile" style="margin-bottom:14px;">

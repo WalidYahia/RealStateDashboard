@@ -120,6 +120,10 @@ public class PurchaseInvoice : AuditableEntity, ITenantEntity
     public InvoicePaymentType PaymentType { get; set; } = InvoicePaymentType.Credit;
     public Guid? CashSafeId { get; set; }
 
+    /// <summary>«البضاعة تُصرف تلقائيًا من المخزن»: with a project, the stock-tracked lines received by the invoice's
+    /// goods receipt are issued straight to the project by an automatic goods issue (<see cref="GoodsIssue.PurchaseInvoiceId"/>).</summary>
+    public bool AutoIssueToProject { get; set; }
+
     public ICollection<PurchaseInvoiceItem> Items { get; set; } = new List<PurchaseInvoiceItem>();
     public ICollection<SupplierPayment> Payments { get; set; } = new List<SupplierPayment>();
 

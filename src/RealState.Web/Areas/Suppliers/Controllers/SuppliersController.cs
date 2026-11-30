@@ -173,6 +173,8 @@ public class SuppliersController : Controller
         ViewData["Detailed"] = detailed;
         ViewData["CanPay"] = Can(PermissionNames.SuppliersPay);
         ViewData["CanViewInvoices"] = Can(PermissionNames.PurchaseInvoicesView);
+        // The whole account's balance (not the filtered period) — «سداد» only opens when something is owed to the supplier.
+        ViewData["AccountBalance"] = (await SupplierLedger.BuildAsync(_db, supplier.Id, ct)).Balance;
         return View(await BuildStatementAsync(supplier, from, to, ct));
     }
 
@@ -263,6 +265,7 @@ public class SuppliersController : Controller
         if (supplier is null) return NotFound();
         var model = new AccountVoucherFormModel { PartyId = id, IsSupplier = true };
         await FillVoucherAsync(model, supplier, ct);
+        if (model.Balance <= 0) return PartialView("_NothingToPay", model);
         return PartialView("_AccountVoucherForm", model);
     }
 
@@ -274,6 +277,8 @@ public class SuppliersController : Controller
         var supplier = await _db.Suppliers.FirstOrDefaultAsync(s => s.Id == model.PartyId, ct);
         if (supplier is null) return NotFound();
         model.IsSupplier = true;
+        if ((await SupplierLedger.BuildAsync(_db, supplier.Id, ct)).Balance <= 0)
+            return Json(new { ok = false, error = "رصيد المورد صفر — لا يوجد مستحق للسداد." });
         if (model.SafeId is null || !await _db.Safes.AnyAsync(s => s.Id == model.SafeId && s.IsActive, ct))
             ModelState.AddModelError(nameof(model.SafeId), "اختر خزنة صالحة.");
         else if (model.Amount > 0 && await _guard.CheckWithdrawalAsync(model.SafeId.Value, model.Amount, ct) is string overdraw)

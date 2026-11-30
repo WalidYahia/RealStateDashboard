@@ -126,6 +126,13 @@ public class PurchaseReturnsController : Controller
         var products = await _db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
 
         if (lines.Count == 0) ModelState.AddModelError(string.Empty, "أدخل كمية مرتجعة لصنف واحد على الأقل.");
+        // «البضاعة تُصرف تلقائيًا من المخزن»: the invoice's stock lines already left the warehouse for the project, so
+        // returning them from the warehouse would take other stock (or fail).
+        if (products.Values.Any(p => p.TrackInventory)
+            && await _db.GoodsIssues.Where(i => i.PurchaseInvoiceId == inv.Id && i.Status == InventoryDocStatus.Posted).Select(i => (int?)i.Number).FirstOrDefaultAsync(ct) is int issueNo)
+            ModelState.AddModelError(string.Empty,
+                $"الأصناف المخزنية في هذه الفاتورة صُرفت تلقائيًا للمشروع (إذن الصرف {issueNo}) فلم تعد في المخزن — " +
+                "عدّل الفاتورة وألغِ «البضاعة تُصرف تلقائيًا من المخزن» أولًا لإعادتها إلى المخزن، ثم سجّل المرتجع.");
         foreach (var l in lines)
         {
             if (!invItems.TryGetValue(l.InvoiceItemId, out var it)) { ModelState.AddModelError(string.Empty, "أحد الأسطر لا يخص هذه الفاتورة."); continue; }

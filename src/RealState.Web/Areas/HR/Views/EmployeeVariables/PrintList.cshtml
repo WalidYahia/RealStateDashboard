@@ -1,0 +1,58 @@
+@model EmployeeVariableListVm
+@{
+    Layout = null;
+    string D(DateTime? d) => AppCulture.When(d);   // date + time
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+    var add = Model.Rows.Where(r => r.Effect == HrVariableEffect.Addition).Sum(r => r.Amount);
+    var ded = Model.Rows.Where(r => r.Effect == HrVariableEffect.Deduction).Sum(r => r.Amount);
+    var i = 1;
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>متغيرات الموظفين</title>
+    <style>
+        body { font-family: "Segoe UI", Tahoma, sans-serif; padding: 24px; color: #111; }
+        h1 { font-size: 19px; text-align: center; margin: 4px 0; }
+        .sub { text-align: center; color: #666; font-size: 12px; margin-bottom: 16px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+        th, td { border: 1px solid #ccc; padding: 6px 7px; text-align: start; unicode-bidi: plaintext; }
+        th { background: #f2f2f2; }
+        tfoot td { font-weight: 700; background: #f7f7f7; }
+        .plus { color: #127a12; } .minus { color: #b42318; }
+        .no-print { margin-bottom: 12px; } @@media print { .no-print { display: none; } }
+    </style>
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <h1>متغيرات الموظفين</h1>
+    <div class="sub">
+        @if (Model.From.HasValue || Model.To.HasValue) { <text>الفترة @AppCulture.Day(Model.From ?? DateTime.MinValue) — @AppCulture.Day(Model.To ?? DateTime.MaxValue) · </text> }
+        العدد: @Model.Rows.Count · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
+    </div>
+    <table>
+        <thead><tr><th>#</th><th>الرقم</th><th>التاريخ</th><th>الموظف</th><th>المتغير</th><th>التأثير</th><th>المبلغ</th><th>ملاحظات</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td>@i</td><td>VAR-@r.Number</td><td>@D(r.Date)</td><td>@r.Employee</td><td>@r.Variable</td><td>@r.Effect.Ar()</td>
+                <td class="@(r.Effect == HrVariableEffect.Deduction ? "minus" : "plus")">@r.Effect.Sign() @N(r.Amount)</td>
+                <td>@(r.Notes ?? "—")</td>
+            </tr>
+            i++;
+        }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="8">لا توجد متغيرات.</td></tr> }
+        </tbody>
+        <tfoot>
+            <tr><td colspan="6">إجمالي الإضافات (+)</td><td class="plus" colspan="2">@N(add)</td></tr>
+            <tr><td colspan="6">إجمالي الخصومات (−)</td><td class="minus" colspan="2">@N(ded)</td></tr>
+            <tr><td colspan="6">الصافي</td><td colspan="2" dir="ltr" style="text-align:right;">@N(add - ded)</td></tr>
+        </tfoot>
+    </table>
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>

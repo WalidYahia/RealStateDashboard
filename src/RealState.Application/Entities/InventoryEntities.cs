@@ -167,6 +167,11 @@ public class GoodsIssue : AuditableEntity, ITenantEntity
     /// <summary>Set when the issue was created automatically by a purchase return (goods sent back to the supplier);
     /// it is then managed (reversed) only through that return.</summary>
     public Guid? PurchaseReturnId { get; set; }
+    /// <summary>Set when the issue was created automatically by a purchase invoice charged to a project with
+    /// «البضاعة تُصرف تلقائيًا من المخزن»; it is then managed (re-built / reversed) only through that invoice.</summary>
+    public Guid? PurchaseInvoiceId { get; set; }
+    /// <summary>The project the goods were issued to (<see cref="IssueReason.Project"/>) — its cost entry carries the project.</summary>
+    public Guid? ProjectId { get; set; }
     public InventoryDocStatus Status { get; set; } = InventoryDocStatus.Draft;
     public string? Notes { get; set; }
     public List<GoodsIssueLine> Lines { get; set; } = new();

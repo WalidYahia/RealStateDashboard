@@ -44,7 +44,7 @@ public class EmployeesController : Controller
         var roles = await _db.JobRoles.ToDictionaryAsync(r => r.Id, r => r.Name, ct);
         return (await _db.Employees.OrderBy(e => e.FullName).ToListAsync(ct)).Select(e => new EmployeeListItem
         {
-            Id = e.Id, Name = e.FullName, Phone = e.Phone,
+            Id = e.Id, Code = e.Code, Name = e.FullName, Phone = e.Phone,
             Branch = e.BranchId.HasValue ? branches.GetValueOrDefault(e.BranchId.Value, "—") : "—",
             Department = e.DepartmentId.HasValue ? deps.GetValueOrDefault(e.DepartmentId.Value, "—") : "—",
             Role = e.JobRoleId.HasValue ? roles.GetValueOrDefault(e.JobRoleId.Value, "—") : "—",
@@ -78,7 +78,7 @@ public class EmployeesController : Controller
                 : $"{linked.UserName} · {linked.PhoneNumber}";
         return PartialView("_EmployeeForm", await FillAsync(new EmployeeFormModel
         {
-            Id = e.Id, FullName = e.FullName, Phone = e.Phone, AltPhone = e.AltPhone, BirthDate = e.BirthDate,
+            Id = e.Id, Code = e.Code, FullName = e.FullName, Phone = e.Phone, AltPhone = e.AltPhone, BirthDate = e.BirthDate,
             Nationality = e.Nationality, NationalId = e.NationalId, AcademicQualification = e.AcademicQualification,
             CurrentLocation = e.CurrentLocation, Email = e.Email, BranchId = e.BranchId, DepartmentId = e.DepartmentId, JobRoleId = e.JobRoleId,
             HireDate = e.HireDate, EmploymentType = e.EmploymentType, SocialInsurance = e.SocialInsurance,
@@ -94,6 +94,10 @@ public class EmployeesController : Controller
         if (!CanManage()) return Forbid();
         if (model.BranchId is Guid bid && !await _db.Branches.AnyAsync(b => b.Id == bid, ct))
             ModelState.AddModelError(nameof(model.BranchId), "الموقع / الفرع المحدد غير موجود.");
+        // Employee code: unique per tenant (the query filter scopes to the tenant's live employees). Empty = the Id, set below.
+        model.Code = string.IsNullOrWhiteSpace(model.Code) ? null : model.Code.Trim();
+        if (model.Code is not null && await _db.Employees.AnyAsync(x => x.Id != model.Id && x.Code == model.Code, ct))
+            ModelState.AddModelError(nameof(model.Code), "كود الموظف مستخدم لموظف آخر.");
         if (!ModelState.IsValid) return PartialView("_EmployeeForm", await FillAsync(model, ct));
 
         // Only employees in a salesperson-flagged role are salespersons (assignable to customers).
@@ -180,6 +184,8 @@ public class EmployeesController : Controller
 
     private static Employee Apply(Employee e, EmployeeFormModel m)
     {
+        // The Id is assigned when the entity is constructed, so a new employee gets it as the code here too.
+        e.Code = m.Code ?? e.Id.ToString();
         e.FullName = m.FullName; e.Phone = m.Phone; e.AltPhone = m.AltPhone; e.BirthDate = m.BirthDate;
         e.Nationality = m.Nationality; e.NationalId = m.NationalId; e.AcademicQualification = m.AcademicQualification;
         e.CurrentLocation = m.CurrentLocation; e.Email = m.Email; e.BranchId = m.BranchId; e.DepartmentId = m.DepartmentId; e.JobRoleId = m.JobRoleId;

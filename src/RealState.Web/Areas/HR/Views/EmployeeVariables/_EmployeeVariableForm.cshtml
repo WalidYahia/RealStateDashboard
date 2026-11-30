@@ -1,0 +1,55 @@
+@model EmployeeVariableFormModel
+@{
+    var selected = Model.HrVariableId is Guid sv && Model.Effects.TryGetValue(sv, out var se) ? se : (HrVariableEffect?)null;
+}
+<form id="appModalForm" asp-area="Hr" asp-controller="EmployeeVariables" asp-action="Form" method="post">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="Id" />
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    @if (Model.Employees.Count == 0)
+    {
+        <div class="status-message" style="background:rgba(250,178,25,.12);border-color:var(--warning);color:var(--warning);">أضف موظفًا أولًا.</div>
+    }
+    @if (Model.Variables.Count == 0)
+    {
+        <div class="status-message" style="background:rgba(250,178,25,.12);border-color:var(--warning);color:var(--warning);">أضف المتغيرات أولًا من إعدادات الموارد البشرية ← المتغيرات.</div>
+    }
+    <div class="form-grid">
+        <div>
+            <label asp-for="EmployeeId" class="form-label"></label>
+            <select asp-for="EmployeeId" class="form-control" data-searchable asp-items="Model.Employees"><option value="">— اختر الموظف —</option></select>
+            <span asp-validation-for="EmployeeId" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="HrVariableId" class="form-label"></label>
+            <select asp-for="HrVariableId" class="form-control"
+                    onchange="var o=this.options[this.selectedIndex],h=document.getElementById('varEffectHint'),e=o&&o.getAttribute('data-effect');h.textContent=e==='2'?'خصم (−) — يُخصم من مستحقات الموظف':e==='1'?'إضافة (+) — يُضاف إلى مستحقات الموظف':'';h.style.color=e==='2'?'var(--critical)':'var(--good)';">
+                <option value="">— اختر المتغير —</option>
+                @foreach (var o in Model.Variables)
+                {
+                    var eff = Model.Effects.TryGetValue(Guid.Parse(o.Value), out var ef) ? (int)ef : 0;
+                    <option value="@o.Value" data-effect="@eff" selected="@(o.Value == Model.HrVariableId?.ToString())">@o.Text</option>
+                }
+            </select>
+            <span asp-validation-for="HrVariableId" class="field-validation-error"></span>
+            <div id="varEffectHint" style="font-size:12px;margin-top:4px;color:@(selected == HrVariableEffect.Deduction ? "var(--critical)" : "var(--good)");">@(selected switch
+            {
+                HrVariableEffect.Deduction => "خصم (−) — يُخصم من مستحقات الموظف",
+                HrVariableEffect.Addition => "إضافة (+) — يُضاف إلى مستحقات الموظف",
+                _ => ""
+            })</div>
+        </div>
+        <div>
+            <label asp-for="Amount" class="form-label"></label>
+            <input asp-for="Amount" class="form-control" type="number" step="any" min="0" dir="ltr" />
+            <span asp-validation-for="Amount" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Date" class="form-label"></label>
+            <input asp-for="Date" class="form-control" type="datetime-local" dir="ltr" asp-format="{0:yyyy-MM-ddTHH:mm}" />
+            <span asp-validation-for="Date" class="field-validation-error"></span>
+        </div>
+        <div class="full"><label asp-for="Notes" class="form-label"></label><textarea asp-for="Notes" class="form-control" rows="2"></textarea></div>
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:12px;" disabled="@(Model.Employees.Count == 0 || Model.Variables.Count == 0)">💾 حفظ</button>
+</form>

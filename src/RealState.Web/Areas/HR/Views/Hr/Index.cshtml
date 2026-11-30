@@ -3,6 +3,8 @@
     ViewData["Title"] = "إعدادات الموارد البشرية";
     var canManage = ViewData["CanManage"] as bool? ?? false;
     string T(TimeSpan t) => t.ToString(@"hh\:mm");
+    // إعدادات الحضور is hidden for now — flip to true to bring the tab back (its actions are still in HrController).
+    var showAttendance = false;
 }
 <div class="page-head"><h1>إعدادات الموارد البشرية</h1></div>
 
@@ -11,7 +13,84 @@
 <div class="subtabs" style="margin-top:6px;">
     <a class="subtab active" data-tab="org" href="javascript:" onclick="hrTab(event,'org')">الأقسام والوظائف</a>
     <a class="subtab" data-tab="branches" href="javascript:" onclick="hrTab(event,'branches')">المواقع والفروع</a>
-    <a class="subtab" data-tab="att" href="javascript:" onclick="hrTab(event,'att')">إعدادات الحضور</a>
+    <a class="subtab" data-tab="vars" href="javascript:" onclick="hrTab(event,'vars')">المتغيرات</a>
+    <a class="subtab" data-tab="salary" href="javascript:" onclick="hrTab(event,'salary')">إعدادات الرواتب</a>
+    @if (showAttendance)
+    {
+        <a class="subtab" data-tab="att" href="javascript:" onclick="hrTab(event,'att')">إعدادات الحضور</a>
+    }
+</div>
+
+<!-- Tab: salary settings — month start day + attendance sheet columns -->
+<div id="hr-salary" class="hr-tab" style="display:none;">
+    <form asp-action="SaveSalarySettings" method="post">
+        @Html.AntiForgeryToken()
+        <div class="form-panels">
+            <section class="form-panel">
+                <h4 class="form-panel-title">📅 شهر الرواتب</h4>
+                <div class="form-grid">
+                    <div class="full">
+                        <label asp-for="Salary.MonthStartDay" class="form-label req"></label>
+                        <input asp-for="Salary.MonthStartDay" class="form-control" type="number" min="1" max="28" dir="ltr" disabled="@(!canManage)" />
+                        <span style="color:var(--muted);font-size:12px;">مثال: 26 ← شهر الرواتب من يوم 26 حتى يوم 25 من الشهر التالي. القيمة 1 = الشهر الميلادي.</span>
+                    </div>
+                </div>
+            </section>
+            <section class="form-panel">
+                <h4 class="form-panel-title">📄 الربط بشيت الحضور</h4>
+                <p style="color:var(--muted);font-size:12px;margin:0 0 12px;">اختر حرف عمود كل حقل كما في شيت Excel (A، B، C …). يُربط كل صف بالموظف عن طريق <strong>كود الموظف</strong>، وتُتجاهل صفوف العناوين أعلى البيانات تلقائيًا.</p>
+                <div class="form-grid">
+                    <div class="full"><label asp-for="Salary.SheetCodeColumn" class="form-label req"></label><select asp-for="Salary.SheetCodeColumn" class="form-control" dir="ltr" asp-items="Model.Salary.ColumnOptions" disabled="@(!canManage)"></select></div>
+                    <div><label asp-for="Salary.SheetCheckInColumn" class="form-label req"></label><select asp-for="Salary.SheetCheckInColumn" class="form-control" dir="ltr" asp-items="Model.Salary.ColumnOptions" disabled="@(!canManage)"></select></div>
+                    <div><label asp-for="Salary.SheetCheckOutColumn" class="form-label req"></label><select asp-for="Salary.SheetCheckOutColumn" class="form-control" dir="ltr" asp-items="Model.Salary.ColumnOptions" disabled="@(!canManage)"></select></div>
+                    <div>
+                        <label asp-for="Salary.SheetDateColumn" class="form-label"></label>
+                        <select asp-for="Salary.SheetDateColumn" class="form-control" dir="ltr" asp-items="Model.Salary.ColumnOptions" disabled="@(!canManage)"><option value="">— بدون (التاريخ داخل خلية الحضور) —</option></select>
+                    </div>
+                    <div><label asp-for="Salary.SheetTimeFormat" class="form-label req"></label><select asp-for="Salary.SheetTimeFormat" class="form-control" asp-items="RealState.Web.ArabicLabels.AttendanceTimeFormatOptions(Model.Salary.SheetTimeFormat)" disabled="@(!canManage)"></select></div>
+                </div>
+            </section>
+        </div>
+        @if (canManage) { <button type="submit" class="btn-primary" style="margin-top:12px;width:auto;">💾 حفظ إعدادات الرواتب</button> }
+    </form>
+</div>
+
+<!-- Tab: variables (المتغيرات) — خصم، جزاء، بونص، مأمورية … each with its effect (+ / −) -->
+<div id="hr-vars" class="hr-tab" style="display:none;">
+    <div class="card-tile">
+        <div class="card-head">
+            <h3>المتغيرات</h3>
+            @if (canManage) { <button type="button" class="btn-new-tenant" onclick="appOpenModal('@Url.Action("VariableForm")', 'متغير جديد')">➕ متغير</button> }
+        </div>
+        <table class="rs-table">
+            <thead><tr><th>الاسم</th><th>التأثير</th><th>الحالة</th><th>عدد الحركات</th><th>ملاحظات</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var v in Model.Variables)
+            {
+                var used = Model.VariableUsage.GetValueOrDefault(v.Id);
+                <tr>
+                    <td>@v.Name</td>
+                    <td><span class="badge-state @v.Effect.BadgeClass()">@v.Effect.Ar()</span></td>
+                    <td>@(v.IsActive ? "مفعّل" : "موقوف")</td>
+                    <td>@used</td>
+                    <td style="color:var(--muted);">@(string.IsNullOrWhiteSpace(v.Notes) ? "—" : v.Notes)</td>
+                    <td style="white-space:nowrap;">
+                        @if (canManage)
+                        {
+                            <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("VariableForm", new { id = v.Id })', 'تعديل المتغير')">✏️ تعديل</button>
+                            @if (used == 0)
+                            {
+                                <form asp-action="VariableDelete" asp-route-id="@v.Id" method="post" style="display:inline;" data-confirm="حذف المتغير «@v.Name»؟" data-danger>@Html.AntiForgeryToken()<button type="submit" class="btn-sm btn-danger">حذف</button></form>
+                            }
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Variables.Count == 0) { <tr><td colspan="6" style="color:var(--muted)">لا توجد متغيرات — أضف مثلًا: خصم، جزاء، بونص، مأمورية.</td></tr> }
+            </tbody>
+        </table>
+        <p style="color:var(--muted);font-size:12px;margin-top:8px;">💡 تُسجَّل المتغيرات على الموظفين من صفحة «متغيرات الموظفين». تغيير التأثير لا يغيّر الحركات المسجلة سابقًا.</p>
+    </div>
 </div>
 
 <!-- Tab: work locations / branches -->
@@ -107,7 +186,9 @@
     </div>
 </div>
 
-<!-- Tab: attendance + late rules -->
+<!-- Tab: attendance + late rules (hidden — see showAttendance) -->
+@if (showAttendance)
+{
 <div id="hr-att" class="hr-tab" style="display:none;">
     <div class="card-tile" style="margin-bottom:14px;">
         <div class="card-head"><h3>إعدادات الحضور والانصراف</h3></div>
@@ -151,15 +232,17 @@
         </form>
     </div>
 </div>
+}
 
 @section Scripts {
     <script>
         var hrCanManage = @(canManage ? "true" : "false");
         function showHrTab(name) {
-            if (name !== 'att' && name !== 'branches') name = 'org';
-            document.getElementById('hr-org').style.display = name === 'org' ? '' : 'none';
-            document.getElementById('hr-branches').style.display = name === 'branches' ? '' : 'none';
-            document.getElementById('hr-att').style.display = name === 'att' ? '' : 'none';
+            // Only tabs rendered on the page (the attendance tab may be hidden).
+            if (!document.getElementById('hr-' + name)) name = 'org';
+            document.querySelectorAll('.hr-tab').forEach(function (t) {
+                t.style.display = t.id === 'hr-' + name ? '' : 'none';
+            });
             document.querySelectorAll('.subtabs .subtab').forEach(function (a) {
                 a.classList.toggle('active', a.getAttribute('data-tab') === name);
             });

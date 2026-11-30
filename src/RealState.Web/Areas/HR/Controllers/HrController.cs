@@ -24,8 +24,16 @@ public class HrController : Controller
         var attendance = await EnsureAttendanceAsync(ct);
         await EnsureLateRulesAsync(ct);
         await HrBranches.EnsureDefaultAsync(_db, ct);
+        var salary = await HrSalary.EnsureSettingsAsync(_db, ct);
         var vm = new HrSettingsVm
         {
+            Salary = new SalarySettingsFormModel
+            {
+                MonthStartDay = salary.MonthStartDay, SheetCodeColumn = salary.SheetCodeColumn,
+                SheetCheckInColumn = salary.SheetCheckInColumn, SheetCheckOutColumn = salary.SheetCheckOutColumn,
+                SheetDateColumn = salary.SheetDateColumn, SheetTimeFormat = salary.SheetTimeFormat,
+                ColumnOptions = AttendanceSheet.ColumnLetters().Select(l => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(l, l)).ToList()
+            },
             Branches = await _db.Branches.OrderBy(b => b.Number).ToListAsync(ct),
             BranchEmployees = await _db.Employees.Where(e => e.BranchId != null).GroupBy(e => e.BranchId!.Value)
                 .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct),
@@ -37,6 +45,9 @@ public class HrController : Controller
                 OvertimeEnabled = attendance.OvertimeEnabled, OvertimeNormalHours = attendance.OvertimeNormalHours
             },
             LateRules = await _db.LateDeductionRules.OrderBy(r => r.Bracket).ToListAsync(ct),
+            Variables = await _db.HrVariables.OrderBy(v => v.Effect).ThenBy(v => v.Name).ToListAsync(ct),
+            VariableUsage = await _db.EmployeeVariables.GroupBy(v => v.HrVariableId)
+                .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct),
         };
         ViewData["CanManage"] = CanManage();
         return View(vm);
@@ -166,7 +177,91 @@ public class HrController : Controller
         return RedirectToAction(nameof(Index));
     }
 
-    // ---------- Attendance settings ----------
+    // ---------- Variables (المتغيرات): خصم، جزاء، بونص، مأمورية … with their effect (+ / −) ----------
+    [HttpGet]
+    public async Task<IActionResult> VariableForm(Guid? id, CancellationToken ct)
+    {
+        if (!CanManage()) return Forbid();
+        if (id is null) return PartialView("_VariableForm", new HrVariableFormModel());
+        var v = await _db.HrVariables.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (v is null) return NotFound();
+        return PartialView("_VariableForm", new HrVariableFormModel { Id = v.Id, Name = v.Name, Effect = v.Effect, IsActive = v.IsActive, Notes = v.Notes });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> VariableForm(HrVariableFormModel model, CancellationToken ct)
+    {
+        if (!CanManage()) return Forbid();
+        model.Name = (model.Name ?? string.Empty).Trim();
+        if (!Enum.IsDefined(model.Effect)) ModelState.AddModelError(nameof(model.Effect), "اختر التأثير.");
+        if (await _db.HrVariables.AnyAsync(v => v.Id != model.Id && v.Name == model.Name, ct))
+            ModelState.AddModelError(nameof(model.Name), "يوجد متغير بنفس الاسم.");
+        if (!ModelState.IsValid) return PartialView("_VariableForm", model);
+        if (model.Id == Guid.Empty)
+            _db.HrVariables.Add(new HrVariable { Name = model.Name, Effect = model.Effect, IsActive = model.IsActive, Notes = model.Notes });
+        else
+        {
+            var v = await _db.HrVariables.FirstOrDefaultAsync(x => x.Id == model.Id, ct);
+            if (v is null) return NotFound();
+            // Entries keep the effect they were saved with, so changing it only applies to new entries.
+            v.Name = model.Name; v.Effect = model.Effect; v.IsActive = model.IsActive; v.Notes = model.Notes;
+        }
+        await _db.SaveChangesAsync(ct);
+        TempData["StatusMessage"] = $"تم حفظ المتغير «{model.Name}».";
+        return Json(new { ok = true });
+    }
+
+    [HttpPost]
+    [Authorize(Policy = PermissionNames.HrManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> VariableDelete(Guid id, CancellationToken ct)
+    {
+        var v = await _db.HrVariables.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (v is null) return Redirect(Url.Action(nameof(Index)) + "#vars");
+        if (await _db.EmployeeVariables.AnyAsync(e => e.HrVariableId == id, ct))
+            TempData["ErrorMessage"] = $"لا يمكن حذف «{v.Name}» — مستخدم في متغيرات الموظفين. يمكنك إيقافه بدلًا من ذلك.";
+        else
+        {
+            _db.HrVariables.Remove(v);
+            await _db.SaveChangesAsync(ct);
+            TempData["StatusMessage"] = $"تم حذف المتغير «{v.Name}».";
+        }
+        return Redirect(Url.Action(nameof(Index)) + "#vars");
+    }
+
+    // ---------- Salary settings (إعدادات الرواتب): month start day + how to read the attendance sheet ----------
+    [HttpPost]
+    [Authorize(Policy = PermissionNames.HrManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveSalarySettings([Bind(Prefix = "Salary")] SalarySettingsFormModel model, CancellationToken ct)
+    {
+        if (!Enum.IsDefined(model.SheetTimeFormat)) ModelState.AddModelError(nameof(model.SheetTimeFormat), "اختر صيغة الوقت.");
+        // Sheet columns are Excel letters (A … AZ), each used once.
+        string? L(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim().ToUpperInvariant();
+        model.SheetCodeColumn = L(model.SheetCodeColumn) ?? ""; model.SheetCheckInColumn = L(model.SheetCheckInColumn) ?? "";
+        model.SheetCheckOutColumn = L(model.SheetCheckOutColumn) ?? ""; model.SheetDateColumn = L(model.SheetDateColumn);
+        var cols = new[] { model.SheetCodeColumn, model.SheetCheckInColumn, model.SheetCheckOutColumn, model.SheetDateColumn }.OfType<string>().ToList();
+        if (cols.Any(c => AttendanceSheet.ColumnIndex(c) < 0)) ModelState.AddModelError(string.Empty, "اختر أعمدة الشيت من القائمة (A، B، C …).");
+        else if (cols.Distinct().Count() != cols.Count) ModelState.AddModelError(string.Empty, "لا يمكن اختيار نفس العمود لأكثر من حقل.");
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).Distinct());
+            return Redirect(Url.Action(nameof(Index)) + "#salary");
+        }
+        var s = await HrSalary.EnsureSettingsAsync(_db, ct);
+        s.MonthStartDay = model.MonthStartDay;
+        s.SheetCodeColumn = model.SheetCodeColumn;
+        s.SheetCheckInColumn = model.SheetCheckInColumn;
+        s.SheetCheckOutColumn = model.SheetCheckOutColumn;
+        s.SheetDateColumn = model.SheetDateColumn;
+        s.SheetTimeFormat = model.SheetTimeFormat;
+        await _db.SaveChangesAsync(ct);
+        TempData["StatusMessage"] = "تم حفظ إعدادات الرواتب.";
+        return Redirect(Url.Action(nameof(Index)) + "#salary");
+    }
+
+    // ---------- Attendance settings (hidden from the settings page for now) ----------
     [HttpPost]
     [Authorize(Policy = PermissionNames.HrManage)]
     [ValidateAntiForgeryToken]

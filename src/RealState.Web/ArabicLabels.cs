@@ -413,6 +413,21 @@ public static class ArabicLabels
     };
     public static List<SelectListItem> RewardPayViaOptions(RewardPayVia? s = null) => Options<RewardPayVia>(Ar, s);
 
+    public static string Ar(this HrVariableEffect e) => e switch
+    {
+        HrVariableEffect.Addition => "إضافة (+)",
+        HrVariableEffect.Deduction => "خصم (−)",
+        _ => e.ToString()
+    };
+    public static string Sign(this HrVariableEffect e) => e == HrVariableEffect.Deduction ? "−" : "+";
+    public static string BadgeClass(this HrVariableEffect e) => e == HrVariableEffect.Deduction ? "state-off" : "state-on";
+    public static List<SelectListItem> HrVariableEffectOptions(HrVariableEffect? s = null) => Options<HrVariableEffect>(Ar, s);
+
+    public static string Ar(this AttendanceDirection d) => d == AttendanceDirection.Out ? "انصراف" : "حضور";
+    public static string Ar(this AttendanceSource s) => s == AttendanceSource.Sheet ? "من الشيت" : "يدوي";
+    public static string Ar(this AttendanceTimeFormat f) => f == AttendanceTimeFormat.H12 ? "12 ساعة (5:30 PM)" : "24 ساعة (17:30)";
+    public static List<SelectListItem> AttendanceTimeFormatOptions(AttendanceTimeFormat? s = null) => Options<AttendanceTimeFormat>(Ar, s);
+
     public static string Ar(this DisbursementStatus s) => s switch
     {
         DisbursementStatus.NotDisbursed => "لم يُصرف",

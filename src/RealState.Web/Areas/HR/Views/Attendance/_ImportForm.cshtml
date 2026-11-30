@@ -1,0 +1,39 @@
+@model AttendanceImportFormModel
+@{
+    var s = Model.Settings;
+}
+<form id="appModalForm" asp-area="Hr" asp-controller="Attendance" asp-action="Import" method="post" enctype="multipart/form-data">
+    @Html.AntiForgeryToken()
+    <div class="form-panels">
+        <section class="form-panel">
+            <h4 class="form-panel-title">📄 ملف الحضور</h4>
+            <div class="form-grid">
+                <div class="full">
+                    <label class="form-label req">ملف Excel أو CSV</label>
+                    <input type="file" name="file" class="form-control" required
+                           accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                </div>
+                <div class="full">
+                    <label asp-for="EmployeeId" class="form-label"></label>
+                    <select asp-for="EmployeeId" class="form-control" data-searchable asp-items="Model.Employees"><option value="">كل الموظفين في الملف</option></select>
+                    <span style="color:var(--muted);font-size:12px;">اختر موظفًا لاستيراد صفوفه فقط، أو اتركه لاستيراد الجميع.</span>
+                </div>
+            </div>
+        </section>
+        <section class="form-panel">
+            <h4 class="form-panel-title">⚙️ إعدادات قراءة الشيت</h4>
+            <table class="rs-table" data-no-grid>
+                <tr><th style="width:150px;">عمود الكود</th><td dir="auto">@s.SheetCodeColumn</td></tr>
+                <tr><th>عمود الحضور</th><td dir="auto">@s.SheetCheckInColumn</td></tr>
+                <tr><th>عمود الانصراف</th><td dir="auto">@s.SheetCheckOutColumn</td></tr>
+                <tr><th>عمود التاريخ</th><td dir="auto">@(string.IsNullOrWhiteSpace(s.SheetDateColumn) ? "— (من خلية الحضور / الانصراف)" : s.SheetDateColumn)</td></tr>
+                <tr><th>صيغة الوقت</th><td>@s.SheetTimeFormat.Ar()</td></tr>
+            </table>
+            <p style="color:var(--muted);font-size:12px;margin:8px 0 0;">
+                يُربط كل صف بالموظف عن طريق <strong>كود الموظف</strong>. الحركات المسجلة من قبل لا تتكرر عند إعادة رفع نفس الملف.
+                لتغيير أسماء الأعمدة: <a asp-controller="Hr" asp-action="Index" asp-fragment="salary" style="color:var(--series-1);">إعدادات الرواتب</a>.
+            </p>
+        </section>
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:14px;">⬆ استيراد</button>
+</form>

@@ -396,7 +396,8 @@ public class AccountingService : IAccountingService
         await _engine.RemoveBySourceAsync(AccountingSources.BalanceAdjustment, a.Id, ct);
         if (a.Amount <= 0) return;
         var isCustomer = a.CustomerId is not null;
-        // Its effect on the party's account in that account's terms: a customer's balance is a debit, a supplier's a credit.
+        // Its effect on the party's account in that account's terms: a customer's balance is a debit, a supplier's /
+        // contractor's a credit.
         var partyDebit = isCustomer ? a.Increase : !a.Increase;
         var counterCode = a.CounterAccountId is Guid cid
             ? await _db.Accounts.Where(x => x.Id == cid).Select(x => x.Code).FirstOrDefaultAsync(ct)
@@ -409,6 +410,12 @@ public class AccountingService : IAccountingService
             var name = await _db.Customers.IgnoreQueryFilters().Where(c => c.Id == a.CustomerId).Select(c => c.FullName).FirstOrDefaultAsync(ct);
             party = new LedgerLine(LedgerAccounts.AccountsReceivable, partyDebit ? a.Amount : 0, partyDebit ? 0 : a.Amount, desc,
                 SubKind: "Customer", SubRefId: a.CustomerId, SubName: name, CustomerId: a.CustomerId);
+        }
+        else if (a.ContractorId is not null)
+        {
+            var name = await _db.Contractors.IgnoreQueryFilters().Where(c => c.Id == a.ContractorId).Select(c => c.Name).FirstOrDefaultAsync(ct);
+            party = new LedgerLine(LedgerAccounts.ContractorsPayable, partyDebit ? a.Amount : 0, partyDebit ? 0 : a.Amount, desc,
+                SubKind: "Contractor", SubRefId: a.ContractorId, SubName: name, ContractorId: a.ContractorId);
         }
         else
         {
@@ -520,7 +527,9 @@ public class AccountingService : IAccountingService
     public async Task SyncWorkOrderAsync(WorkOrder o, CancellationToken ct = default)
     {
         await _engine.RemoveBySourceAsync("WorkOrder", o.Id, ct);
-        var amount = o.ActualTotal;
+        // The amount is the sum of the order's rows — load them if the caller didn't (an order always has ≥ 1 row).
+        var items = o.Items.Count > 0 ? o.Items : await _db.WorkOrderItems.Where(i => i.WorkOrderId == o.Id).ToListAsync(ct);
+        var amount = items.Sum(i => i.ActualTotal);
         if (amount <= 0) return;
         var conName = await _db.Contractors.Where(c => c.Id == o.ContractorId).Select(c => c.Name).FirstOrDefaultAsync(ct);
         var desc = $"أمر شغل WO-{o.Number}";

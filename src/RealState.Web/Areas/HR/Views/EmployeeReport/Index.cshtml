@@ -1,0 +1,44 @@
+@model EmployeeReportVm
+@using RealState.Web.Areas.Hr.Controllers
+@{
+    ViewData["Title"] = "تقرير الموظف الشهري";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string F(DateTime d) => d.ToString("yyyy-MM-dd", inv);
+    var today = ClientTime.Today;
+    var (curFrom, curTo) = HrSalary.PeriodOf(today, Model.MonthStartDay);
+    var (prevFrom, prevTo) = HrSalary.PeriodOf(curFrom.AddDays(-1), Model.MonthStartDay);
+    var monthStart = new DateTime(today.Year, today.Month, 1);
+    var presets = new List<FilterPreset>
+    {
+        new("شهر الرواتب الحالي", F(curFrom), F(curTo)),
+        new("شهر الرواتب السابق", F(prevFrom), F(prevTo)),
+    };
+    // With a salary month starting on day 1 these equal the calendar months — only add those when they differ.
+    if (Model.MonthStartDay != 1)
+    {
+        presets.Add(new("الشهر الحالي", F(monthStart), F(monthStart.AddMonths(1).AddDays(-1))));
+        presets.Add(new("الشهر السابق", F(monthStart.AddMonths(-1)), F(monthStart.AddDays(-1))));
+    }
+    var employeeId = Model.EmployeeId?.ToString();
+    var filter = FilterBarVm.For(Url.Action("Index"))
+        .WithTitle("اختيار الموظف والفترة")
+        .SubmitLabel("عرض التقرير")
+        .NoSort()
+        .Select("employeeId", "الموظف", Model.Employees, employeeId, allText: "— اختر الموظف —", wide: true)
+        .DateRange(F(Model.From), F(Model.To), "التقرير", presets)
+        .Print(Model.EmployeeId is null ? null : Url.Action("Print", new { employeeId, from = F(Model.From), to = F(Model.To) }), "طباعة (PDF)");
+}
+<div class="page-head"><h1>تقرير الموظف الشهري</h1></div>
+
+<partial name="_FilterBar" model="filter" />
+
+@if (Model.Employee is null)
+{
+    <div class="card-tile" style="text-align:center;color:var(--muted);padding:32px;">
+        اختر الموظف والفترة ثم اضغط «عرض التقرير» لعرض الحضور والإجازات والأذونات والسلف والمكافآت والمتغيرات والعُهد.
+    </div>
+}
+else
+{
+    <partial name="_ReportBody" model="Model" />
+}

@@ -66,7 +66,7 @@ public class LedgerBackfillService : ILedgerBackfillService
             if (!Has("SupplierOrder", o.Id)) { await _accounting.SyncSupplierOrderAsync(o, orderVals.GetValueOrDefault(o.Id), ct); orders++; }
 
         // 5) Work orders (Dr أعمال المقاولات / Cr المقاولون at الإجمالي الفعلي)
-        foreach (var o in await _db.WorkOrders.ToListAsync(ct))
+        foreach (var o in await _db.WorkOrders.Include(o => o.Items).ToListAsync(ct))
             if (!Has("WorkOrder", o.Id)) { await _accounting.SyncWorkOrderAsync(o, ct); works++; }
 
         // 6) Cash movements — settlement entries with dimensions derived from the linked business records

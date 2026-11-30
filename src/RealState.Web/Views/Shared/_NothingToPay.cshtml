@@ -1,0 +1,19 @@
+@model RealState.Web.Models.AccountVoucherFormModel
+@*
+    Shown in the «سداد» popup instead of the payment form when nothing is owed to the supplier / contractor
+    (the page's button normally explains this before opening — this covers a balance that changed meanwhile).
+*@
+@{
+    var party = Model.IsContractor ? "المقاول" : "المورد";
+    string N(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);
+}
+<div class="status-message" style="background:rgba(250,178,25,.12);border-color:var(--warning);color:var(--warning);margin:0;">
+    @if (Model.Balance < 0)
+    {
+        <text>الحساب مدين على @party «@Model.PartyName» بمبلغ @N(-Model.Balance) ج.م — لا يوجد مستحق للسداد.</text>
+    }
+    else
+    {
+        <text>رصيد @party «@Model.PartyName» صفر — لا يوجد مستحق للسداد.</text>
+    }
+</div>

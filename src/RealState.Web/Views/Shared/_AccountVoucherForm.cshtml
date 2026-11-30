@@ -5,22 +5,27 @@
     new tab (data-open-tab).
 *@
 @{
-    var s = Model.IsSupplier;
+    // A contractor is paid exactly like a supplier (a سند صرف that lowers what is owed to them).
+    var c = Model.IsContractor;
+    var s = Model.IsSupplier || c;
+    var partyLabel = c ? "المقاول" : s ? "المورد" : "العميل";
     string N(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);
     var side = Model.Balance == 0 ? "الحساب متوازن"
         : s ? (Model.Balance > 0 ? "مستحق له" : "مستحق عليه")
             : (Model.Balance > 0 ? "مستحق عليه" : "مستحق له");
+    var action = c ? Url.Action("Pay", "Contractors", new { area = "Contracting" })
+        : s ? Url.Action("Pay", "Suppliers", new { area = "Suppliers" })
+            : Url.Action("Collect", "Customers", new { area = "CRM" });
 }
-<form id="appModalForm" method="post" data-open-tab
-      action="@(s ? Url.Action("Pay", "Suppliers", new { area = "Suppliers" }) : Url.Action("Collect", "Customers", new { area = "CRM" }))">
+<form id="appModalForm" method="post" data-open-tab action="@action">
     @Html.AntiForgeryToken()
     <input type="hidden" asp-for="PartyId" />
     <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
 
     <div class="status-message" style="background:var(--surface-2);border-color:var(--border);color:var(--text-secondary);">
-        @(s ? "المورد" : "العميل"): <strong>@Model.PartyName</strong>
+        @partyLabel: <strong>@Model.PartyName</strong>
         · الرصيد الحالي: <strong>@N(Math.Abs(Model.Balance)) ج.م</strong> (@side)
-        <div style="font-size:12.5px;margin-top:4px;">@(s ? "يُسجَّل سند صرف على حساب المورد ويُخصم من المستحق له." : "يُسجَّل سند قبض على حساب العميل ويُخصم من المستحق عليه.")</div>
+        <div style="font-size:12.5px;margin-top:4px;">@(s ? $"يُسجَّل سند صرف على حساب {partyLabel} ويُخصم من المستحق له." : "يُسجَّل سند قبض على حساب العميل ويُخصم من المستحق عليه.")</div>
     </div>
 
     @if (Model.Safes.Count == 0)

@@ -240,17 +240,30 @@
                 <button type="button" class="btn-new-tenant" onclick="appOpenModal('@Url.Action("ExpenseForm", new { projectId = p.Id })', 'مصروف جديد للمشروع')">➕ مصروف</button>
             }
         </div>
-        <p style="color:var(--muted);font-size:13px;margin:-4px 0 10px;">تشمل المصاريف اليدوية للمشروع ودفعات أوامر التوريد المرتبطة به.</p>
+        <p style="color:var(--muted);font-size:13px;margin:-4px 0 10px;">تشمل المصاريف اليدوية للمشروع، وفواتير المشتريات المرتبطة به (نقدي أو آجل) بإجمالي كل فاتورة، وباقي المصروفات المحمّلة عليه.</p>
         <table class="rs-table">
             <thead><tr><th>#</th><th>التاريخ</th><th>البيان</th><th>المصدر</th><th>القيمة</th><th></th></tr></thead>
             <tbody>
             @foreach (var e in Model.Expenses)
             {
                 <tr>
-                    <td dir="ltr" style="text-align:right;">@e.Serial.ToString("D4")</td>
+                    <td dir="ltr" style="text-align:right;">@(e.IsPurchaseInvoice ? "PI-" + e.Serial : e.Serial.ToString("D4"))</td>
                     <td dir="ltr" style="text-align:right;">@D(e.Date)</td>
-                    <td>@e.Description</td>
-                    <td><span class="badge-role">@e.Source.Ar()</span></td>
+                    <td>
+                        @if (e.IsPurchaseInvoice)
+                        {
+                            <a asp-area="Suppliers" asp-controller="PurchaseInvoices" asp-action="Details" asp-route-id="@e.PurchaseInvoiceId" style="color:var(--series-1);text-decoration:none;">@e.Description</a>
+                        }
+                        else { @e.Description }
+                    </td>
+                    <td>
+                        @if (e.IsPurchaseInvoice)
+                        {
+                            <span class="badge-role">فاتورة مشتريات</span>
+                            <span class="badge-state @e.PaymentType!.Value.BadgeClass()">@e.PaymentType.Value.Ar()</span>
+                        }
+                        else { <span class="badge-role">@e.Source.Ar()</span> }
+                    </td>
                     <td>@N(e.Amount)</td>
                     <td>
                         @if (e.CanDelete && User.Can(PermissionNames.ProjectsEdit))

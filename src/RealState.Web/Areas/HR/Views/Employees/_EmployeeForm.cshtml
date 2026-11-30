@@ -4,49 +4,58 @@
     <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
     <input type="hidden" asp-for="Id" />
 
-    <h4 style="font-size:14px;margin:4px 0 8px;">البيانات الأساسية</h4>
-    <div class="form-grid">
-        <div class="full"><label asp-for="FullName" class="form-label"></label> <span style="color:var(--critical)">*</span><input asp-for="FullName" class="form-control" /><span asp-validation-for="FullName" class="field-validation-error"></span></div>
-        <div><label asp-for="Phone" class="form-label"></label> <span style="color:var(--critical)">*</span><input asp-for="Phone" class="form-control" dir="ltr" /></div>
-        <div><label asp-for="AltPhone" class="form-label"></label><input asp-for="AltPhone" class="form-control" dir="ltr" /></div>
-        <div><label asp-for="BirthDate" class="form-label"></label><input asp-for="BirthDate" class="form-control" type="date" dir="ltr" /></div>
-        <div><label asp-for="Nationality" class="form-label"></label><input asp-for="Nationality" class="form-control" /></div>
-        <div><label asp-for="NationalId" class="form-label"></label> <span style="color:var(--critical)">*</span><input asp-for="NationalId" class="form-control" dir="ltr" /></div>
-        <div><label asp-for="AcademicQualification" class="form-label"></label> <span style="color:var(--critical)">*</span><input asp-for="AcademicQualification" class="form-control" /></div>
-        <div><label asp-for="CurrentLocation" class="form-label"></label><input asp-for="CurrentLocation" class="form-control" /></div>
-        <div><label asp-for="Email" class="form-label"></label><input asp-for="Email" class="form-control" dir="ltr" /></div>
-    </div>
+    <div class="form-panels">
+        <!-- Panel: basic data -->
+        <section class="form-panel">
+            <h4 class="form-panel-title">👤 البيانات الأساسية</h4>
+            <div class="form-grid">
+                <div class="full">
+                    <label asp-for="Code" class="form-label"></label>
+                    <input asp-for="Code" class="form-control" dir="ltr" placeholder="اتركه فارغًا ليُحفظ تلقائيًا" />
+                    <span asp-validation-for="Code" class="field-validation-error"></span>
+                </div>
+                <div class="full"><label asp-for="FullName" class="form-label req"></label><input asp-for="FullName" class="form-control" /><span asp-validation-for="FullName" class="field-validation-error"></span></div>
+                <div><label asp-for="Phone" class="form-label req"></label><input asp-for="Phone" class="form-control" dir="ltr" /><span asp-validation-for="Phone" class="field-validation-error"></span></div>
+                <div><label asp-for="AltPhone" class="form-label"></label><input asp-for="AltPhone" class="form-control" dir="ltr" /></div>
+                <div><label asp-for="NationalId" class="form-label req"></label><input asp-for="NationalId" class="form-control" dir="ltr" /><span asp-validation-for="NationalId" class="field-validation-error"></span></div>
+                <div><label asp-for="BirthDate" class="form-label"></label><input asp-for="BirthDate" class="form-control" type="date" dir="ltr" /></div>
+                <div><label asp-for="Nationality" class="form-label"></label><input asp-for="Nationality" class="form-control" /></div>
+                <div><label asp-for="AcademicQualification" class="form-label req"></label><input asp-for="AcademicQualification" class="form-control" /><span asp-validation-for="AcademicQualification" class="field-validation-error"></span></div>
+                <div><label asp-for="CurrentLocation" class="form-label"></label><input asp-for="CurrentLocation" class="form-control" /></div>
+                <div><label asp-for="Email" class="form-label"></label><input asp-for="Email" class="form-control" dir="ltr" /><span asp-validation-for="Email" class="field-validation-error"></span></div>
+            </div>
+        </section>
 
-    <h4 style="font-size:14px;margin:14px 0 8px;">بيانات العمل</h4>
-    <div class="form-grid">
-        <div class="full"><label asp-for="BranchId" class="form-label"></label> <span style="color:var(--critical)">*</span><select asp-for="BranchId" class="form-control" asp-items="Model.Branches"><option value="">—</option></select><span asp-validation-for="BranchId" class="field-validation-error"></span></div>
-        <div><label asp-for="DepartmentId" class="form-label"></label> <span style="color:var(--critical)">*</span><select asp-for="DepartmentId" class="form-control" asp-items="Model.Departments"><option value="">—</option></select></div>
-        <div><label asp-for="JobRoleId" class="form-label"></label> <span style="color:var(--critical)">*</span><select asp-for="JobRoleId" class="form-control" asp-items="Model.Roles"><option value="">—</option></select></div>
-        <div><label asp-for="HireDate" class="form-label"></label> <span style="color:var(--critical)">*</span><input asp-for="HireDate" class="form-control" type="date" dir="ltr" /></div>
-        <div><label asp-for="EmploymentType" class="form-label"></label><select asp-for="EmploymentType" class="form-control" asp-items="RealState.Web.ArabicLabels.EmploymentTypeOptions(Model.EmploymentType)"></select></div>
-        <div><label asp-for="BasicSalary" class="form-label"></label> <span style="color:var(--critical)">*</span><input asp-for="BasicSalary" class="form-control" type="number" step="any" min="0" dir="ltr" /></div>
-        <div><label asp-for="IncentivesCommissions" class="form-label"></label><input asp-for="IncentivesCommissions" class="form-control" type="number" step="any" min="0" dir="ltr" /></div>
-        <div><label class="form-check" style="margin-top:26px;"><input asp-for="SocialInsurance" class="form-check-input" /> تأمين اجتماعي</label></div>
-        <div><label class="form-check" style="margin-top:26px;"><input asp-for="MedicalInsurance" class="form-check-input" /> تأمين طبي</label></div>
-    </div>
+        <!-- Panel: work data -->
+        <section class="form-panel">
+            <h4 class="form-panel-title">💼 بيانات العمل</h4>
+            <div class="form-grid">
+                <div class="full"><label asp-for="BranchId" class="form-label req"></label><select asp-for="BranchId" class="form-control" asp-items="Model.Branches"><option value="">—</option></select><span asp-validation-for="BranchId" class="field-validation-error"></span></div>
+                <div><label asp-for="DepartmentId" class="form-label req"></label><select asp-for="DepartmentId" class="form-control" asp-items="Model.Departments"><option value="">—</option></select><span asp-validation-for="DepartmentId" class="field-validation-error"></span></div>
+                <div><label asp-for="JobRoleId" class="form-label req"></label><select asp-for="JobRoleId" class="form-control" asp-items="Model.Roles"><option value="">—</option></select><span asp-validation-for="JobRoleId" class="field-validation-error"></span></div>
+                <div><label asp-for="HireDate" class="form-label req"></label><input asp-for="HireDate" class="form-control" type="date" dir="ltr" /><span asp-validation-for="HireDate" class="field-validation-error"></span></div>
+                <div><label asp-for="EmploymentType" class="form-label"></label><select asp-for="EmploymentType" class="form-control" asp-items="RealState.Web.ArabicLabels.EmploymentTypeOptions(Model.EmploymentType)"></select></div>
+                <div><label asp-for="BasicSalary" class="form-label req"></label><input asp-for="BasicSalary" class="form-control" type="number" step="any" min="0" dir="ltr" /><span asp-validation-for="BasicSalary" class="field-validation-error"></span></div>
+                <div><label asp-for="IncentivesCommissions" class="form-label"></label><input asp-for="IncentivesCommissions" class="form-control" type="number" step="any" min="0" dir="ltr" /></div>
+                <div><label class="form-check"><input asp-for="SocialInsurance" class="form-check-input" /> تأمين اجتماعي</label></div>
+                <div><label class="form-check"><input asp-for="MedicalInsurance" class="form-check-input" /> تأمين طبي</label></div>
+            </div>
 
-    @if (!Model.HasLogin)
-    {
-        <h4 style="font-size:14px;margin:14px 0 8px;">حساب الدخول</h4>
-        <div class="form-grid">
-            <div class="full">
+            <h4 class="form-panel-title" style="margin-top:16px;">🔐 حساب الدخول</h4>
+            @if (!Model.HasLogin)
+            {
                 <label class="form-check" style="cursor:pointer;display:inline-flex;gap:8px;align-items:center;width:fit-content;">
                     <input asp-for="CreateLogin" class="form-check-input" type="checkbox" /> إنشاء حساب دخول للموظف (كلمة مرور مبدئية، بدون صلاحيات)
                 </label>
-            </div>
-        </div>
-        <p style="color:var(--muted);font-size:12px;margin-top:4px;">إذا كان رقم الهاتف مسجّلًا لمستخدم قائم، سيُطلب تأكيد ربط الحساب بدلاً من إنشاء حساب جديد.</p>
-    }
-    else
-    {
-        <p style="color:var(--muted);font-size:12px;margin-top:10px;">🔗 هذا الموظف مرتبط بحساب دخول بالفعل@(string.IsNullOrWhiteSpace(Model.LinkedUserLabel) ? "" : ": ")<span dir="ltr" style="unicode-bidi:plaintext;color:var(--text-secondary);font-weight:600;">@Model.LinkedUserLabel</span></p>
-    }
+                <p style="color:var(--muted);font-size:12px;margin:6px 0 0;">إذا كان رقم الهاتف مسجّلًا لمستخدم قائم، سيُطلب تأكيد ربط الحساب بدلاً من إنشاء حساب جديد.</p>
+            }
+            else
+            {
+                <p style="color:var(--muted);font-size:12px;margin:0;">🔗 هذا الموظف مرتبط بحساب دخول بالفعل@(string.IsNullOrWhiteSpace(Model.LinkedUserLabel) ? "" : ": ")<span dir="ltr" style="unicode-bidi:plaintext;color:var(--text-secondary);font-weight:600;">@Model.LinkedUserLabel</span></p>
+            }
+        </section>
+    </div>
 
-    <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ</button>
+    <button type="submit" class="btn-primary" style="margin-top:14px;">💾 حفظ</button>
     <p style="color:var(--muted);font-size:12px;margin-top:8px;">💡 المرفقات تُضاف من صفحة ملف الموظف بعد الحفظ.</p>
 </form>

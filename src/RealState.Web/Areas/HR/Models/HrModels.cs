@@ -63,6 +63,24 @@ public class HrSettingsVm
     public AttendanceFormModel Attendance { get; set; } = new();
     public List<LateDeductionRule> LateRules { get; set; } = new();
     public decimal DailyHours => (decimal)(Attendance.TimeOut - Attendance.TimeIn).TotalHours;
+    public List<HrVariable> Variables { get; set; } = new();
+    /// <summary>Entries per variable (a used variable can't be deleted).</summary>
+    public Dictionary<Guid, int> VariableUsage { get; set; } = new();
+    public SalarySettingsFormModel Salary { get; set; } = new();
+}
+
+/// <summary>Add / edit an HR variable type (المتغيرات) — name + effect (+ / −).</summary>
+public class HrVariableFormModel
+{
+    public Guid Id { get; set; }
+    [Required(ErrorMessage = "الاسم مطلوب")][StringLength(150)][Display(Name = "اسم المتغير")]
+    public string Name { get; set; } = string.Empty;
+    [Display(Name = "التأثير")]
+    public HrVariableEffect Effect { get; set; } = HrVariableEffect.Addition;
+    [Display(Name = "مفعّل")]
+    public bool IsActive { get; set; } = true;
+    [Display(Name = "ملاحظات")]
+    public string? Notes { get; set; }
 }
 
 // ---------- Employees ----------
@@ -70,6 +88,9 @@ public class EmployeeFormModel
 {
     public Guid Id { get; set; }
 
+    /// <summary>Optional — left empty it's saved as the employee's Id.</summary>
+    [StringLength(50, ErrorMessage = "الكود لا يزيد عن 50 حرفًا")][Display(Name = "كود الموظف")]
+    public string? Code { get; set; }
     [Required(ErrorMessage = "الاسم مطلوب")][Display(Name = "الاسم")]
     public string FullName { get; set; } = string.Empty;
     [Required(ErrorMessage = "رقم الهاتف مطلوب")][Phone(ErrorMessage = "رقم غير صالح")][Display(Name = "رقم الهاتف")]
@@ -118,6 +139,7 @@ public class LinkUserFormModel
 public class EmployeeListItem
 {
     public Guid Id { get; set; }
+    public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Phone { get; set; }
     public string Branch { get; set; } = "—";
@@ -251,4 +273,158 @@ public class RewardListVm
     public DateTime? From { get; set; }
     public DateTime? To { get; set; }
     public string? Q { get; set; }
+}
+
+// ---------- Employee variables (متغيرات الموظفين) ----------
+public class EmployeeVariableFormModel
+{
+    public Guid Id { get; set; }
+    [Display(Name = "التاريخ والوقت")] public DateTime Date { get; set; } = ClientTime.Now;
+    [Required(ErrorMessage = "الموظف مطلوب")][Display(Name = "الموظف")] public Guid? EmployeeId { get; set; }
+    [Required(ErrorMessage = "المتغير مطلوب")][Display(Name = "المتغير")] public Guid? HrVariableId { get; set; }
+    [Range(0.01, 999999999999, ErrorMessage = "المبلغ مطلوب")][Display(Name = "المبلغ")] public decimal Amount { get; set; }
+    [Display(Name = "ملاحظات")] public string? Notes { get; set; }
+    public List<SelectListItem> Employees { get; set; } = new();
+    public List<SelectListItem> Variables { get; set; } = new();
+    /// <summary>Variable id → effect, so the form can show + / − as the variable is picked.</summary>
+    public Dictionary<Guid, HrVariableEffect> Effects { get; set; } = new();
+}
+
+public class EmployeeVariableRow
+{
+    public Guid Id { get; set; }
+    public int Number { get; set; }
+    public DateTime Date { get; set; }
+    public Guid EmployeeId { get; set; }
+    public string Employee { get; set; } = string.Empty;
+    /// <summary>Filled for the single-entry print.</summary>
+    public string? EmployeeCode { get; set; }
+    public Guid HrVariableId { get; set; }
+    public string Variable { get; set; } = string.Empty;
+    public HrVariableEffect Effect { get; set; }
+    public decimal Amount { get; set; }
+    /// <summary>Amount with the effect's sign (+ / −).</summary>
+    public decimal Signed => Effect == HrVariableEffect.Deduction ? -Amount : Amount;
+    public string? Notes { get; set; }
+}
+
+public class EmployeeVariableListVm
+{
+    public List<EmployeeVariableRow> Rows { get; set; } = new();
+    public DateTime? From { get; set; }
+    public DateTime? To { get; set; }
+    public Guid? EmployeeId { get; set; }
+    public Guid? VariableId { get; set; }
+    public HrVariableEffect? Effect { get; set; }
+    public string? Q { get; set; }
+    public List<SelectListItem> Employees { get; set; } = new();
+    public List<SelectListItem> Variables { get; set; } = new();
+}
+
+// ---------- Salary settings (إعدادات الرواتب) ----------
+public class SalarySettingsFormModel
+{
+    [Range(1, 28, ErrorMessage = "يوم بداية الشهر من 1 إلى 28")][Display(Name = "يوم بداية شهر الرواتب")]
+    public int MonthStartDay { get; set; } = 1;
+    [Required(ErrorMessage = "اختر عمود الكود")][Display(Name = "عمود كود الموظف")]
+    public string SheetCodeColumn { get; set; } = "A";
+    [Required(ErrorMessage = "اختر عمود الحضور")][Display(Name = "عمود الحضور (Check in)")]
+    public string SheetCheckInColumn { get; set; } = "B";
+    [Required(ErrorMessage = "اختر عمود الانصراف")][Display(Name = "عمود الانصراف (Check out)")]
+    public string SheetCheckOutColumn { get; set; } = "C";
+    [Display(Name = "عمود التاريخ (اختياري)")]
+    public string? SheetDateColumn { get; set; }
+    /// <summary>A … AZ for the column selects.</summary>
+    public List<SelectListItem> ColumnOptions { get; set; } = new();
+    [Display(Name = "صيغة الوقت")]
+    public AttendanceTimeFormat SheetTimeFormat { get; set; } = AttendanceTimeFormat.H24;
+}
+
+// ---------- Attendance (الحضور والانصراف) ----------
+/// <summary>One employee-day: first check-in, last check-out and the hours between them.</summary>
+public class AttendanceDayRow
+{
+    public DateTime Date { get; set; }
+    public Guid EmployeeId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public TimeSpan? In { get; set; }
+    public TimeSpan? Out { get; set; }
+    /// <summary>Out − In when both exist and Out is later; otherwise null.</summary>
+    public TimeSpan? Worked => In is TimeSpan i && Out is TimeSpan o && o > i ? o - i : null;
+    /// <summary>Punches of the day (more than an in + out when the sheet has several).</summary>
+    public int Punches { get; set; }
+    public bool FromSheet { get; set; }
+}
+
+public class AttendanceListVm
+{
+    public List<AttendanceDayRow> Rows { get; set; } = new();
+    public DateTime? From { get; set; }
+    public DateTime? To { get; set; }
+    public Guid? EmployeeId { get; set; }
+    public string? EmployeeName { get; set; }
+    public List<SelectListItem> Employees { get; set; } = new();
+    public int MonthStartDay { get; set; } = 1;
+    public TimeSpan TotalWorked => Rows.Aggregate(TimeSpan.Zero, (t, r) => t + (r.Worked ?? TimeSpan.Zero));
+}
+
+/// <summary>Manual attendance for one employee on a day. Each given time replaces that day's punches of the same direction.</summary>
+public class AttendanceManualFormModel
+{
+    [Required(ErrorMessage = "اختر الموظف")][Display(Name = "الموظف")] public Guid? EmployeeId { get; set; }
+    [Required(ErrorMessage = "التاريخ مطلوب")][DataType(DataType.Date)][Display(Name = "التاريخ")]
+    public DateTime? Date { get; set; } = ClientTime.Today;
+    [DataType(DataType.Time)][Display(Name = "وقت الحضور")] public TimeSpan? TimeIn { get; set; }
+    [DataType(DataType.Time)][Display(Name = "وقت الانصراف")] public TimeSpan? TimeOut { get; set; }
+    /// <summary>Editing one listed day (employee fixed).</summary>
+    public bool IsEdit { get; set; }
+    public List<SelectListItem> Employees { get; set; } = new();
+}
+
+public class AttendanceImportFormModel
+{
+    /// <summary>Optional — import only this employee's rows from the sheet.</summary>
+    [Display(Name = "الموظف")] public Guid? EmployeeId { get; set; }
+    public List<SelectListItem> Employees { get; set; } = new();
+    public SalarySetting Settings { get; set; } = new();
+}
+
+// ---------- Employee monthly report (تقرير الموظف الشهري) ----------
+public class EmployeeReportVm
+{
+    public Guid? EmployeeId { get; set; }
+    public DateTime From { get; set; }
+    public DateTime To { get; set; }
+    public int MonthStartDay { get; set; } = 1;
+    public List<SelectListItem> Employees { get; set; } = new();
+
+    // Employee header (null until an employee is chosen)
+    public Employee? Employee { get; set; }
+    public string? Branch { get; set; }
+    public string? Department { get; set; }
+    public string? Role { get; set; }
+
+    public List<AttendanceDayRow> Attendance { get; set; } = new();
+    public List<Vacation> Vacations { get; set; } = new();
+    public List<LeaveRequest> LeaveRequests { get; set; } = new();
+    public List<Advance> Advances { get; set; } = new();
+    /// <summary>Advance installments due (or paid) inside the period.</summary>
+    public List<(AdvanceRepayment Repayment, int AdvanceNumber)> Repayments { get; set; } = new();
+    public List<Reward> Rewards { get; set; } = new();
+    public List<EmployeeVariableRow> Variables { get; set; } = new();
+    public List<(FinancialCustodyMovement Movement, int CustodyNumber)> CustodyMovements { get; set; } = new();
+    public List<MaterialCustody> MaterialCustodies { get; set; } = new();
+
+    // Summary
+    public int AttendanceDays => Attendance.Count;
+    public TimeSpan WorkedHours => Attendance.Aggregate(TimeSpan.Zero, (t, r) => t + (r.Worked ?? TimeSpan.Zero));
+    /// <summary>Vacation days that fall inside the period.</summary>
+    public int VacationDays => Vacations.Sum(v => Math.Max(0, ((v.ToDate.Date < To.Date ? v.ToDate.Date : To.Date) - (v.FromDate.Date > From.Date ? v.FromDate.Date : From.Date)).Days + 1));
+    public decimal LeaveHours => LeaveRequests.Sum(l => l.Hours);
+    public decimal AdvancesTotal => Advances.Sum(a => a.Amount);
+    public decimal RepaymentsTotal => Repayments.Sum(r => r.Repayment.Amount);
+    public decimal RewardsTotal => Rewards.Sum(r => r.Amount);
+    public decimal VariablesAdditions => Variables.Where(v => v.Effect == HrVariableEffect.Addition).Sum(v => v.Amount);
+    public decimal VariablesDeductions => Variables.Where(v => v.Effect == HrVariableEffect.Deduction).Sum(v => v.Amount);
 }

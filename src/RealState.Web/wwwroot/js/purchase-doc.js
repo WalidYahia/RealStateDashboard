@@ -213,8 +213,23 @@
         apply(false);
     };
 
+    // Invoice form: «البضاعة تُصرف تلقائيًا من المخزن» is offered only with a project (checked by default when one is picked).
+    function pdProjectToggle(form) {
+        var proj = form && form.querySelector('select[data-pd-project]');
+        var box = form && form.querySelector('[data-pd-auto-issue]');
+        if (!proj || !box) return;
+        var cb = box.querySelector('input[type="checkbox"]');
+        var had = box.style.display !== 'none';
+        box.style.display = proj.value ? 'flex' : 'none';
+        if (proj.value && !had && cb) cb.checked = true;   // a project just chosen → default on
+    }
+    document.addEventListener('change', function (e) {
+        if (e.target && e.target.matches && e.target.matches('select[data-pd-project]')) pdProjectToggle(e.target.closest('form'));
+    });
+
     window.pdInit = function () {
         window.invPayInit();
+        pdProjectToggle(document.getElementById('appModalForm'));
         var tb = body(); if (!tb) return;
         tb.querySelectorAll('tr').forEach(function (tr) {
             var us = tr.querySelector('[data-pd-unit]');
@@ -251,6 +266,7 @@
                         proj.value = data.projectId;
                         var ss = proj.parentNode.querySelector('.ss-input');
                         if (ss) { var o = proj.options[proj.selectedIndex]; ss.value = o ? o.textContent : ''; }
+                        pdProjectToggle(form);
                     }
                 });
         }

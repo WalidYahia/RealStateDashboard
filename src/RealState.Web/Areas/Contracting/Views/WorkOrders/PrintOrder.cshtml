@@ -5,7 +5,7 @@
     string N(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);
     string P(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
     string D(DateTime d) => RealState.Web.AppCulture.When(d);   // date + time when it has one
-    var remaining = o.ActualTotal - Model.Paid;
+    var n = 1;
 }
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -29,24 +29,24 @@
     <h1>أمر شغل WO-@o.Number</h1>
     <div class="sub">@Model.ContractorName · @Model.ProjectName · @D(o.OrderDate)</div>
 
-    <h3>بيانات البند</h3>
+    <h3>البنود</h3>
     <table>
-        <tr><th style="width:200px;">البيان</th><td>@o.ItemDescription</td></tr>
-        <tr><th>الوحدة</th><td>@o.Unit</td></tr>
-        <tr><th>الكمية</th><td>@N(o.Quantity)</td></tr>
-        <tr><th>الفئة (سعر الوحدة)</th><td>@N(o.Rate)</td></tr>
-        <tr><th>ملاحظات</th><td>@o.Notes</td></tr>
+        <thead><tr><th style="width:30px;">#</th><th>البيان</th><th>الإجمالي</th><th>نسبة التنفيذ</th><th>نسبة التعلية</th><th>الخصومات</th><th>الإجمالي الفعلي</th></tr></thead>
+        <tbody>
+        @foreach (var it in o.Items.OrderBy(i => i.SortOrder))
+        {
+            <tr><td>@(n++)</td><td>@it.Description</td><td>@N(it.Total)</td><td>@P(it.ExecutionPercent)</td><td>@P(it.UpliftPercent)</td><td>@N(it.Deductions)</td><td>@N(it.ActualTotal)</td></tr>
+        }
+        </tbody>
+        <tfoot><tr><th colspan="2" style="text-align:start;">الإجمالي</th><th>@N(o.Total)</th><th></th><th></th><th>@N(o.Deductions)</th><th>@N(o.ActualTotal)</th></tr></tfoot>
     </table>
 
     <h3>الحسابات</h3>
     <table>
-        <tr><th style="width:220px;">الإجمالي (الكمية × الفئة)</th><td>@N(o.Total) ج.م</td></tr>
-        <tr><th>نسبة التنفيذ</th><td>@P(o.ExecutionPercent)</td></tr>
-        <tr><th>المستحق</th><td>@N(o.Due) ج.م</td></tr>
-        <tr><th>نسبة التعلية</th><td>@P(o.UpliftPercent)</td></tr>
+        <tr><th style="width:220px;">الإجمالي</th><td>@N(o.Total) ج.م</td></tr>
         <tr><th>الخصومات</th><td>@N(o.Deductions) ج.م</td></tr>
-        <tr><th>الإجمالي الفعلي (بعد التعلية)</th><td>@N(o.ActualTotal) ج.م</td></tr>
-        <tr><th>المدفوع / المتبقي</th><td>@N(Model.Paid) / @N(remaining) ج.م</td></tr>
+        <tr><th>الإجمالي الفعلي</th><td>@N(o.ActualTotal) ج.م</td></tr>
+        @if (!string.IsNullOrWhiteSpace(o.Notes)) { <tr><th>ملاحظات</th><td>@o.Notes</td></tr> }
     </table>
 
     <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>

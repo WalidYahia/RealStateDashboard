@@ -238,6 +238,7 @@ public class TenantsController : Controller
             // --- Contracting (payments/logs -> work orders -> contractors; before Safe / Project) ---
             await _db.WorkOrderPayments.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.WorkOrderLogs.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
+            await _db.WorkOrderItems.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.WorkOrders.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.Contractors.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             // --- Sales (installments -> contracts) + legacy invoices ---

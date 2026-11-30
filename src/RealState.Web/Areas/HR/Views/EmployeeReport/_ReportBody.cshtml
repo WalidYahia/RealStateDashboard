@@ -1,0 +1,167 @@
+@model EmployeeReportVm
+@using RealState.Web.Areas.Hr.Controllers
+@*
+    Shared by the report page and its print view. Tables carry data-no-grid so the list enhancer doesn't page them.
+*@
+@{
+    var e = Model.Employee!;
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+    string Dy(DateTime? d) => d is DateTime v ? AppCulture.Day(v) : "—";
+    string ADV(int n) => "ADV-" + n.ToString("D4");
+    string RWD(int n) => "RWD-" + n.ToString("D4");
+    const string Empty = "color:var(--muted);";
+}
+
+<div class="card-tile rep-section">
+    <div class="card-head"><h3>👤 بيانات الموظف</h3><span class="pill" dir="ltr">@Dy(Model.From) ← @Dy(Model.To)</span></div>
+    <div class="rep-grid">
+        <div><span>الاسم</span><strong>@e.FullName</strong></div>
+        <div><span>الكود</span><strong dir="ltr" style="word-break:break-all;">@e.Code</strong></div>
+        <div><span>الموقع / الفرع</span><strong>@(Model.Branch ?? "—")</strong></div>
+        <div><span>القسم</span><strong>@(Model.Department ?? "—")</strong></div>
+        <div><span>الوظيفة</span><strong>@(Model.Role ?? "—")</strong></div>
+        <div><span>الراتب الأساسي</span><strong>@N(e.BasicSalary) ج.م</strong></div>
+    </div>
+</div>
+
+<div class="grid-row rep-two" style="grid-template-columns: 1fr 1fr;">
+    <div class="card-tile rep-section">
+        <div class="card-head"><h3>🏖 الإجازات</h3><span class="pill">@Model.VacationDays يوم</span></div>
+        <table class="rs-table" data-no-grid>
+            <thead><tr><th>النوع</th><th>من</th><th>إلى</th><th>الأيام</th></tr></thead>
+            <tbody>
+            @foreach (var v in Model.Vacations)
+            {
+                <tr><td>@v.Type.Ar()</td><td dir="ltr" style="text-align:right;">@Dy(v.FromDate)</td><td dir="ltr" style="text-align:right;">@Dy(v.ToDate)</td><td>@v.Days</td></tr>
+            }
+            @if (Model.Vacations.Count == 0) { <tr><td colspan="4" style="@Empty">لا توجد إجازات.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+    <div class="card-tile rep-section">
+        <div class="card-head"><h3>⏱ أذونات التأخير / الانصراف</h3><span class="pill">@Model.LeaveHours.ToString("0.##") ساعة</span></div>
+        <table class="rs-table" data-no-grid>
+            <thead><tr><th>التاريخ</th><th>النوع</th><th>الساعات</th></tr></thead>
+            <tbody>
+            @foreach (var l in Model.LeaveRequests)
+            {
+                <tr><td dir="ltr" style="text-align:right;">@Dy(l.Date)</td><td>@l.Type.Ar()</td><td>@l.Hours.ToString("0.##")</td></tr>
+            }
+            @if (Model.LeaveRequests.Count == 0) { <tr><td colspan="3" style="@Empty">لا توجد أذونات.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="grid-row rep-two" style="grid-template-columns: 1fr 1fr;">
+    <div class="card-tile rep-section">
+        <div class="card-head"><h3>💵 السلف</h3><span class="pill">@N(Model.AdvancesTotal)</span></div>
+        <table class="rs-table" data-no-grid>
+            <thead><tr><th>الرقم</th><th>التاريخ</th><th>المبلغ</th><th>طريقة السداد</th><th>الحالة</th></tr></thead>
+            <tbody>
+            @foreach (var a in Model.Advances)
+            {
+                <tr><td dir="ltr" style="text-align:right;">@ADV(a.Number)</td><td dir="ltr" style="text-align:right;">@Dy(a.Date)</td><td>@N(a.Amount)</td><td>@a.RepaymentMethod.Ar()</td><td>@a.Status.Ar()</td></tr>
+            }
+            @if (Model.Advances.Count == 0) { <tr><td colspan="5" style="@Empty">لا توجد سلف في الفترة.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+    <div class="card-tile rep-section">
+        <div class="card-head"><h3>📆 أقساط السلف</h3><span class="pill">@N(Model.RepaymentsTotal)</span></div>
+        <table class="rs-table" data-no-grid>
+            <thead><tr><th>السلفة</th><th>القسط</th><th>الاستحقاق</th><th>المبلغ</th><th>الحالة</th></tr></thead>
+            <tbody>
+            @foreach (var (p, num) in Model.Repayments)
+            {
+                <tr><td dir="ltr" style="text-align:right;">@ADV(num)</td><td>@p.SeqNo</td><td dir="ltr" style="text-align:right;">@Dy(p.DueDate)</td><td>@N(p.Amount)</td><td>@p.Status.Ar()@(p.PaidDate is DateTime pd ? " (" + Dy(pd) + ")" : "")</td></tr>
+            }
+            @if (Model.Repayments.Count == 0) { <tr><td colspan="5" style="@Empty">لا توجد أقساط في الفترة.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="grid-row rep-two" style="grid-template-columns: 1fr 1fr;">
+    <div class="card-tile rep-section">
+        <div class="card-head"><h3>🎁 المكافآت</h3><span class="pill">@N(Model.RewardsTotal)</span></div>
+        <table class="rs-table" data-no-grid>
+            <thead><tr><th>الرقم</th><th>التاريخ</th><th>المبلغ</th><th>طريقة الصرف</th><th>الحالة</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.Rewards)
+            {
+                <tr><td dir="ltr" style="text-align:right;">@RWD(r.Number)</td><td dir="ltr" style="text-align:right;">@Dy(r.Date)</td><td>@N(r.Amount)</td><td>@r.PayVia.Ar()</td><td>@r.Status.Ar()</td></tr>
+            }
+            @if (Model.Rewards.Count == 0) { <tr><td colspan="5" style="@Empty">لا توجد مكافآت.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+    <div class="card-tile rep-section">
+        <div class="card-head"><h3>🎚 المتغيرات</h3><span class="pill"><span style="color:var(--good);">+@N(Model.VariablesAdditions)</span> / <span style="color:var(--critical);">−@N(Model.VariablesDeductions)</span></span></div>
+        <table class="rs-table" data-no-grid>
+            <thead><tr><th>الرقم</th><th>التاريخ</th><th>المتغير</th><th>المبلغ</th><th>ملاحظات</th></tr></thead>
+            <tbody>
+            @foreach (var v in Model.Variables)
+            {
+                <tr>
+                    <td dir="ltr" style="text-align:right;">VAR-@v.Number</td>
+                    <td dir="ltr" style="text-align:right;">@Dy(v.Date)</td>
+                    <td>@v.Variable</td>
+                    <td dir="ltr" style="text-align:right;font-weight:600;color:@(v.Effect == HrVariableEffect.Deduction ? "var(--critical)" : "var(--good)");">@v.Effect.Sign() @N(v.Amount)</td>
+                    <td>@(v.Notes ?? "—")</td>
+                </tr>
+            }
+            @if (Model.Variables.Count == 0) { <tr><td colspan="5" style="@Empty">لا توجد متغيرات.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="grid-row rep-two" style="grid-template-columns: 1fr 1fr;">
+    <div class="card-tile rep-section">
+        <div class="card-head"><h3>💼 حركات العُهد المالية</h3></div>
+        <table class="rs-table" data-no-grid>
+            <thead><tr><th>العهدة</th><th>التاريخ</th><th>الحركة</th><th>المبلغ</th><th>البيان</th></tr></thead>
+            <tbody>
+            @foreach (var (m, num) in Model.CustodyMovements)
+            {
+                <tr><td dir="ltr" style="text-align:right;">FC-@num</td><td dir="ltr" style="text-align:right;">@Dy(m.Date)</td><td>@m.Kind.Ar()</td><td>@N(m.Amount)</td><td>@m.Description</td></tr>
+            }
+            @if (Model.CustodyMovements.Count == 0) { <tr><td colspan="5" style="@Empty">لا توجد حركات.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+    <div class="card-tile rep-section">
+        <div class="card-head"><h3>📦 العُهد العينية</h3></div>
+        <table class="rs-table" data-no-grid>
+            <thead><tr><th>العهدة</th><th>الصنف</th><th>التسليم</th><th>الاستلام</th><th>الحالة</th></tr></thead>
+            <tbody>
+            @foreach (var c in Model.MaterialCustodies)
+            {
+                <tr><td dir="ltr" style="text-align:right;">MC-@c.Number</td><td>@c.ItemName</td><td dir="ltr" style="text-align:right;">@Dy(c.HandoverDate)</td><td dir="ltr" style="text-align:right;">@Dy(c.ReturnDate)</td><td>@c.Status.Ar()</td></tr>
+            }
+            @if (Model.MaterialCustodies.Count == 0) { <tr><td colspan="5" style="@Empty">لا توجد عُهد عينية.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card-tile rep-section">
+    <div class="card-head"><h3>🕘 الحضور والانصراف</h3><span class="pill">@Model.AttendanceDays يوم · <span dir="ltr">@AttendanceController.H(Model.WorkedHours)</span> ساعة</span></div>
+    <table class="rs-table" data-no-grid>
+        <thead><tr><th>التاريخ</th><th>اليوم</th><th>الحضور</th><th>الانصراف</th><th>ساعات العمل</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Attendance)
+        {
+            <tr>
+                <td dir="ltr" style="text-align:right;">@Dy(r.Date)</td>
+                <td>@r.Date.ToString("dddd", AppCulture.Ar)</td>
+                <td dir="ltr" style="text-align:right;@(r.In is null ? "color:var(--critical);" : "")">@AttendanceController.T(r.In)</td>
+                <td dir="ltr" style="text-align:right;@(r.Out is null ? "color:var(--critical);" : "")">@AttendanceController.T(r.Out)</td>
+                <td dir="ltr" style="text-align:right;font-weight:600;">@AttendanceController.H(r.Worked)</td>
+            </tr>
+        }
+        @if (Model.Attendance.Count == 0) { <tr><td colspan="5" style="@Empty">لا توجد حركات حضور.</td></tr> }
+        </tbody>
+    </table>
+</div>

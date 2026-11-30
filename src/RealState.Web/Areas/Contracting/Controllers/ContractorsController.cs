@@ -2,11 +2,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
+using RealState.Application.Accounting;
 using RealState.Application.Common;
 using RealState.Application.Entities;
 using RealState.Application.Enums;
 using RealState.Application.Interfaces;
 using RealState.Web.Areas.Contracting.Models;
+using RealState.Web.Models;
 
 namespace RealState.Web.Areas.Contracting.Controllers;
 
@@ -16,11 +18,15 @@ public class ContractorsController : Controller
 {
     private readonly IApplicationDbContext _db;
     private readonly ICurrentUserService _currentUser;
+    private readonly IAccountingService _accounting;
+    private readonly ISafeBalanceGuard _guard;
 
-    public ContractorsController(IApplicationDbContext db, ICurrentUserService currentUser)
+    public ContractorsController(IApplicationDbContext db, ICurrentUserService currentUser, IAccountingService accounting, ISafeBalanceGuard guard)
     {
         _db = db;
         _currentUser = currentUser;
+        _accounting = accounting;
+        _guard = guard;
     }
 
     private bool Can(string permission) => User.HasClaim("permission", permission);
@@ -72,9 +78,10 @@ public class ContractorsController : Controller
         if (c is null) return NotFound();
         if (await _db.WorkOrders.AnyAsync(o => o.ContractorId == id, ct) ||
             await _db.WorkOrderPayments.AnyAsync(p => p.ContractorId == id, ct) ||
-            await _db.SafeTransactions.AnyAsync(t => t.Source == TxnSource.ContractorAccount && t.ContractorId == id, ct))
+            await _db.SafeTransactions.AnyAsync(t => t.Source == TxnSource.ContractorAccount && t.ContractorId == id, ct) ||
+            await _db.BalanceAdjustments.AnyAsync(a => a.ContractorId == id, ct))
         {
-            TempData["ErrorMessage"] = "لا يمكن حذف مقاول لديه أوامر شغل أو مدفوعات أو سندات على حسابه.";
+            TempData["ErrorMessage"] = "لا يمكن حذف مقاول لديه أوامر شغل أو مدفوعات أو سندات أو تسويات على حسابه.";
             return RedirectToAction(nameof(Index));
         }
         // Its opening balance is a posted journal entry on its account — clear it first (الأرصدة الافتتاحية).
@@ -96,6 +103,8 @@ public class ContractorsController : Controller
         if (contractor is null) return NotFound();
         (from, to) = DateFilterDefaults.TodayIfFresh(Request, from, to);
         ViewData["CanPay"] = Can(PermissionNames.ContractingPay);
+        // The whole account's balance (not the filtered period) — «سداد» only opens when something is owed to the contractor.
+        ViewData["AccountBalance"] = await BalanceAsync(contractor, ct);
         return View(await BuildStatementAsync(contractor, from, to, ct));
     }
 
@@ -123,7 +132,7 @@ public class ContractorsController : Controller
         var vm = await BuildStatementAsync(contractor, from, to, ct);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         string P(decimal v) => v.ToString("0.##", inv) + "%";
-        var headers = new[] { "م", "المشروع", "التاريخ", "البيان", "الوحدة", "الكمية", "الفئة", "نسبة التنفيذ", "المستحق", "التعلية", "الخصومات", "المستحق بعد التعلية", "الدفعة", "الرصيد", "ملاحظات" };
+        var headers = new[] { "م", "المشروع", "التاريخ", "البيان", "الإجمالي", "نسبة التنفيذ", "المستحق", "التعلية", "الخصومات", "المستحق بعد التعلية", "الدفعة", "الرصيد", "ملاحظات" };
         var i = 0;
         var data = vm.Rows.Select(r =>
         {
@@ -135,9 +144,7 @@ public class ContractorsController : Controller
                 isOrder ? r.Project : "",
                 r.Date.ToString("yyyy-MM-dd", inv),
                 r.Statement,
-                isOrder ? r.Unit : "",
-                isOrder ? (object?)r.Quantity : "",
-                isOrder ? (object?)r.Rate : "",
+                isOrder ? (object?)r.Total : "",
                 isOrder ? P(r.ExecutionPercent) : "",
                 isOrder ? (object?)r.Due : "",
                 isOrder ? P(r.UpliftPercent) : "",
@@ -148,26 +155,99 @@ public class ContractorsController : Controller
                 r.Notes ?? ""
             };
         });
-        var totals = new object?[] { "الإجمالي", null, null, null, null, null, null, null, null, null, null, vm.TotalObligations, vm.TotalPaid, vm.ClosingBalance, null };
+        var totals = new object?[] { "الإجمالي", null, null, null, null, null, null, null, null, vm.TotalObligations, vm.TotalPaid, vm.ClosingBalance, null };
         return RealState.Web.Common.Xlsx.File($"كشف حساب {contractor.Name} {ClientTime.Now:yyyy-MM-dd}.xlsx", "كشف حساب مقاول", headers, data, totals);
     }
 
+    // ---------- Pay from the statement: a سند صرف on the contractor's account ----------
+    // Payments settle the account balance, not a particular work order (like a supplier's payments).
+    [HttpGet]
+    public async Task<IActionResult> PayForm(Guid id, CancellationToken ct)
+    {
+        if (!Can(PermissionNames.ContractingPay)) return Forbid();
+        var contractor = await _db.Contractors.FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (contractor is null) return NotFound();
+        var model = new AccountVoucherFormModel { PartyId = id, IsSupplier = true, IsContractor = true };
+        await FillVoucherAsync(model, contractor, ct);
+        if (model.Balance <= 0) return PartialView("_NothingToPay", model);
+        return PartialView("_AccountVoucherForm", model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Pay(AccountVoucherFormModel model, CancellationToken ct)
+    {
+        if (!Can(PermissionNames.ContractingPay)) return Forbid();
+        var contractor = await _db.Contractors.FirstOrDefaultAsync(c => c.Id == model.PartyId, ct);
+        if (contractor is null) return NotFound();
+        model.IsSupplier = true; model.IsContractor = true;
+        if (await BalanceAsync(contractor, ct) <= 0)
+            return Json(new { ok = false, error = "رصيد المقاول صفر — لا يوجد مستحق للسداد." });
+        if (model.SafeId is null || !await _db.Safes.AnyAsync(s => s.Id == model.SafeId && s.IsActive, ct))
+            ModelState.AddModelError(nameof(model.SafeId), "اختر خزنة صالحة.");
+        else if (model.Amount > 0 && await _guard.CheckWithdrawalAsync(model.SafeId.Value, model.Amount, ct) is string overdraw)
+            ModelState.AddModelError(nameof(model.Amount), overdraw);   // «سحب على المكشوف»
+        if (model.Amount <= 0) ModelState.AddModelError(nameof(model.Amount), "أدخل مبلغًا أكبر من صفر.");
+        if (model.OccurredAt.Date > ClientTime.Today) ModelState.AddModelError(nameof(model.OccurredAt), "لا يمكن السداد بتاريخ مستقبلي.");
+        if (!ModelState.IsValid)
+        {
+            await FillVoucherAsync(model, contractor, ct);
+            return PartialView("_AccountVoucherForm", model);
+        }
+
+        // Dr المقاولون (the contractor's subsidiary) / Cr الخزنة — the same voucher as «المصروفات» on a contractor's account.
+        var desc = string.IsNullOrWhiteSpace(model.Description) ? $"دفعة للمقاول «{contractor.Name}»" : model.Description.Trim();
+        var txn = await _accounting.AddTransactionAsync(model.SafeId!.Value, TxnType.Expense, TxnSource.ContractorAccount,
+            model.Amount, model.OccurredAt, desc, contractorId: contractor.Id, ct: ct);
+        await _db.SaveChangesAsync(ct);
+        TempData["StatusMessage"] = $"تم سداد {model.Amount:N2} ج.م للمقاول «{contractor.Name}» على الحساب (سند صرف رقم {txn.Serial}).";
+        return Json(new { ok = true, openTab = Url.Action(nameof(VoucherReceipt), new { id = txn.Id }) });
+    }
+
+    /// <summary>A voucher on the contractor's account (سند صرف / سند قبض) — printable by whoever sees the statement.</summary>
+    [HttpGet]
+    public async Task<IActionResult> VoucherReceipt(Guid id, CancellationToken ct)
+    {
+        var txn = await _db.SafeTransactions.FirstOrDefaultAsync(t => t.Id == id && t.Source == TxnSource.ContractorAccount && t.ContractorId != null, ct);
+        if (txn is null) return NotFound();
+        ViewBag.PartyLabel = "المقاول";
+        ViewBag.Party = await _db.Contractors.Where(c => c.Id == txn.ContractorId).Select(c => c.Name).FirstOrDefaultAsync(ct);
+        ViewBag.About = txn.Type == TxnType.Expense ? "سداد على الحساب" : "قبض من المقاول على الحساب";
+        ViewBag.SafeName = await _db.Safes.Where(s => s.Id == txn.SafeId).Select(s => s.Name).FirstOrDefaultAsync(ct);
+        ViewBag.TenantId = _currentUser.TenantId;
+        return View("~/Areas/Accounting/Views/Shared/PrintOne.cshtml", txn);
+    }
+
+    private async Task FillVoucherAsync(AccountVoucherFormModel model, Contractor contractor, CancellationToken ct)
+    {
+        model.PartyName = contractor.Name;
+        model.Balance = await BalanceAsync(contractor, ct);
+        model.Safes = await _db.Safes.Where(s => s.IsActive).OrderBy(s => s.Name)
+            .Select(s => new SelectListItem { Value = s.Id.ToString(), Text = s.Name }).ToListAsync(ct);
+    }
+
+    /// <summary>What is owed to the contractor now (the whole account, unfiltered): + owed to them, − owed by them.</summary>
+    private async Task<decimal> BalanceAsync(Contractor contractor, CancellationToken ct)
+        => (await BuildStatementAsync(contractor, null, null, ct)).ClosingBalance;
+
     private async Task<ContractorStatementVm> BuildStatementAsync(Contractor contractor, DateTime? from, DateTime? to, CancellationToken ct)
     {
-        var orders = await _db.WorkOrders.Where(o => o.ContractorId == contractor.Id).ToListAsync(ct);
+        var orders = await _db.WorkOrders.Include(o => o.Items).Where(o => o.ContractorId == contractor.Id).ToListAsync(ct);
         var projNames = await _db.Projects.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
         var payments = await _db.WorkOrderPayments.Where(p => p.ContractorId == contractor.Id).ToListAsync(ct);
 
         var rows = new List<ContractorLedgerRow>();
+        // One statement line per work order row (البيان prefixed with the order number when the order has several rows).
         foreach (var o in orders)
-            rows.Add(new ContractorLedgerRow
-            {
-                Kind = ContractorLedgerKind.Order, Id = o.Id, Number = o.Number, Date = o.OrderDate,
-                Project = projNames.GetValueOrDefault(o.ProjectId, "—"),
-                Statement = o.ItemDescription, Unit = o.Unit, Quantity = o.Quantity, Rate = o.Rate,
-                ExecutionPercent = o.ExecutionPercent, Due = o.Due, UpliftPercent = o.UpliftPercent,
-                Deductions = o.Deductions, ActualTotal = o.ActualTotal, Notes = o.Notes
-            });
+            foreach (var it in o.Items.OrderBy(i => i.SortOrder))
+                rows.Add(new ContractorLedgerRow
+                {
+                    Kind = ContractorLedgerKind.Order, Id = o.Id, Number = o.Number, Date = o.OrderDate,
+                    Project = projNames.GetValueOrDefault(o.ProjectId, "—"),
+                    Statement = $"WO-{o.Number} — {it.Description}", Total = it.Total,
+                    ExecutionPercent = it.ExecutionPercent, Due = it.Due, UpliftPercent = it.UpliftPercent,
+                    Deductions = it.Deductions, ActualTotal = it.ActualTotal, Notes = o.Notes
+                });
         foreach (var p in payments)
             rows.Add(new ContractorLedgerRow
             {
@@ -203,6 +283,18 @@ public class ContractorsController : Controller
             });
         }
 
+        // Balance adjustments (تسوية رصيد): up — owed to the contractor (المستحق), down — settles it (الدفعة).
+        var adjustments = await _db.BalanceAdjustments.Where(a => a.ContractorId == contractor.Id).ToListAsync(ct);
+        foreach (var a in adjustments)
+            rows.Add(new ContractorLedgerRow
+            {
+                Kind = ContractorLedgerKind.Adjustment, Id = a.Id, Number = a.Number, Date = a.Date,
+                Statement = $"تسوية رصيد ADJ-{a.Number} — " + (a.Increase ? "زيادة المستحق للمقاول" : "تخفيض المستحق للمقاول"),
+                Notes = string.IsNullOrWhiteSpace(a.Reason) ? null : a.Reason,
+                ActualTotal = a.Increase ? a.Amount : 0,
+                Payment = a.Increase ? 0 : a.Amount
+            });
+
         // Chronological running balance (owed to contractor): the opening balance first, then orders before payments on
         // the same date. Each row adds what it owes the contractor (ActualTotal) and takes off what settles it (Payment).
         var ordered = rows.OrderBy(r => r.Date)
@@ -226,10 +318,13 @@ public class ContractorsController : Controller
         {
             Contractor = contractor, From = from, To = to,
             // The opening balance counts with what's owed (credit) or what's settled (debit), so the totals match the balance.
+            // Adjustments follow their columns: up with what's owed, down with what's settled.
             TotalObligations = orders.Sum(o => o.ActualTotal) + (opening is { IsDebit: false } ? opening.Amount : 0)
-                               + accountVouchers.Where(t => t.Type == TxnType.Income).Sum(t => t.Amount),
+                               + accountVouchers.Where(t => t.Type == TxnType.Income).Sum(t => t.Amount)
+                               + adjustments.Where(a => a.Increase).Sum(a => a.Amount),
             TotalPaid = payments.Sum(p => p.Amount) + (opening is { IsDebit: true } ? opening.Amount : 0)
-                        + accountVouchers.Where(t => t.Type == TxnType.Expense).Sum(t => t.Amount),
+                        + accountVouchers.Where(t => t.Type == TxnType.Expense).Sum(t => t.Amount)
+                        + adjustments.Where(a => !a.Increase).Sum(a => a.Amount),
             OrdersCount = orders.Count, PaymentsCount = payments.Count + accountVouchers.Count(t => t.Type == TxnType.Expense),
             HasPayableOrders = hasPayable,
             Rows = WithPeriodOpening(ordered, from, ordered.Where(r => InRange(r.Date)).ToList()),

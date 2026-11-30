@@ -598,6 +598,19 @@ body {
 .form-grid .full { grid-column: 1 / -1; }
 .form-grid.form-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .form-grid-3 .sched-mode { min-height: 42px; align-items: center; }
+/* Required field: the asterisk sits inline right after the label text (<label class="form-label req">). */
+.form-label.req::after { content: " *"; color: var(--critical); font-weight: 700; }
+/* Side-by-side form panels (e.g. employee: البيانات الأساسية | بيانات العمل) — stacked below 992px. */
+.form-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.form-panel { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 14px; min-width: 0; }
+.form-panel-title { font-size: 14px; font-weight: 700; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 6px; }
+@media (max-width: 991.98px) { .form-panels { grid-template-columns: minmax(0, 1fr); } }
+/* Report label/value grid (e.g. employee monthly report header + summary). */
+.rep-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 18px; }
+.rep-grid > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rep-grid > div > span { color: var(--muted); font-size: 12px; }
+.rep-section { margin-bottom: 14px; }
+@media (max-width: 991.98px) { .rep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .logo-preview { max-height: 70px; border: 1px solid var(--border); border-radius: 8px; padding: 6px; background: var(--surface-2); margin-bottom: 12px; }
 .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
 .checks label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); background: var(--surface-2); border: 1px solid var(--border); padding: 8px 10px; border-radius: 8px; }
@@ -1117,7 +1130,8 @@ kbd { font-family: inherit; font-size: 11px; padding: 2px 7px; border-radius: 6p
 .ws-h2::after { content: ""; flex: 1; height: 1px; background: var(--border); margin-inline-start: 6px; }
 .ws-count { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px;
     font-size: 11.5px; font-weight: 700; color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); }
-.ws-grid { display: grid; gap: 14px; }
+/* grid-auto-rows: 1fr — every row takes the tallest card's height, so all cards on the page match (e.g. one with a badge). */
+.ws-grid { display: grid; gap: 14px; grid-auto-rows: 1fr; }
 .ws-modules { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .ws-pages { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
 
@@ -1153,7 +1167,7 @@ kbd { font-family: inherit; font-size: 11px; padding: 2px 7px; border-radius: 6p
 .ws-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 12px; }
 .ws-pill { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; color: var(--text-secondary); background: var(--surface-2); border: 1px solid var(--border); }
 
-.ws-card { position: relative; }
+.ws-card { position: relative; height: 100%; }
 .ws-card-link { display: flex; align-items: flex-start; gap: 14px; padding: 16px; padding-inline-end: 50px; }
 .ws-card .ws-star { position: absolute; top: 10px; inset-inline-end: 10px; z-index: 1; }
 .ws-card .ws-go { position: absolute; bottom: 12px; inset-inline-end: 12px; }

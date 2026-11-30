@@ -1,51 +1,84 @@
 @model WorkOrderFormModel
-<form id="appModalForm" asp-area="Contracting" asp-controller="WorkOrders" asp-action="Form" method="post">
+@{
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string V(decimal? v) => (v ?? 0) == 0 ? "" : v!.Value.ToString("0.####", inv);
+}
+<form id="appModalForm" asp-area="Contracting" asp-controller="WorkOrders" asp-action="Form" method="post" data-modal-init="woInit">
     @Html.AntiForgeryToken()
     <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
     <input type="hidden" asp-for="Id" />
     <div class="form-grid">
-        <div>
-            <label asp-for="ContractorId" class="form-label"></label>
-            <select asp-for="ContractorId" class="form-control" asp-items="Model.Contractors"><option value="">— اختر المقاول —</option></select>
-            <span asp-validation-for="ContractorId" class="field-validation-error"></span>
-        </div>
-        <div>
-            <label asp-for="ProjectId" class="form-label"></label>
-            <select asp-for="ProjectId" class="form-control" asp-items="Model.Projects"><option value="">— اختر المشروع —</option></select>
-            <span asp-validation-for="ProjectId" class="field-validation-error"></span>
-        </div>
+        @if (Model.Id != Guid.Empty)
+        {
+            <div>
+                <label class="form-label">رقم الأمر</label>
+                <input class="form-control" value="WO-@Model.Number" dir="ltr" readonly />
+            </div>
+        }
         <div>
             <label asp-for="OrderDate" class="form-label"></label>
             <input asp-for="OrderDate" class="form-control" type="datetime-local" dir="ltr" asp-format="{0:yyyy-MM-ddTHH:mm}" />
             <span asp-validation-for="OrderDate" class="field-validation-error"></span>
         </div>
-        <div class="full">
-            <label asp-for="ItemDescription" class="form-label"></label>
-            <input asp-for="ItemDescription" class="form-control" placeholder="مثال: أعمال محارة" />
-            <span asp-validation-for="ItemDescription" class="field-validation-error"></span>
+        <div>
+            <label asp-for="ContractorId" class="form-label"></label>
+            <select asp-for="ContractorId" class="form-control" asp-items="Model.Contractors" data-searchable><option value="">— اختر المقاول —</option></select>
+            <span asp-validation-for="ContractorId" class="field-validation-error"></span>
         </div>
-        <div class="full" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
-            <div>
-                <label asp-for="Unit" class="form-label"></label>
-                <input asp-for="Unit" class="form-control" placeholder="م³ / دفعة" />
-                <span asp-validation-for="Unit" class="field-validation-error"></span>
-            </div>
-            <div>
-                <label asp-for="Quantity" class="form-label"></label>
-                <input asp-for="Quantity" class="form-control" type="number" step="any" min="0" dir="ltr" />
-                <span asp-validation-for="Quantity" class="field-validation-error"></span>
-            </div>
-            <div>
-                <label asp-for="Rate" class="form-label"></label>
-                <input asp-for="Rate" class="form-control" type="number" step="any" min="0" dir="ltr" />
-                <span asp-validation-for="Rate" class="field-validation-error"></span>
-            </div>
+        <div>
+            <label asp-for="ProjectId" class="form-label"></label>
+            <select asp-for="ProjectId" class="form-control" asp-items="Model.Projects" data-searchable><option value="">— اختر المشروع —</option></select>
+            <span asp-validation-for="ProjectId" class="field-validation-error"></span>
         </div>
+    </div>
+
+    <div style="overflow-x:auto;margin-top:12px;">
+        <table class="rs-table" id="woItems" style="white-space:nowrap;">
+            <thead>
+                <tr>
+                    <th style="width:36px;">#</th><th style="min-width:220px;">البيان</th><th>الإجمالي</th><th>نسبة التنفيذ %</th>
+                    <th>نسبة التعلية %</th><th>الخصومات</th><th>الإجمالي الفعلي</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+            @for (var i = 0; i < Model.Items.Count; i++)
+            {
+                var r = Model.Items[i];
+                <tr class="wo-row">
+                    <td class="wo-idx">@(i + 1)</td>
+                    <td>
+                        <input type="hidden" name="Items[@i].Id" value="@r.Id" class="wo-id" />
+                        <input name="Items[@i].Description" value="@r.Description" class="form-control wo-desc" placeholder="مثال: أعمال محارة" style="min-width:220px;" />
+                    </td>
+                    <td><input name="Items[@i].Total" value="@V(r.Total)" type="number" step="any" min="0" class="form-control wo-total" dir="ltr" style="width:130px;" /></td>
+                    <td><input name="Items[@i].ExecutionPercent" value="@V(r.ExecutionPercent)" type="number" step="any" min="0" max="100" class="form-control wo-exec" dir="ltr" style="width:90px;" /></td>
+                    <td><input name="Items[@i].UpliftPercent" value="@V(r.UpliftPercent)" type="number" step="any" min="0" max="100" class="form-control wo-uplift" dir="ltr" style="width:90px;" /></td>
+                    <td><input name="Items[@i].Deductions" value="@V(r.Deductions)" type="number" step="any" min="0" class="form-control wo-ded" dir="ltr" style="width:110px;" /></td>
+                    <td class="wo-actual" dir="ltr" style="text-align:right;font-weight:600;">0</td>
+                    <td><button type="button" class="btn-sm btn-danger" title="حذف البند" onclick="woRemoveRow(this)">🗑</button></td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th colspan="2" style="text-align:start;">الإجمالي</th>
+                    <th id="woSumTotal" dir="ltr" style="text-align:right;">0</th>
+                    <th></th><th></th>
+                    <th id="woSumDed" dir="ltr" style="text-align:right;">0</th>
+                    <th id="woSumActual" dir="ltr" style="text-align:right;">0</th>
+                    <th></th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    <button type="button" class="btn-sm" style="margin-top:8px;" onclick="woAddRow()">➕ إضافة بند</button>
+
+    <div class="form-grid" style="margin-top:12px;">
         <div class="full">
             <label asp-for="Notes" class="form-label"></label>
             <textarea asp-for="Notes" class="form-control" rows="2"></textarea>
         </div>
     </div>
-    <p style="color:var(--muted);font-size:12px;margin-top:8px;">تُضبط نسبة التنفيذ والتعلية والخصومات لاحقًا من قائمة أوامر الشغل (تبدأ بصفر).</p>
+    <p style="color:var(--muted);font-size:12px;margin-top:8px;">الإجمالي الفعلي = الإجمالي × نسبة التنفيذ × (1 − نسبة التعلية) − الخصومات. أي تغيير في النسب أو الخصومات يُسجَّل في سجل الأمر.</p>
     <button type="submit" class="btn-primary" style="margin-top:8px;">💾 حفظ</button>
 </form>

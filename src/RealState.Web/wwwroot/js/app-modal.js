@@ -21,6 +21,24 @@ window.appAlertError = function (msg) {
         alert(msg || 'حدث خطأ أثناء تنفيذ العملية.');
     }
 };
+window.appAlertInfo = function (msg, title) {
+    if (window.Swal) {
+        Swal.fire({ icon: 'info', title: title || 'تنبيه', html: msg, confirmButtonText: 'حسنًا', confirmButtonColor: '#3987e5' });
+    } else {
+        alert(msg);
+    }
+};
+// «سداد» on an account statement: opens the payment popup only when something is owed to the party (balance > 0);
+// otherwise explains that the balance is zero (or in the party's debt) instead.
+window.appOpenPayModal = function (url, title, balance, party) {
+    if (!(balance > 0)) {
+        window.appAlertInfo(balance < 0
+            ? 'الحساب مدين على ' + party + ' — لا يوجد مستحق للسداد.'
+            : 'رصيد ' + party + ' صفر — لا يوجد مستحق للسداد.', 'لا يوجد رصيد للسداد');
+        return;
+    }
+    window.appOpenModal(url, title);
+};
 window.appToast = function (msg, icon) {
     if (!window.Swal) return;
     Swal.fire({ toast: true, position: 'top', icon: icon || 'success', title: msg, showConfirmButton: false, timer: 2800, timerProgressBar: true });

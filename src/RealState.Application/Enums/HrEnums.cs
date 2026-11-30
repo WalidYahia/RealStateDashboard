@@ -112,3 +112,31 @@ public enum CustomerSource
     Other = 6,
     Salesperson = 7, // shown as the top option in the source dropdown
 }
+
+/// <summary>How an HR variable (المتغير) affects the employee's due: an addition (+) or a deduction (−).</summary>
+public enum HrVariableEffect
+{
+    Addition = 1,    // إضافة (+)
+    Deduction = 2,   // خصم (−)
+}
+
+/// <summary>Direction of an attendance punch.</summary>
+public enum AttendanceDirection
+{
+    In = 1,    // حضور
+    Out = 2,   // انصراف
+}
+
+/// <summary>Clock format of the times in the imported attendance sheet.</summary>
+public enum AttendanceTimeFormat
+{
+    H24 = 24,  // 24 ساعة (17:30)
+    H12 = 12,  // 12 ساعة (5:30 PM / م)
+}
+
+/// <summary>Where an attendance punch came from.</summary>
+public enum AttendanceSource
+{
+    Manual = 1,   // يدوي
+    Sheet = 2,    // من شيت الحضور
+}

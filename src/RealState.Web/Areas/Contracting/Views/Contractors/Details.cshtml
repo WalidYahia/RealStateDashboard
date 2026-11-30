@@ -6,14 +6,26 @@
     string D(DateTime d) => RealState.Web.AppCulture.When(d);   // date + time when it has one
     string? F(DateTime? d) => d?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     var i = 1;
+    var canDeleteAdjustment = User.Can(PermissionNames.ContractingDeleteAdjustment);
+    var back = Context.Request.Path + Context.Request.QueryString;
 }
 <div class="page-head">
     <div>
         <h1>كشف حساب مقاول — @Model.Contractor.Name</h1>
         <p style="color:var(--muted);margin:2px 0 0;">@Model.OrdersCount أمر شغل · @Model.PaymentsCount دفعة</p>
     </div>
-    <div style="display:flex;gap:8px;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <a class="btn-sm" asp-action="Index" onclick="if (history.length > 1) { history.back(); return false; }">رجوع لقائمة المقاولين</a>
+        @* Payments are on the account (سند صرف) — not on a particular work order. *@
+        @if (ViewData["CanPay"] as bool? ?? false)
+        {
+            var payBalance = ((ViewData["AccountBalance"] as decimal?) ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            <button type="button" class="btn-new-tenant" onclick="appOpenPayModal('@Url.Action("PayForm", new { id = Model.Contractor.Id })', 'سداد دفعة للمقاول', @payBalance, 'المقاول')">💵 سداد</button>
+        }
+        @if (User.Can(PermissionNames.ContractingAdjustBalance))
+        {
+            <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("Form", "BalanceAdjustments", new { area = "Accounting", party = "contractor", id = Model.Contractor.Id })', 'تسوية رصيد المقاول')">⚖️ تسوية رصيد</button>
+        }
         @if (User.Can(PermissionNames.ContractingEdit))
         {
             <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("Form", new { id = Model.Contractor.Id })', 'تعديل المقاول')">✏️ تعديل</button>
@@ -49,7 +61,7 @@
         <table class="rs-table" id="conLedger" style="white-space:nowrap;">
             <thead>
                 <tr>
-                    <th>م</th><th>المشروع</th><th>التاريخ</th><th>البيان</th><th>الوحدة</th><th>الكمية</th><th>الفئة</th>
+                    <th>م</th><th>المشروع</th><th>التاريخ</th><th>البيان</th><th>الإجمالي</th>
                     <th>نسبة التنفيذ</th><th>المستحق</th><th>التعلية</th><th>الخصومات</th><th>المستحق بعد التعلية</th>
                     <th>الدفعة</th><th>الرصيد</th><th>ملاحظات</th>
                 </tr>
@@ -60,7 +72,7 @@
                 if (r.Kind == ContractorLedgerKind.PeriodOpening)
                 {
                     @* «الرصيد الافتتاحي للفترة»: the balance carried in from before the period — balance only. *@
-                    <tr class="period-opening" data-skip-search><td></td><td></td><td dir="ltr" style="text-align:right;">@D(r.Date)</td><td colspan="10">@r.Statement</td><td><strong>@N(r.Balance)</strong></td><td></td></tr>
+                    <tr class="period-opening" data-skip-search><td></td><td></td><td dir="ltr" style="text-align:right;">@D(r.Date)</td><td colspan="8">@r.Statement</td><td><strong>@N(r.Balance)</strong></td><td></td></tr>
                     continue;
                 }
                 var isOrder = r.Kind == ContractorLedgerKind.Order;
@@ -69,12 +81,19 @@
                     <td>@(i++)</td>
                     <td>@(isOrder ? r.Project : "")</td>
                     <td dir="ltr" style="text-align:right;">@D(r.Date)</td>
-                    <td>@if (isOpening) { <span class="badge-state state-warn">@r.Statement</span> } else if (isOrder) { @r.Statement }
+                    <td>@if (isOpening) { <span class="badge-state state-warn">@r.Statement</span> } else if (isOrder) { <a asp-controller="WorkOrders" asp-action="Details" asp-route-id="@r.Id" style="color:var(--series-1);">@r.Statement</a> }
+                        else if (r.Kind == ContractorLedgerKind.Adjustment)
+                        {
+                            @r.Statement
+                            if (canDeleteAdjustment)
+                            {
+                                <form asp-area="Accounting" asp-controller="BalanceAdjustments" asp-action="Delete" asp-route-id="@r.Id" asp-route-returnUrl="@back" method="post" style="display:inline;margin-inline-start:8px;"
+                                      data-confirm="حذف تسوية الرصيد ADJ-@r.Number وعكس قيدها؟" data-danger>@Html.AntiForgeryToken()<button type="submit" class="btn-sm btn-danger">🗑</button></form>
+                            }
+                        }
                         else if (r.Kind is ContractorLedgerKind.AccountPayment or ContractorLedgerKind.AccountReceipt) { <a asp-area="Accounting" asp-controller="@(r.Kind == ContractorLedgerKind.AccountPayment ? "Expenses" : "Incomes")" asp-action="PrintOne" asp-route-id="@r.Id" target="_blank" style="color:var(--series-1);">@r.Statement</a> }
                         else { <a asp-controller="WorkOrders" asp-action="Receipt" asp-route-id="@r.Id" target="_blank" style="color:var(--series-1);">@r.Statement</a> }</td>
-                    <td>@(isOrder ? r.Unit : "")</td>
-                    <td>@(isOrder ? N(r.Quantity) : "")</td>
-                    <td>@(isOrder ? N(r.Rate) : "")</td>
+                    <td>@(isOrder ? N(r.Total) : "")</td>
                     <td>@(isOrder ? P(r.ExecutionPercent) : "")</td>
                     <td>@(isOrder ? N(r.Due) : "")</td>
                     <td>@(isOrder ? P(r.UpliftPercent) : "")</td>
@@ -87,13 +106,13 @@
             }
             @if (Model.Rows.Count == 0)
             {
-                <tr data-skip-search><td colspan="15" style="color:var(--muted)">لا توجد حركات في هذه الفترة.</td></tr>
+                <tr data-skip-search><td colspan="13" style="color:var(--muted)">لا توجد حركات في هذه الفترة.</td></tr>
             }
-            <tr data-no-results data-skip-search style="display:none;"><td colspan="15" style="color:var(--muted)">لا توجد نتائج مطابقة.</td></tr>
+            <tr data-no-results data-skip-search style="display:none;"><td colspan="13" style="color:var(--muted)">لا توجد نتائج مطابقة.</td></tr>
             </tbody>
             <tfoot>
                 <tr>
-                    <th colspan="11" style="text-align:start;">الإجمالي</th>
+                    <th colspan="9" style="text-align:start;">الإجمالي</th>
                     <th>@N(Model.TotalObligations)</th>
                     <th>@N(Model.TotalPaid)</th>
                     <th>@N(Model.ClosingBalance)</th>
@@ -103,3 +122,7 @@
         </table>
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/balance-adjust.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,79 @@
+@model AttendanceListVm
+@using RealState.Web.Areas.Hr.Controllers
+@{
+    ViewData["Title"] = "الحضور والانصراف";
+    var canManage = ViewData["CanManage"] as bool? ?? false;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string? F(DateTime? d) => d?.ToString("yyyy-MM-dd", inv);
+    // Quick ranges: the current / previous salary month (from إعدادات الرواتب) + the standard ones.
+    var (curFrom, curTo) = HrSalary.PeriodOf(ClientTime.Today, Model.MonthStartDay);
+    var (prevFrom, prevTo) = HrSalary.PeriodOf(curFrom.AddDays(-1), Model.MonthStartDay);
+    var presets = new[]
+    {
+        new FilterPreset("شهر الرواتب الحالي", F(curFrom)!, F(curTo)!),
+        new FilterPreset("شهر الرواتب السابق", F(prevFrom)!, F(prevTo)!)
+    }.Concat(FilterPresets.Standard());
+    var employeeId = Model.EmployeeId?.ToString();
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+}
+<div class="page-head">
+    <h1>الحضور والانصراف</h1>
+    @if (canManage)
+    {
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("ImportForm")', 'استيراد شيت الحضور', 'xl')">📄 استيراد من الشيت</button>
+            <button type="button" class="btn-new-tenant" data-quick-new onclick="appOpenModal('@Url.Action("ManualForm", new { employeeId = Model.EmployeeId })', 'تسجيل حضور يدوي')">➕ حضور يدوي</button>
+        </div>
+    }
+</div>
+
+@if (TempData["StatusMessage"] is string status) { <div class="status-message">@status</div> }
+
+@{
+    var filter = FilterBarVm.For(Url.Action("Index"))
+        .DateRange(F(Model.From), F(Model.To), "التاريخ", presets)
+        .Select("employeeId", "الموظف", Model.Employees, employeeId)
+        .Print(Url.Action("PrintList", new { from = F(Model.From), to = F(Model.To), employeeId }))
+        .Excel(Url.Action("Excel", new { from = F(Model.From), to = F(Model.To), employeeId }));
+}
+<partial name="_FilterBar" model="filter" />
+
+<div class="card-tile">
+    <div class="card-head">
+        <h3>سجل الحضور @(Model.EmployeeName is string n ? "— " + n : "")</h3>
+        <span class="pill">إجمالي ساعات العمل: <strong dir="ltr">@AttendanceController.H(Model.TotalWorked)</strong></span>
+    </div>
+    <div class="list-search-bar"><input class="form-control list-search" data-target="#attTable" placeholder="🔍 بحث في القائمة..." /></div>
+    <table class="rs-table" id="attTable" data-grid="30">
+        <thead><tr><th>التاريخ</th><th>الكود</th><th>الاسم</th><th>الحضور</th><th>الانصراف</th><th>إجمالي ساعات العمل</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td dir="ltr" style="text-align:right;white-space:nowrap;">@AppCulture.Day(r.Date)</td>
+                <td dir="ltr" style="text-align:right;font-size:12px;color:var(--text-secondary);word-break:break-all;max-width:160px;">@r.Code</td>
+                <td><a asp-controller="Employees" asp-action="Details" asp-route-id="@r.EmployeeId" style="color:var(--series-1);text-decoration:none;font-weight:600;">@r.Name</a></td>
+                <td dir="ltr" style="text-align:right;@(r.In is null ? "color:var(--critical);" : "")">@AttendanceController.T(r.In)</td>
+                <td dir="ltr" style="text-align:right;@(r.Out is null ? "color:var(--critical);" : "")">@AttendanceController.T(r.Out)</td>
+                <td dir="ltr" style="text-align:right;font-weight:600;">@AttendanceController.H(r.Worked)</td>
+                <td style="white-space:nowrap;">
+                    @if (r.FromSheet) { <span title="من شيت الحضور" style="color:var(--muted);">📄</span> }
+                    @if (r.Punches > 2) { <span title="@r.Punches حركات في هذا اليوم" style="color:var(--muted);font-size:12px;">(@r.Punches)</span> }
+                    @if (canManage)
+                    {
+                        <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("ManualForm", new { employeeId = r.EmployeeId, date = F(r.Date) })', 'تعديل حضور @r.Name — @AppCulture.Day(r.Date)')">✏️ تعديل</button>
+                        <form asp-action="DeleteDay" method="post" style="display:inline;" data-confirm="حذف حركات «@r.Name» يوم @AppCulture.Day(r.Date)؟" data-danger>
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="employeeId" value="@r.EmployeeId" />
+                            <input type="hidden" name="date" value="@F(r.Date)" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn-sm btn-danger">حذف</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="7" style="color:var(--muted)">لا توجد حركات حضور في هذه الفترة.</td></tr> }
+        </tbody>
+    </table>
+</div>

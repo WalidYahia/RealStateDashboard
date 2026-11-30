@@ -23,7 +23,8 @@
         @* Payments are on the account (سند صرف) — not on a particular invoice. *@
         @if (canPay)
         {
-            <button type="button" class="btn-new-tenant" onclick="appOpenModal('@Url.Action("PayForm", new { id = Model.Supplier.Id })', 'سداد دفعة للمورد')">💵 سداد</button>
+            var payBalance = ((ViewData["AccountBalance"] as decimal?) ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            <button type="button" class="btn-new-tenant" onclick="appOpenPayModal('@Url.Action("PayForm", new { id = Model.Supplier.Id })', 'سداد دفعة للمورد', @payBalance, 'المورد')">💵 سداد</button>
         }
         @if (User.Can(PermissionNames.SuppliersAdjustBalance))
         {

@@ -2,88 +2,105 @@
 @{
     var o = Model.Order;
     ViewData["Title"] = $"أمر شغل WO-{o.Number}";
-    var canProgress = ViewData["CanProgress"] as bool? ?? false;
-    var canPay = ViewData["CanPay"] as bool? ?? false;
+    var canEdit = ViewData["CanEdit"] as bool? ?? false;
     var canDelete = User.Can(PermissionNames.ContractingDelete);
     var canDeletePayment = ViewData["CanDeletePayment"] as bool? ?? false;
     string N(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);
     string P(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
     string D(DateTime d) => RealState.Web.AppCulture.When(d);   // date + time when it has one
-    string DT(DateTime d) => RealState.Web.AppCulture.When(d);
     string LogVal(WorkOrderLog l) => l.Field == WorkOrderField.Deductions ? N(l.Value) + " ج.م" : P(l.Value);
-    var remaining = o.ActualTotal - Model.Paid;
+    var items = o.Items.OrderBy(i => i.SortOrder).ToList();
+    var n = 1;
 }
 <div class="page-head">
     <div>
         <h1>أمر شغل <span class="proj-code" dir="ltr">WO-@o.Number</span></h1>
-    <partial name="_AuditStamp" model="RealState.Web.Models.AuditStampVm.Of(o)" />
         <p style="color:var(--muted);margin:2px 0 0;">@Model.ContractorName · @Model.ProjectName · @D(o.OrderDate)</p>
+        <partial name="_AuditStamp" model="RealState.Web.Models.AuditStampVm.Of(o)" />
     </div>
     <div style="display:flex;gap:8px;">
         <a class="btn-sm" asp-action="Index" onclick="if (history.length > 1) { history.back(); return false; }">رجوع</a>
-        <a class="btn-sm" asp-action="PrintOrder" asp-route-id="@o.Id" target="_blank">🖨 طباعة الأمر (PDF)</a>
-        <a class="btn-sm" asp-controller="Contractors" asp-action="Details" asp-route-id="@o.ContractorId">كشف حساب مقاول</a>
-        @if (canPay && remaining > 0)
+        <a class="btn-sm" asp-controller="Contractors" asp-action="Details" asp-route-id="@o.ContractorId">كشف حساب المقاول</a>
+        <a class="btn-new-tenant" asp-action="PrintOrder" asp-route-id="@o.Id" target="_blank">🖨 طباعة الأمر (PDF)</a>
+        @if (canEdit)
         {
-            <button type="button" class="btn-new-tenant" onclick="appOpenModal('@Url.Action("Pay", new { id = o.Id })', 'سداد دفعة على أمر الشغل')">💵 سداد دفعة</button>
+            <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("Form", new { id = o.Id })', 'تعديل أمر الشغل', 'xl')">✏️ تعديل</button>
         }
         @if (canDelete)
         {
-            <form asp-action="Delete" asp-route-id="@o.Id" method="post" style="display:inline;" data-confirm="حذف أمر الشغل WO-@o.Number؟" data-danger>@Html.AntiForgeryToken()<button type="submit" class="btn-sm btn-danger">🗑 حذف الأمر</button></form>
+            <form asp-action="Delete" asp-route-id="@o.Id" method="post" style="display:inline;" data-confirm="حذف أمر الشغل WO-@o.Number؟ سيتم عكس قيده المحاسبي." data-danger>@Html.AntiForgeryToken()<button type="submit" class="btn-sm btn-danger">🗑 حذف الأمر</button></form>
         }
     </div>
 </div>
 
 @if (TempData["StatusMessage"] is string status) { <div class="status-message">@status</div> }
+@if (TempData["ErrorMessage"] is string err) { <div class="status-message" style="background:rgba(208,59,59,.12);border-color:var(--critical);color:var(--critical);">@err</div> }
 
-<div class="grid-row" style="grid-template-columns: 1fr 1fr;gap:14px;">
-    <div class="card-tile">
-        <div class="card-head"><h3>بيانات البند</h3></div>
-        <table class="rs-table">
-            <tr><th style="width:170px;">البيان</th><td>@o.ItemDescription</td></tr>
-            <tr><th>الوحدة</th><td>@o.Unit</td></tr>
-            <tr><th>الكمية</th><td>@N(o.Quantity)</td></tr>
-            <tr><th>الفئة (سعر الوحدة)</th><td>@N(o.Rate)</td></tr>
-            <tr><th>ملاحظات</th><td>@(string.IsNullOrEmpty(o.Notes) ? "—" : o.Notes)</td></tr>
-        </table>
-    </div>
-    <div class="card-tile">
-        <div class="card-head"><h3>الحسابات</h3></div>
-        <table class="rs-table">
-            <tr><th style="width:200px;">الإجمالي (الكمية × الفئة)</th><td><strong>@N(o.Total)</strong> ج.م</td></tr>
-            <tr><th>نسبة التنفيذ</th><td>@P(o.ExecutionPercent) @if (canProgress) { <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("ProgressForm", new { id = o.Id, field = WorkOrderField.Execution })', 'تحديث نسبة التنفيذ')">تحديث</button> }</td></tr>
-            <tr><th>المستحق (الإجمالي × التنفيذ)</th><td>@N(o.Due)</td></tr>
-            <tr><th>نسبة التعلية</th><td>@P(o.UpliftPercent) @if (canProgress) { <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("ProgressForm", new { id = o.Id, field = WorkOrderField.Uplift })', 'تحديث نسبة التعلية')">تحديث</button> }</td></tr>
-            <tr><th>الخصومات</th><td>@N(o.Deductions) @if (canProgress) { <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("ProgressForm", new { id = o.Id, field = WorkOrderField.Deductions })', 'تحديث الخصومات')">تحديث</button> }</td></tr>
-            <tr><th>الإجمالي الفعلي (بعد التعلية)</th><td><strong>@N(o.ActualTotal)</strong> ج.م</td></tr>
-            <tr><th>المدفوع / المتبقي</th><td>@N(Model.Paid) / @N(remaining) ج.م</td></tr>
-        </table>
-    </div>
+@* Payments are on the contractor's account (كشف الحساب), not on the order — so the order shows its value only. *@
+<div class="kpi-grid" style="grid-template-columns: repeat(3, 1fr);">
+    <div class="kpi k-reserve"><div class="kpi-label">الإجمالي</div><div class="kpi-value">@N(o.Total) <span class="kpi-unit">ج.م</span></div><div class="kpi-foot">@items.Count بند</div></div>
+    <div class="kpi k-collect"><div class="kpi-label">الخصومات</div><div class="kpi-value">@N(o.Deductions) <span class="kpi-unit">ج.م</span></div><div class="kpi-foot">المستحق قبل الخصم @N(o.Due) ج.م</div></div>
+    <div class="kpi k-sales"><div class="kpi-label">الإجمالي الفعلي</div><div class="kpi-value">@N(o.ActualTotal) <span class="kpi-unit">ج.م</span></div><div class="kpi-foot">على حساب المقاول</div></div>
 </div>
 
-<div class="card-tile" style="margin-top:14px;">
-    <div class="card-head"><h3>سجل التحديثات</h3><span style="color:var(--muted);font-size:12.5px;">سجل للقراءة فقط — كل «تحديث» يضيف سطرًا</span></div>
+<div class="card-tile" style="margin-bottom:14px;">
+    <div class="card-head"><h3>البنود</h3></div>
     <table class="rs-table">
-        <thead><tr><th>التاريخ والوقت</th><th>الحقل</th><th>القيمة</th><th>بواسطة</th></tr></thead>
+        <thead>
+            <tr><th style="width:36px;">#</th><th>البيان</th><th>الإجمالي</th><th>نسبة التنفيذ</th><th>نسبة التعلية</th><th>الخصومات</th><th>الإجمالي الفعلي</th></tr>
+        </thead>
+        <tbody>
+        @foreach (var it in items)
+        {
+            <tr>
+                <td>@(n++)</td>
+                <td>@it.Description</td>
+                <td>@N(it.Total)</td>
+                <td>@P(it.ExecutionPercent)</td>
+                <td>@P(it.UpliftPercent)</td>
+                <td>@N(it.Deductions)</td>
+                <td><strong>@N(it.ActualTotal)</strong></td>
+            </tr>
+        }
+        @if (items.Count == 0) { <tr><td colspan="7" style="color:var(--muted)">لا توجد بنود.</td></tr> }
+        </tbody>
+        <tfoot>
+            <tr><th colspan="2">الإجمالي</th><th>@N(o.Total)</th><th></th><th></th><th>@N(o.Deductions)</th><th>@N(o.ActualTotal) ج.م</th></tr>
+        </tfoot>
+    </table>
+    @if (!string.IsNullOrWhiteSpace(o.Notes))
+    {
+        <p style="color:var(--muted);margin-top:10px;">ملاحظات: @o.Notes</p>
+    }
+</div>
+
+<div class="card-tile" style="margin-bottom:14px;">
+    <div class="card-head"><h3>سجل التحديثات</h3><span style="color:var(--muted);font-size:12.5px;">سجل للقراءة فقط — كل تغيير في النسب أو الخصومات يضيف سطرًا</span></div>
+    <table class="rs-table">
+        <thead><tr><th>التاريخ والوقت</th><th>البند</th><th>الحقل</th><th>القيمة</th><th>بواسطة</th></tr></thead>
         <tbody>
         @foreach (var l in Model.Logs)
         {
             <tr>
-                <td dir="ltr" style="text-align:right;">@DT(l.At)</td>
+                <td dir="ltr" style="text-align:right;">@D(l.At)</td>
+                <td>@(l.ItemDescription ?? "—")</td>
                 <td>@l.Field.Ar()</td>
                 <td>@LogVal(l)</td>
                 <td>@(l.ByName ?? "—")</td>
             </tr>
         }
-        @if (Model.Logs.Count == 0) { <tr><td colspan="4" style="color:var(--muted)">لا توجد تحديثات بعد.</td></tr> }
+        @if (Model.Logs.Count == 0) { <tr><td colspan="5" style="color:var(--muted)">لا توجد تحديثات بعد.</td></tr> }
         </tbody>
     </table>
 </div>
 
-<div class="card-tile" style="margin-top:14px;">
-    <div class="card-head"><h3>الدفعات (سندات الصرف)</h3><span class="pill">المدفوع @N(Model.Paid) ج.م</span></div>
+@* Payments recorded on the order before payments moved to the contractor's account. *@
+@if (Model.Payments.Count > 0)
+{
+<div class="card-tile">
+    <div class="card-head"><h3>الدفعات</h3></div>
     <table class="rs-table">
-        <thead><tr><th>رقم السند</th><th>التاريخ</th><th>الخزنة</th><th>المبلغ</th><th>ملاحظات</th><th></th></tr></thead>
+        <thead><tr><th>رقم الإيصال</th><th>التاريخ</th><th>الخزنة</th><th>المبلغ</th><th></th></tr></thead>
         <tbody>
         @foreach (var p in Model.Payments)
         {
@@ -92,7 +109,6 @@
                 <td dir="ltr" style="text-align:right;">@D(p.PaidDate)</td>
                 <td>@Model.SafeNames.GetValueOrDefault(p.SafeId, "—")</td>
                 <td class="tag-up">@N(p.Amount)</td>
-                <td>@(string.IsNullOrWhiteSpace(p.Description) ? "—" : p.Description)</td>
                 <td style="white-space:nowrap;">
                     <a class="btn-sm" asp-action="Receipt" asp-route-id="@p.Id" target="_blank">🖨 إيصال صرف نقدية</a>
                     @if (canDeletePayment)
@@ -105,7 +121,11 @@
                 </td>
             </tr>
         }
-        @if (Model.Payments.Count == 0) { <tr><td colspan="6" style="color:var(--muted)">لا توجد دفعات بعد.</td></tr> }
         </tbody>
     </table>
 </div>
+}
+
+@section Scripts {
+    <script src="~/js/work-order.js" asp-append-version="true"></script>
+}

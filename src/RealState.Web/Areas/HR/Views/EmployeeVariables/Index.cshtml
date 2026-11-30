@@ -1,0 +1,65 @@
+@model EmployeeVariableListVm
+@{
+    ViewData["Title"] = "متغيرات الموظفين";
+    var canManage = ViewData["CanManage"] as bool? ?? false;
+    string N(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);
+    string D(DateTime d) => RealState.Web.AppCulture.When(d);   // date + time
+    string? F(DateTime? d) => d?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    string VAR(int n) => "VAR-" + n;
+    var effect = Model.Effect.HasValue ? ((int)Model.Effect).ToString() : null;
+}
+<div class="page-head">
+    <h1>متغيرات الموظفين</h1>
+    @if (canManage)
+    {
+        <button type="button" class="btn-new-tenant" data-quick-new onclick="appOpenModal('@Url.Action("Form")', 'تسجيل متغير لموظف')">➕ متغير</button>
+    }
+</div>
+
+@if (TempData["StatusMessage"] is string status) { <div class="status-message">@status</div> }
+
+@{
+    var filter = FilterBarVm.For(Url.Action("Index"))
+        .DateRange(F(Model.From), F(Model.To), "التاريخ", new[] { FilterPresets.All() }.Concat(FilterPresets.Standard()))
+        .Select("employeeId", "الموظف", Model.Employees, Model.EmployeeId)
+        .Select("variableId", "المتغير", Model.Variables, Model.VariableId)
+        .Select("effect", "التأثير", ArabicLabels.HrVariableEffectOptions(), effect, searchable: false)
+        .Text("q", "بحث (الرقم / الموظف / المتغير / الملاحظات)", Model.Q, "VAR-… أو اسم الموظف")
+        .Print(Url.Action("PrintList", new { from = F(Model.From), to = F(Model.To), employeeId = Model.EmployeeId, variableId = Model.VariableId, effect, q = Model.Q }));
+}
+<partial name="_FilterBar" model="filter" />
+
+<div class="card-tile">
+    <div class="card-head">
+        <h3>سجل المتغيرات</h3>
+        <span class="pill">العدد: <span data-live-count="#varTable">@Model.Rows.Count</span></span>
+    </div>
+    <div class="list-search-bar"><input class="form-control list-search" data-target="#varTable" placeholder="🔍 بحث في القائمة..." /></div>
+    <table class="rs-table" id="varTable">
+        <thead><tr><th>الرقم</th><th>التاريخ</th><th>الموظف</th><th>المتغير</th><th>التأثير</th><th>المبلغ</th><th>ملاحظات</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td dir="ltr" style="text-align:right;white-space:nowrap;">@VAR(r.Number)</td>
+                <td dir="ltr" style="text-align:right;">@D(r.Date)</td>
+                <td>@r.Employee</td>
+                <td>@r.Variable</td>
+                <td><span class="badge-state @r.Effect.BadgeClass()">@r.Effect.Ar()</span></td>
+                <td dir="ltr" style="text-align:right;font-weight:600;color:@(r.Effect == HrVariableEffect.Deduction ? "var(--critical)" : "var(--good)");">@r.Effect.Sign() @N(r.Amount)</td>
+                <td style="color:var(--muted);">@(string.IsNullOrWhiteSpace(r.Notes) ? "—" : r.Notes)</td>
+                <td style="white-space:nowrap;">
+                    <a class="btn-sm" asp-action="PrintOne" asp-route-id="@r.Id" target="_blank" title="طباعة">🖨</a>
+                    @if (canManage)
+                    {
+                        <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("Form", new { id = r.Id })', 'تعديل المتغير @VAR(r.Number)')">✏️ تعديل</button>
+                        <form asp-action="Delete" asp-route-id="@r.Id" method="post" style="display:inline;" data-confirm="حذف المتغير @VAR(r.Number)؟" data-danger>@Html.AntiForgeryToken()<button type="submit" class="btn-sm btn-danger">حذف</button></form>
+                    }
+                </td>
+            </tr>
+        }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="8" style="color:var(--muted)">لا توجد متغيرات في هذه الفترة.</td></tr> }
+        </tbody>
+    </table>
+    <p style="color:var(--muted);font-size:12px;margin-top:8px;">💡 أنواع المتغيرات وتأثيرها (+ / −) تُعرَّف من إعدادات الموارد البشرية ← المتغيرات.</p>
+</div>

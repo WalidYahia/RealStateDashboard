@@ -169,12 +169,15 @@ public static class NavigationCatalog
         new("campaigns", "الحملات", "الحملات التسويقية ونتائجها", "megaphone", "marketing", "Marketing", "Campaigns", "Index", P(CampaignsView)),
 
         // ---- الموارد البشرية ----
+        new("hr-settings", "إعدادات الموارد البشرية", "الأقسام والوظائف والمتغيرات", "settings", "hr", "Hr", "Hr", "Index", P(HrView)),
         new("employees", "الموظفون", "بيانات الموظفين", "users", "hr", "Hr", "Employees", "Index", P(HrView)),
         new("vacations", "الإجازات", "طلبات الإجازات", "calendar", "hr", "Hr", "Vacations", "Index", P(HrView)),
         new("leave-requests", "إذن تأخير / انصراف", "الأذونات اليومية", "clock", "hr", "Hr", "LeaveRequests", "Index", P(HrView)),
         new("advances", "السلف", "سلف الموظفين وسدادها", "banknote", "hr", "Hr", "Advances", "Index", P(HrView)),
         new("rewards", "المكافآت", "مكافآت الموظفين", "gift", "hr", "Hr", "Rewards", "Index", P(HrView)),
-        new("hr-settings", "إعدادات الموارد البشرية", "الأقسام والوظائف والدوام", "settings", "hr", "Hr", "Hr", "Index", P(HrView)),
+        new("attendance", "الحضور والانصراف", "حضور الموظفين وساعات العمل", "user-check", "hr", "Hr", "Attendance", "Index", P(HrView)),
+        new("employee-report", "تقرير الموظف الشهري", "كل حركات الموظف خلال الشهر", "file", "hr", "Hr", "EmployeeReport", "Index", P(HrView)),
+        new("employee-variables", "متغيرات الموظفين", "خصم، جزاء، بونص، مأمورية …", "sliders", "hr", "Hr", "EmployeeVariables", "Index", P(HrView)),
 
         // ---- التقارير ----
         new("daily-report", "التقرير اليومي", "حركة اليوم في كل الأقسام", "calendar", "reports", "Reports", "Reports", "Daily", P(ReportsView)),

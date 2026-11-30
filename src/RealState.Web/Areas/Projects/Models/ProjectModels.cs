@@ -191,12 +191,18 @@ public class ProjectExpenseFormModel
 public class ProjectExpenseRow
 {
     public Guid Id { get; set; }
-    public long Serial { get; set; }   // expense voucher serial, e.g. 20260000001
+    public Guid ProjectId { get; set; }
+    public long Serial { get; set; }   // expense voucher serial, e.g. 20260000001 — or the purchase invoice number
     public DateTime Date { get; set; }
     public string Description { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public RealState.Application.Enums.TxnSource Source { get; set; }
     public bool CanDelete { get; set; }
+
+    /// <summary>Set when the row is a purchase invoice charged to the project (نقدي or آجل), not a cash movement.</summary>
+    public Guid? PurchaseInvoiceId { get; set; }
+    public RealState.Application.Enums.InvoicePaymentType? PaymentType { get; set; }
+    public bool IsPurchaseInvoice => PurchaseInvoiceId.HasValue;
 }
 
 // Start/end a stage on a chosen date (logged as a stage activity too).
@@ -273,6 +279,8 @@ public class ProjectDetailsVm
     public List<ProjectAttachment> Attachments { get; set; } = new();
     public List<ProjectStage> Stages { get; set; } = new();
     public Dictionary<Guid, int> StageActivityCounts { get; set; } = new();
+    /// <summary>Each stage's activities (oldest first) — loaded for the detailed project print only.</summary>
+    public Dictionary<Guid, List<StageActivity>> StageActivities { get; set; } = new();
 
     public decimal TotalExpenses { get; set; }
     public DateTime? LastExpenseDate { get; set; }

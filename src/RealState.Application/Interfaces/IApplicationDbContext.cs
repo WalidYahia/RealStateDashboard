@@ -67,6 +67,10 @@ public interface IApplicationDbContext
     DbSet<Advance> Advances { get; }
     DbSet<AdvanceRepayment> AdvanceRepayments { get; }
     DbSet<Reward> Rewards { get; }
+    DbSet<HrVariable> HrVariables { get; }
+    DbSet<EmployeeVariable> EmployeeVariables { get; }
+    DbSet<SalarySetting> SalarySettings { get; }
+    DbSet<AttendanceRecord> AttendanceRecords { get; }
     DbSet<SaleContract> SaleContracts { get; }
     DbSet<Installment> Installments { get; }
     DbSet<Safe> Safes { get; }
@@ -80,6 +84,7 @@ public interface IApplicationDbContext
     DbSet<SupplierPayment> SupplierPayments { get; }
     DbSet<Contractor> Contractors { get; }
     DbSet<WorkOrder> WorkOrders { get; }
+    DbSet<WorkOrderItem> WorkOrderItems { get; }
     DbSet<WorkOrderLog> WorkOrderLogs { get; }
     DbSet<WorkOrderPayment> WorkOrderPayments { get; }
     DbSet<StageDefinition> StageDefinitions { get; }

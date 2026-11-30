@@ -1,32 +1,34 @@
 @model BalanceAdjustmentFormModel
 @*
-    تسوية رصيد (modal, from the customer / supplier statement). A «عميل ومورد» party gets one form for both accounts: it
-    picks the account (كعميل / كمورد) the adjustment goes on. wwwroot/js/balance-adjust.js (balanceAdjustInit) keeps the
-    direction labels, the default counter account and the balances after the adjustment in step with the choices.
+    تسوية رصيد (modal). The account adjusted is the page it was opened from: the customer statement (كعميل — a «عميل ومورد»
+    party also sees its supplier balance and the net), the supplier page, or the contractor page. wwwroot/js/balance-adjust.js
+    (balanceAdjustInit) shows the counter account for the direction and the balance after the adjustment.
 *@
 @{
-    var s = Model.IsSupplier;
+    // A supplier's / contractor's balance is what's owed to them (credit); a customer's what they owe (debit).
+    var credit = Model.IsCreditParty;
     var merged = Model.IsMerged;
     var inv = System.Globalization.CultureInfo.InvariantCulture;
     string N(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);
     // The counter account (shown for information): «تسويات أرصدة دائنة» when the party's account is debited (customer up /
-    // supplier down), else «… مدينة».
+    // supplier or contractor down), else «… مدينة».
     const string AutoRevenue = "تسويات أرصدة دائنة (4930)";
     const string AutoExpense = "تسويات أرصدة مدينة (5930)";
-    var auto = (s ? !Model.Increase : Model.Increase) ? AutoRevenue : AutoExpense;
-    // Customer: + = owed by them; supplier: + = owed to them; net (عميل ومورد): + = owed by them.
-    string CustomerSide(decimal v) => v == 0 ? "متوازن" : v > 0 ? "مستحق عليه" : "مستحق له";
-    string SupplierSide(decimal v) => v == 0 ? "متوازن" : v > 0 ? "مستحق له" : "مستحق عليه";
-    const string DownCustomer = "تخفيض المستحق على العميل", UpCustomer = "زيادة المستحق على العميل";
-    const string DownSupplier = "تخفيض المستحق للمورد", UpSupplier = "زيادة المستحق للمورد";
+    var auto = (credit ? !Model.Increase : Model.Increase) ? AutoRevenue : AutoExpense;
+    string OwedBy(decimal v) => v == 0 ? "متوازن" : v > 0 ? "مستحق عليه" : "مستحق له";   // customer / net terms
+    string OwedTo(decimal v) => v == 0 ? "متوازن" : v > 0 ? "مستحق له" : "مستحق عليه";   // supplier / contractor terms
+    var (partyLabel, down, up) = Model.Party switch
+    {
+        BalanceAdjustmentFormModel.Supplier => ("المورد", "تخفيض المستحق للمورد", "زيادة المستحق للمورد"),
+        BalanceAdjustmentFormModel.Contractor => ("المقاول", "تخفيض المستحق للمقاول", "زيادة المستحق للمقاول"),
+        _ => ("العميل", "تخفيض المستحق على العميل", "زيادة المستحق على العميل")
+    };
 }
 <form id="appModalForm" asp-area="Accounting" asp-controller="BalanceAdjustments" asp-action="Form" method="post"
-      data-modal-init="balanceAdjustInit" data-merged="@(merged ? "1" : "0")"
-      data-customer-balance="@((merged ? Model.CustomerBalance : s ? 0m : Model.Balance).ToString(inv))"
-      data-supplier-balance="@((merged ? Model.SupplierBalance : s ? Model.Balance : 0m).ToString(inv))"
+      data-modal-init="balanceAdjustInit" data-credit="@(credit ? "1" : "0")" data-balance="@Model.Balance.ToString(inv)"
+      data-merged-supplier="@(merged ? Model.SupplierBalance.ToString(inv) : null)"
       data-auto-revenue="@AutoRevenue" data-auto-expense="@AutoExpense">
     @Html.AntiForgeryToken()
-    @* The account is the page it was opened from: the customer statement → كعميل, the supplier page → كمورد. *@
     <input type="hidden" asp-for="PartyId" />
     <input type="hidden" asp-for="Party" />
     @if (merged)
@@ -40,11 +42,11 @@
         {
             <div><span class="badge-state state-warn">عميل ومورد</span> <strong>@Model.PartyName</strong> ·
                 صافي الرصيد: <strong>@N(Math.Abs(Model.NetBalance)) ج.م</strong> (@(Model.NetBalance == 0 ? "متوازن" : Model.NetBalance > 0 ? "مدين — مستحق عليه" : "دائن — مستحق له"))</div>
-            <div style="font-size:12.5px;">رصيده كعميل @N(Math.Abs(Model.CustomerBalance)) (@CustomerSide(Model.CustomerBalance)) · كمورد @N(Math.Abs(Model.SupplierBalance)) (@SupplierSide(Model.SupplierBalance))</div>
+            <div style="font-size:12.5px;">رصيده كعميل @N(Math.Abs(Model.CustomerBalance)) (@OwedBy(Model.CustomerBalance)) · كمورد @N(Math.Abs(Model.SupplierBalance)) (@OwedTo(Model.SupplierBalance)) — التسوية على حسابه كعميل.</div>
         }
         else
         {
-            <div>@(s ? "المورد" : "العميل"): <strong>@Model.PartyName</strong> · الرصيد الحالي: <strong>@N(Math.Abs(Model.Balance)) ج.م</strong> (@(s ? SupplierSide(Model.Balance) : CustomerSide(Model.Balance)))</div>
+            <div>@partyLabel: <strong>@Model.PartyName</strong> · الرصيد الحالي: <strong>@N(Math.Abs(Model.Balance)) ج.م</strong> (@(credit ? OwedTo(Model.Balance) : OwedBy(Model.Balance)))</div>
         }
         <div style="font-size:12.5px;margin-top:4px;">تسوية غير نقدية — لا تمر بخزنة؛ تُقيَّد على الحساب المقابل وتظهر في كشف الحساب.</div>
     </div>
@@ -53,10 +55,8 @@
         <div class="full">
             <label class="form-label">@Html.DisplayNameFor(m => m.Increase)</label>
             <div class="sched-mode">
-                <label><input type="radio" name="Increase" value="false" checked="@(!Model.Increase)" data-adj-dir />
-                    <span data-adj-label data-customer="@DownCustomer" data-supplier="@DownSupplier">@(s ? DownSupplier : DownCustomer)</span></label>
-                <label><input type="radio" name="Increase" value="true" checked="@Model.Increase" data-adj-dir />
-                    <span data-adj-label data-customer="@UpCustomer" data-supplier="@UpSupplier">@(s ? UpSupplier : UpCustomer)</span></label>
+                <label><input type="radio" name="Increase" value="false" checked="@(!Model.Increase)" data-adj-dir /> @down</label>
+                <label><input type="radio" name="Increase" value="true" checked="@Model.Increase" data-adj-dir /> @up</label>
             </div>
         </div>
         <div>

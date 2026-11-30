@@ -55,10 +55,7 @@ public class ProjectsController : Controller
             .GroupBy(s => s.ProjectId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
             .ToDictionary(x => x.Key, x => x.Count);
 
-        var expByProject = (await _db.SafeTransactions
-            .Where(t => t.Type == TxnType.Expense && t.ProjectId != null && ids.Contains(t.ProjectId!.Value))
-            .GroupBy(t => t.ProjectId!.Value).Select(g => new { g.Key, Total = g.Sum(x => x.Amount) }).ToListAsync(ct))
-            .ToDictionary(x => x.Key, x => x.Total);
+        var expByProject = await ProjectExpenses.TotalsAsync(_db, ids, ct);
 
         var typeNames = await _db.ProjectTypes.ToDictionaryAsync(t => t.Id, t => t.Name, ct);
         var rows = projects.Select(p => new ProjectSummaryRow
@@ -165,24 +162,10 @@ public class ProjectsController : Controller
             .GroupBy(a => a.StageId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
             .ToDictionary(x => x.Key, x => x.Count);
 
-        // Project expenses = expense movements charged to this project (manual project expenses +
-        // supplier-order payments for orders in this project).
-        var expenseTxns = await _db.SafeTransactions
-            .Where(t => t.Type == TxnType.Expense && t.ProjectId == id)
-            .OrderByDescending(t => t.OccurredAt).ToListAsync(ct);
-        vm.TotalExpenses = expenseTxns.Sum(t => t.Amount);
-        vm.LastExpenseDate = expenseTxns.Count > 0 ? expenseTxns.Max(t => t.OccurredAt) : null;
-        vm.Expenses = expenseTxns.Select(t => new ProjectExpenseRow
-        {
-            Id = t.Id,
-            Serial = t.Serial,
-            Date = t.OccurredAt,
-            Description = t.Description,
-            Amount = t.Amount,
-            Source = t.Source,
-            // Only manual project expenses (no stage/installment link) can be deleted from here.
-            CanDelete = t.Source == TxnSource.ProjectExpense && t.StageExpenseId == null
-        }).ToList();
+        // Project expenses = expense movements charged to this project + its purchase invoices (نقدي / آجل).
+        vm.Expenses = await ProjectExpenses.ForProjectsAsync(_db, new[] { id }, ct);
+        vm.TotalExpenses = vm.Expenses.Sum(e => e.Amount);
+        vm.LastExpenseDate = vm.Expenses.Count > 0 ? vm.Expenses.Max(e => e.Date) : null;
 
         // Current stage: an in-progress stage (actual start passed, not yet ended), else the last started, else the earliest planned.
         var today = ClientTime.Today;
@@ -255,7 +238,13 @@ public class ProjectsController : Controller
     public async Task<IActionResult> PrintSummary(Guid id, CancellationToken ct)
     {
         var vm = await BuildDetailsVmAsync(id, ct);
-        return vm is null ? NotFound() : View("PrintSummary", vm);
+        if (vm is null) return NotFound();
+        var stageIds = vm.Stages.Select(s => s.Id).ToList();
+        vm.StageActivities = (await _db.StageActivities.Where(a => stageIds.Contains(a.StageId))
+                .OrderBy(a => a.Date).ThenBy(a => a.CreatedAt).ToListAsync(ct))
+            .GroupBy(a => a.StageId).ToDictionary(g => g.Key, g => g.ToList());
+        ViewBag.TenantId = _currentUser.TenantId;
+        return View("PrintSummary", vm);
     }
 
     [HttpGet]

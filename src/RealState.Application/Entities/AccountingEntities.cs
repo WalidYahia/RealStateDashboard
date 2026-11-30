@@ -91,11 +91,11 @@ public class SafeTransaction : AuditableEntity, ITenantEntity
 }
 
 /// <summary>
-/// تسوية رصيد — a non-cash adjustment of one customer's or one supplier's account balance, up or down (a settlement
-/// discount, a written-off remainder, a correction…), with its reason. Exactly one of <see cref="CustomerId"/> /
-/// <see cref="SupplierId"/> is set. It posts one journal entry against <see cref="CounterAccountId"/> (default: «تسويات
-/// أرصدة دائنة» when it raises a customer's / lowers a supplier's balance, «تسويات أرصدة مدينة» the other way). Numbered
-/// ADJ-{year}{4-digit seq}.
+/// تسوية رصيد — a non-cash adjustment of one customer's, supplier's or contractor's account balance, up or down (a
+/// settlement discount, a written-off remainder, a correction…), with its reason. Exactly one of <see cref="CustomerId"/> /
+/// <see cref="SupplierId"/> / <see cref="ContractorId"/> is set. It posts one journal entry against «تسويات أرصدة دائنة»
+/// when it debits the party's account (a customer up / a supplier or contractor down), «تسويات أرصدة مدينة» the other way
+/// (<see cref="CounterAccountId"/> overrides it). Numbered ADJ-{year}{4-digit seq}.
 /// </summary>
 public class BalanceAdjustment : AuditableEntity, ITenantEntity
 {
@@ -103,9 +103,10 @@ public class BalanceAdjustment : AuditableEntity, ITenantEntity
     public int Number { get; set; }
     public Guid? CustomerId { get; set; }
     public Guid? SupplierId { get; set; }
+    public Guid? ContractorId { get; set; }
     /// <summary>Date + time entered by the user; the journal entry takes it.</summary>
     public DateTime Date { get; set; }
-    /// <summary>True: the balance goes up (the customer owes more / more is owed to the supplier); false: it goes down.</summary>
+    /// <summary>True: the balance goes up (the customer owes more / more is owed to the supplier or contractor); false: down.</summary>
     public bool Increase { get; set; }
     public decimal Amount { get; set; }
     public string Reason { get; set; } = string.Empty;

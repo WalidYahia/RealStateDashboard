@@ -139,6 +139,7 @@ public class PurchaseInvoicesController : Controller
             Number = inv.Number,
             SupplierId = inv.SupplierId,
             ProjectId = inv.ProjectId,
+            AutoIssueToProject = inv.AutoIssueToProject,
             PurchaseOrderId = inv.PurchaseOrderId,
             WarehouseId = inv.WarehouseId,
             InvoiceDate = inv.InvoiceDate,
@@ -269,6 +270,7 @@ public class PurchaseInvoicesController : Controller
         inv.InvoiceDate = model.InvoiceDate;   // date + time entered by the user
         inv.SupplierId = model.SupplierId!.Value;
         inv.ProjectId = model.ProjectId;
+        inv.AutoIssueToProject = model.ProjectId.HasValue && model.AutoIssueToProject;
         inv.PurchaseOrderId = model.PurchaseOrderId;
         inv.WarehouseId = model.WarehouseId;
         inv.Notes = model.Notes;
@@ -289,15 +291,21 @@ public class PurchaseInvoicesController : Controller
         await _accounting.SyncPurchaseInvoiceAsync(inv, newItems, ct);   // Dr GRNI / المشتريات  Cr الموردون
 
         ReceiptSync receipt;
+        IssueSync issue;
+        var stockLines = newItems.Where(i => products[i.ProductId].TrackInventory).ToList();
         try
         {
+            // The project issue goes first: a changed one is reversed before the receipt it took the goods from.
+            var pendingIssue = await PrepareIssueAsync(inv, stockLines, ct);
             // Dr المخزون / Cr GRNI — brings the stock in at the invoice costs (feeds the costing method).
-            receipt = await SyncReceiptAsync(inv, newItems.Where(i => products[i.ProductId].TrackInventory).ToList(), ct);
+            receipt = await SyncReceiptAsync(inv, stockLines, ct);
+            // «البضاعة تُصرف تلقائيًا من المخزن»: Dr مصروف الاستهلاك (المشروع) / Cr المخزون — straight back out to the project.
+            issue = await SyncIssueAsync(inv, stockLines, pendingIssue, ct);
         }
         catch (InvalidOperationException ex)
         {
             // Engine refusal (future / back-dated posting, reversing goods already issued, …). Nothing is saved.
-            ModelState.AddModelError(string.Empty, $"تعذّر استلام الأصناف في المخزن: {ex.Message}");
+            ModelState.AddModelError(string.Empty, $"تعذّر استلام / صرف الأصناف في المخزن: {ex.Message}");
             return PartialView("_InvoiceForm", await FillAsync(model, ct));
         }
 
@@ -316,9 +324,16 @@ public class PurchaseInvoicesController : Controller
             { Reversed: { } old } => $" — وعُكس إذن الاستلام {old.Number}",
             _ => ""
         };
+        var issuePart = issue switch
+        {
+            { Posted: { } x, Reversed: { } old } => $" — عُكس إذن الصرف {old.Number} وأُنشئ بدلًا منه إذن الصرف {x.Number} للمشروع",
+            { Posted: { } x } => $" — وأُنشئ إذن الصرف {x.Number} للمشروع",
+            { Reversed: { } old } => $" — وعُكس إذن الصرف {old.Number}",
+            _ => ""
+        };
         TempData["StatusMessage"] = isNew
-            ? $"تم إنشاء فاتورة المشتريات {PI(inv.Number)} ({inv.PaymentType.Ar()}) بإجمالي {total:N2} ج.م{receiptPart}{cashPart}."
-            : $"تم تعديل فاتورة المشتريات {PI(inv.Number)} ({inv.PaymentType.Ar()}){receiptPart}{cashPart}.";
+            ? $"تم إنشاء فاتورة المشتريات {PI(inv.Number)} ({inv.PaymentType.Ar()}) بإجمالي {total:N2} ج.م{receiptPart}{issuePart}{cashPart}."
+            : $"تم تعديل فاتورة المشتريات {PI(inv.Number)} ({inv.PaymentType.Ar()}){receiptPart}{issuePart}{cashPart}.";
         return Json(new { ok = true, redirect = Url.Action(nameof(Details), new { id = inv.Id }) });
     }
 
@@ -429,6 +444,73 @@ public class PurchaseInvoicesController : Controller
         return new ReceiptSync(receipt, current, null);
     }
 
+    /// <summary>What the project issue sync did: the issue it posted, the one it reversed, or the one it kept unchanged.</summary>
+    private sealed record IssueSync(GoodsIssue? Posted, GoodsIssue? Reversed, GoodsIssue? Kept);
+    /// <summary>The invoice's current project issue, and whether it stays as it is (otherwise it was just reversed).</summary>
+    private sealed record PendingIssue(GoodsIssue? Current, bool Keep);
+
+    /// <summary>«البضاعة تُصرف تلقائيًا من المخزن» applies: a project, the option on, and stock-tracked lines received.</summary>
+    private static bool WantsIssue(PurchaseInvoice inv, List<PurchaseInvoiceItem> stockLines)
+        => inv.AutoIssueToProject && inv.ProjectId.HasValue && inv.WarehouseId.HasValue && stockLines.Count > 0;
+
+    /// <summary>
+    /// First half of keeping the invoice's automatic project issue (إذن صرف) in step: an issue that still matches the
+    /// invoice (project, warehouse, date, lines, costs) is kept; otherwise it is reversed now — before the goods receipt
+    /// it took the goods from is re-built — and kept as معكوس for the audit trail. Adds to the unit of work only.
+    /// </summary>
+    private async Task<PendingIssue> PrepareIssueAsync(PurchaseInvoice inv, List<PurchaseInvoiceItem> stockLines, CancellationToken ct)
+    {
+        var current = await _db.GoodsIssues.Include(i => i.Lines)
+            .FirstOrDefaultAsync(i => i.PurchaseInvoiceId == inv.Id && i.Status == InventoryDocStatus.Posted, ct);
+        if (current is null) return new PendingIssue(null, false);
+
+        var keep = WantsIssue(inv, stockLines)
+                   && current.ProjectId == inv.ProjectId && current.WarehouseId == inv.WarehouseId && current.Date == inv.InvoiceDate
+                   && current.Lines.Count == stockLines.Count
+                   && stockLines.All(l => current.Lines.Any(x => x.ProductId == l.ProductId && x.Quantity == l.Quantity * l.UnitFactor
+                                                                 && x.TotalCost == l.LineTotal && x.UnitFactor == l.UnitFactor));
+        if (!keep)
+        {
+            await _inventory.ReverseAsync(InventorySources.GoodsIssue, current.Id, ct);
+            current.Status = InventoryDocStatus.Reversed;
+        }
+        return new PendingIssue(current, keep);
+    }
+
+    /// <summary>
+    /// Second half: after the goods receipt, posts a new automatic issue of the received stock lines to the invoice's
+    /// project at the invoice costs (Dr مصروف الاستهلاك — المشروع / Cr المخزون) when the option applies and the current
+    /// one wasn't kept. Throws <see cref="InvalidOperationException"/> when the inventory engine refuses.
+    /// </summary>
+    private async Task<IssueSync> SyncIssueAsync(PurchaseInvoice inv, List<PurchaseInvoiceItem> stockLines, PendingIssue pending, CancellationToken ct)
+    {
+        if (pending.Keep) return new IssueSync(null, null, pending.Current);
+        var reversed = pending.Current;   // not kept → reversed by PrepareIssueAsync
+        if (!WantsIssue(inv, stockLines)) return new IssueSync(null, reversed, null);
+
+        var projName = await _db.Projects.Where(p => p.Id == inv.ProjectId).Select(p => p.Name).FirstOrDefaultAsync(ct);
+        var issue = new GoodsIssue
+        {
+            Number = await _inventory.NextNumberAsync(_db.GoodsIssues.Select(x => x.Number), _db.GoodsIssues.Local.Select(x => x.Number), inv.InvoiceDate.Year, ct),
+            Date = inv.InvoiceDate,   // the invoice's date/time — right after its receipt
+            WarehouseId = inv.WarehouseId!.Value,
+            Reason = IssueReason.Project,
+            PurchaseInvoiceId = inv.Id,
+            ProjectId = inv.ProjectId,
+            Notes = $"صرف تلقائي للمشروع «{projName}» من فاتورة المشتريات {PI(inv.Number)}",
+            // Same lines as the receipt, in the smallest unit; TotalCost = the invoice line total, so the goods leave at
+            // exactly what they cost (the engine issues a project issue at that fixed cost).
+            Lines = stockLines.Select(l => new GoodsIssueLine
+            {
+                ProductId = l.ProductId, Quantity = l.Quantity * l.UnitFactor, TotalCost = l.LineTotal,
+                UnitLevel = l.UnitLevel, UnitFactor = l.UnitFactor, UnitName = l.Unit
+            }).ToList()
+        };
+        _db.GoodsIssues.Add(issue);
+        await _inventory.PostIssueAsync(issue, ct);
+        return new IssueSync(issue, reversed, null);
+    }
+
     [HttpPost]
     [Authorize(Policy = PermissionNames.PurchaseInvoicesDelete)]
     [ValidateAntiForgeryToken]
@@ -448,7 +530,19 @@ public class PurchaseInvoicesController : Controller
             TempData["ErrorMessage"] = HasReturnsMessage(inv.Number, "حذف");
             return RedirectToAction(nameof(Details), new { id });
         }
-        // Take the received stock back out: reverse the invoice's goods receipt (kept as معكوس for the audit trail).
+        // Bring the goods issued to the project back first (its receipt can't be reversed while they're out), then
+        // take the received stock back out: reverse the invoice's goods receipt. Both are kept as معكوس for the audit trail.
+        var issue = await _db.GoodsIssues.FirstOrDefaultAsync(i => i.PurchaseInvoiceId == id && i.Status == InventoryDocStatus.Posted, ct);
+        if (issue is not null)
+        {
+            try { await _inventory.ReverseAsync(InventorySources.GoodsIssue, issue.Id, ct); }
+            catch (InvalidOperationException ex)
+            {
+                TempData["ErrorMessage"] = $"لا يمكن حذف فاتورة المشتريات {PI(inv.Number)}: {ex.Message}";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+            issue.Status = InventoryDocStatus.Reversed;
+        }
         var receipt = await _db.GoodsReceipts.FirstOrDefaultAsync(r => r.PurchaseInvoiceId == id && r.Status == InventoryDocStatus.Posted, ct);
         if (receipt is not null)
         {
@@ -471,9 +565,9 @@ public class PurchaseInvoicesController : Controller
         await _accounting.RemoveObligationAsync(AccountingSources.PurchaseInvoice, id, ct);   // reverse the purchase entry
         _db.PurchaseInvoices.Remove(inv);
         await _db.SaveChangesAsync(ct);
-        TempData["StatusMessage"] = receipt is null
-            ? $"تم حذف فاتورة المشتريات {PI(inv.Number)}."
-            : $"تم حذف فاتورة المشتريات {PI(inv.Number)} وعكس إذن الاستلام {receipt.Number}.";
+        TempData["StatusMessage"] = $"تم حذف فاتورة المشتريات {PI(inv.Number)}"
+            + (receipt is null ? "" : $" وعكس إذن الاستلام {receipt.Number}")
+            + (issue is null ? "" : $" وإذن الصرف {issue.Number}") + ".";
         return RedirectToAction(nameof(Index));
     }
 
@@ -602,6 +696,9 @@ public class PurchaseInvoicesController : Controller
                 ? await _db.Safes.Where(s => s.Id == inv.CashSafeId.Value).Select(s => s.Name).FirstOrDefaultAsync(ct)
                 : null,
             Receipts = (await _db.GoodsReceipts.Where(r => r.PurchaseInvoiceId == id).OrderByDescending(r => r.Number)
+                    .Select(r => new { r.Id, r.Number, r.Date, r.Status }).ToListAsync(ct))
+                .Select(r => new InvoiceReceiptRef(r.Id, r.Number, r.Date, r.Status)).ToList(),
+            Issues = (await _db.GoodsIssues.Where(r => r.PurchaseInvoiceId == id).OrderByDescending(r => r.Number)
                     .Select(r => new { r.Id, r.Number, r.Date, r.Status }).ToListAsync(ct))
                 .Select(r => new InvoiceReceiptRef(r.Id, r.Number, r.Date, r.Status)).ToList(),
             Returns = await ReturnRefsAsync(id, ct),

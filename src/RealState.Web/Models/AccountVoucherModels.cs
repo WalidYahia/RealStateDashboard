@@ -27,6 +27,8 @@ public class AccountVoucherFormModel
 
     // ---- display ----
     public bool IsSupplier { get; set; }
+    /// <summary>A payment to a contractor (سند صرف على حساب المقاول) — paid like a supplier (IsSupplier is set too).</summary>
+    public bool IsContractor { get; set; }
     public string PartyName { get; set; } = string.Empty;
     /// <summary>The account balance now, in its usual direction: owed by the customer / owed to the supplier (− = the other way).</summary>
     public decimal Balance { get; set; }

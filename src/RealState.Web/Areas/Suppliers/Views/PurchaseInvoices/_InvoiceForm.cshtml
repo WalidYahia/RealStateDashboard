@@ -55,8 +55,14 @@
         </div>
         <div>
             <label asp-for="ProjectId" class="form-label"></label>
-            <select asp-for="ProjectId" class="form-control" data-searchable asp-items="Model.Projects"><option value="">— بدون مشروع —</option></select>
+            <select asp-for="ProjectId" class="form-control" data-searchable asp-items="Model.Projects" data-pd-project><option value="">— بدون مشروع —</option></select>
             <span asp-validation-for="ProjectId" class="field-validation-error"></span>
+            @* Shown only with a project: the received stock lines go straight to it (automatic إذن صرف). *@
+            <label data-pd-auto-issue style="display:@(Model.ProjectId.HasValue ? "flex" : "none");align-items:center;gap:6px;margin-top:6px;font-size:13px;cursor:pointer;"
+                   title="عند الحفظ يُنشأ إذن استلام للأصناف المخزنية ثم إذن صرف تلقائي لها على المشروع بنفس التكلفة">
+                <input asp-for="AutoIssueToProject" type="checkbox" />
+                البضاعة تُصرف تلقائيًا من المخزن
+            </label>
         </div>
         <div>
             <label asp-for="PurchaseOrderId" class="form-label"></label>

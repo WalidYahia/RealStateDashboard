@@ -28,7 +28,9 @@ public enum IssueReason
     Consumption,    // Dr consumption expense
     Damage,         // Dr adjustment loss
     Other,
-    PurchaseReturn  // Dr بضاعة واردة لم تُفوتر — goods sent back to the supplier (purchase return, at the invoice cost)
+    PurchaseReturn, // Dr بضاعة واردة لم تُفوتر — goods sent back to the supplier (purchase return, at the invoice cost)
+    Project         // Dr consumption expense (tagged with the project) — goods bought for a project and issued to it on
+                    // receipt (purchase invoice «البضاعة تُصرف تلقائيًا من المخزن», at the invoice cost)
 }
 
 /// <summary>Why stock is being received (drives the GL counter-account).</summary>

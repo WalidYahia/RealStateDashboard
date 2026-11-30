@@ -234,11 +234,13 @@ public class InventoryEngine : IInventoryEngine
             var stock = await GetStockAsync(l.ProductId, doc.WarehouseId, doc.Date, ct);
             RequireAvailable(l.Quantity, stock.Quantity, "صرفها");
             // A purchase return leaves at the cost it was bought at (the caller sets it as the line total), so the
-            // GRNI the return clears nets to zero; any other issue is costed by the costing method.
-            var cost = doc.Reason == IssueReason.PurchaseReturn && l.TotalCost > 0
+            // GRNI the return clears nets to zero; goods bought for a project and issued to it on receipt leave at
+            // their invoice cost too (the project bears what was paid). Any other issue is costed by the costing method.
+            var fixedCost = doc.Reason is IssueReason.PurchaseReturn or IssueReason.Project && l.TotalCost > 0;
+            var cost = fixedCost
                 ? FixedOutflowCost(stock, l.Quantity, l.TotalCost)
                 : OutflowCost(stock, l.Quantity);
-            var unitCost = doc.Reason == IssueReason.PurchaseReturn && l.Quantity > 0 ? Math.Round(cost / l.Quantity, 6) : stock.AverageCost;
+            var unitCost = fixedCost && l.Quantity > 0 ? Math.Round(cost / l.Quantity, 6) : stock.AverageCost;
             l.UnitCost = unitCost; l.TotalCost = cost; total += cost;
             AddMovement(l.ProductId, doc.WarehouseId, doc.Date, InventoryMovementType.Issue,
                 InventorySources.GoodsIssue, doc.Id, doc.Number, 0, l.Quantity, unitCost, cost, doc.Notes);
@@ -256,7 +258,7 @@ public class InventoryEngine : IInventoryEngine
             var wh = await WhNameAsync(doc.WarehouseId, ct);
             await _accounting.PostAsync(doc.Date, $"إذن صرف {doc.Number}", InventorySources.GoodsIssue, doc.Id, new[]
             {
-                new LedgerLine(counter, total, 0, "تكلفة الصرف"),
+                new LedgerLine(counter, total, 0, doc.Reason == IssueReason.Project ? "تكلفة الصرف للمشروع" : "تكلفة الصرف", ProjectId: doc.ProjectId),
                 InvLine(p.InventoryCode, doc.WarehouseId, wh, 0, total, "من المخزون")
             }, ct);
         }

@@ -1,0 +1,23 @@
+@model HrVariableFormModel
+<form id="appModalForm" asp-area="Hr" asp-controller="Hr" asp-action="VariableForm" method="post">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="Id" />
+    <div class="form-grid">
+        <div>
+            <label asp-for="Name" class="form-label"></label>
+            <input asp-for="Name" class="form-control" placeholder="مثال: خصم، جزاء، بونص، مأمورية" />
+            <span asp-validation-for="Name" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Effect" class="form-label"></label>
+            <select asp-for="Effect" class="form-control" asp-items="RealState.Web.ArabicLabels.HrVariableEffectOptions(Model.Effect)"></select>
+            <span asp-validation-for="Effect" class="field-validation-error"></span>
+        </div>
+        <div class="full">
+            <label class="form-check"><input asp-for="IsActive" class="form-check-input" /> مفعّل (يظهر عند تسجيل متغير لموظف)</label>
+        </div>
+        <div class="full"><label asp-for="Notes" class="form-label"></label><textarea asp-for="Notes" class="form-control" rows="2"></textarea></div>
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ</button>
+</form>

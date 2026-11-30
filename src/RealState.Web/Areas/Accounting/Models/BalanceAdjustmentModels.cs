@@ -9,8 +9,10 @@ namespace RealState.Web.Areas.Accounting.Models;
 /// </summary>
 public class BalanceAdjustmentFormModel
 {
-    /// <summary>"customer" or "supplier".</summary>
-    public string Party { get; set; } = "customer";
+    public const string Customer = "customer", Supplier = "supplier", Contractor = "contractor";
+
+    /// <summary><see cref="Customer"/>, <see cref="Supplier"/> or <see cref="Contractor"/> — the page the form was opened from.</summary>
+    public string Party { get; set; } = Customer;
     public Guid PartyId { get; set; }
 
     /// <summary>True: the balance goes up (the customer owes more / more is owed to the supplier); false: down.</summary>
@@ -32,7 +34,10 @@ public class BalanceAdjustmentFormModel
     public Guid? LinkedSupplierId { get; set; }
 
     // ---- display ----
-    public bool IsSupplier => Party == "supplier";
+    public bool IsSupplier => Party == Supplier;
+    public bool IsContractor => Party == Contractor;
+    /// <summary>A supplier's / contractor's balance is what's owed to them (a credit balance); a customer's what they owe.</summary>
+    public bool IsCreditParty => Party != Customer;
     public bool IsMerged => LinkedSupplierId is not null;
     public string PartyName { get; set; } = string.Empty;
     /// <summary>The balance now, in the account's usual direction: owed by the customer / owed to the supplier.</summary>

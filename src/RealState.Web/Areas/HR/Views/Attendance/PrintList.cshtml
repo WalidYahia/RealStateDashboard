@@ -1,0 +1,47 @@
+@model AttendanceListVm
+@using RealState.Web.Areas.Hr.Controllers
+@{
+    Layout = null;
+    string D(DateTime? d) => d is DateTime v ? AppCulture.Day(v) : "—";
+    var i = 1;
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>الحضور والانصراف</title>
+    <style>
+        body { font-family: "Segoe UI", Tahoma, sans-serif; padding: 24px; color: #111; }
+        h1 { font-size: 19px; text-align: center; margin: 4px 0; }
+        .sub { text-align: center; color: #666; font-size: 12px; margin-bottom: 16px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+        th, td { border: 1px solid #ccc; padding: 6px 7px; text-align: start; unicode-bidi: plaintext; }
+        th { background: #f2f2f2; }
+        tfoot td { font-weight: 700; background: #f7f7f7; }
+        .no-print { margin-bottom: 12px; } @@media print { .no-print { display: none; } }
+    </style>
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <h1>الحضور والانصراف@(Model.EmployeeName is string n ? " — " + n : "")</h1>
+    <div class="sub">
+        @if (Model.From.HasValue || Model.To.HasValue) { <text>الفترة @D(Model.From) — @D(Model.To) · </text> }
+        عدد الأيام: @Model.Rows.Count · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
+    </div>
+    <table>
+        <thead><tr><th>#</th><th>التاريخ</th><th>الكود</th><th>الاسم</th><th>الحضور</th><th>الانصراف</th><th>إجمالي ساعات العمل</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr><td>@i</td><td>@D(r.Date)</td><td>@r.Code</td><td>@r.Name</td><td>@AttendanceController.T(r.In)</td><td>@AttendanceController.T(r.Out)</td><td>@AttendanceController.H(r.Worked)</td></tr>
+            i++;
+        }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="7">لا توجد حركات حضور.</td></tr> }
+        </tbody>
+        <tfoot><tr><td colspan="6">الإجمالي</td><td>@AttendanceController.H(Model.TotalWorked)</td></tr></tfoot>
+    </table>
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>

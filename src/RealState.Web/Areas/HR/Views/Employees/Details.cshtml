@@ -14,7 +14,8 @@
     </div>
     <div style="display:flex;gap:8px;">
         <a class="btn-sm" asp-action="Index" onclick="if (history.length > 1) { history.back(); return false; }">رجوع</a>
-        @if (canManage) { <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("Form", new { id = Model.Id })', 'تعديل الموظف')">✏️ تعديل</button> }
+        <a class="btn-sm" asp-controller="EmployeeReport" asp-action="Index" asp-route-employeeId="@Model.Id">📊 التقرير الشهري</a>
+        @if (canManage) { <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("Form", new { id = Model.Id })', 'تعديل الموظف', 'xl')">✏️ تعديل</button> }
         @if (canManage)
         {
             <form asp-action="Delete" asp-route-id="@Model.Id" method="post" style="display:inline;" data-confirm="حذف الموظف «@Model.FullName»؟ سيُحذف حساب الدخول المرتبط به (إن وجد) أيضًا." data-danger>@Html.AntiForgeryToken()<button type="submit" class="btn-sm btn-danger">🗑 حذف الموظف</button></form>
@@ -28,7 +29,8 @@
     <div class="card-tile">
         <div class="card-head"><h3>البيانات الأساسية</h3></div>
         <table class="rs-table">
-            <tr><th style="width:170px;">الهاتف</th><td dir="ltr" style="text-align:right;">@Model.Phone</td></tr>
+            <tr><th style="width:170px;">كود الموظف</th><td dir="ltr" style="text-align:right;word-break:break-all;">@Model.Code</td></tr>
+            <tr><th>الهاتف</th><td dir="ltr" style="text-align:right;">@Model.Phone</td></tr>
             <tr><th>هاتف بديل</th><td dir="ltr" style="text-align:right;">@Model.AltPhone</td></tr>
             <tr><th>تاريخ الميلاد</th><td>@D(Model.BirthDate)</td></tr>
             <tr><th>الجنسية</th><td>@Model.Nationality</td></tr>

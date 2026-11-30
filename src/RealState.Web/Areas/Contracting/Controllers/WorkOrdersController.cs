@@ -18,14 +18,12 @@ public class WorkOrdersController : Controller
     private readonly IApplicationDbContext _db;
     private readonly ICurrentUserService _currentUser;
     private readonly IAccountingService _accounting;
-    private readonly ISafeBalanceGuard _guard;
 
-    public WorkOrdersController(IApplicationDbContext db, ICurrentUserService currentUser, IAccountingService accounting, ISafeBalanceGuard guard)
+    public WorkOrdersController(IApplicationDbContext db, ICurrentUserService currentUser, IAccountingService accounting)
     {
         _db = db;
         _currentUser = currentUser;
         _accounting = accounting;
-        _guard = guard;
     }
 
     private bool Can(string permission) => User.HasClaim("permission", permission);
@@ -37,9 +35,6 @@ public class WorkOrdersController : Controller
         (from, to) = DateFilterDefaults.TodayIfFresh(Request, from, to);
         ViewData["CanCreate"] = Can(PermissionNames.ContractingCreate);
         ViewData["CanEdit"] = Can(PermissionNames.ContractingEdit);
-        ViewData["CanDelete"] = Can(PermissionNames.ContractingDelete);
-        ViewData["CanProgress"] = Can(PermissionNames.ContractingEdit);
-        ViewData["CanPay"] = Can(PermissionNames.ContractingPay);
         ViewBag.From = from; ViewBag.To = to; ViewBag.ContractorId = contractorId; ViewBag.ProjectId = projectId;
         ViewBag.Contractors = await _db.Contractors.OrderBy(c => c.Name)
             .Select(c => new SelectListItem { Value = c.Id.ToString(), Text = c.Name }).ToListAsync(ct);
@@ -51,7 +46,7 @@ public class WorkOrdersController : Controller
 
     private async Task<List<WorkOrderListItem>> BuildRowsAsync(DateTime? from, DateTime? to, Guid? contractorId, Guid? projectId, CancellationToken ct)
     {
-        var q = _db.WorkOrders.AsQueryable();
+        var q = _db.WorkOrders.Include(o => o.Items).AsQueryable();
         if (from.HasValue) q = q.Where(o => o.OrderDate >= from.Value.Date);
         if (to.HasValue) q = q.Where(o => o.OrderDate < to.Value.Date.AddDays(1));
         if (contractorId.HasValue) q = q.Where(o => o.ContractorId == contractorId.Value);
@@ -59,19 +54,14 @@ public class WorkOrdersController : Controller
         var orders = await q.OrderByDescending(o => o.Number).ToListAsync(ct);
         var conNames = await _db.Contractors.ToDictionaryAsync(c => c.Id, c => c.Name, ct);
         var projNames = await _db.Projects.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
-        var paidByOrder = (await _db.WorkOrderPayments.Where(p => p.WorkOrderId != null)
-            .GroupBy(p => p.WorkOrderId!.Value).Select(g => new { g.Key, Sum = g.Sum(x => x.Amount) }).ToListAsync(ct))
-            .ToDictionary(x => x.Key, x => x.Sum);
 
         return orders.Select(o => new WorkOrderListItem
         {
             Id = o.Id, Number = o.Number, OrderDate = o.OrderDate,
             Contractor = conNames.GetValueOrDefault(o.ContractorId, "—"),
             Project = projNames.GetValueOrDefault(o.ProjectId, "—"),
-            ItemDescription = o.ItemDescription, Total = o.Total,
-            ExecutionPercent = o.ExecutionPercent, UpliftPercent = o.UpliftPercent,
-            Deductions = o.Deductions, ActualTotal = o.ActualTotal,
-            Paid = paidByOrder.GetValueOrDefault(o.Id, 0)
+            Summary = o.Summary, ItemsCount = o.Items.Count,
+            Total = o.Total, Deductions = o.Deductions, ActualTotal = o.ActualTotal
         }).ToList();
     }
 
@@ -88,22 +78,21 @@ public class WorkOrdersController : Controller
     {
         var rows = await BuildRowsAsync(from, to, contractorId, projectId, ct);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        string P(decimal v) => v.ToString("0.##", inv) + "%";
-        var headers = new[] { "رقم الأمر", "التاريخ", "المقاول", "المشروع", "البيان", "الإجمالي", "نسبة التنفيذ", "نسبة التعلية", "الخصومات", "الإجمالي الفعلي", "المدفوع", "المتبقي" };
+        var headers = new[] { "رقم الأمر", "التاريخ", "المقاول", "المشروع", "البنود", "الإجمالي", "الخصومات", "الإجمالي الفعلي" };
         var data = rows.Select(o => (IReadOnlyList<object?>)new object?[]
         {
-            "WO-" + o.Number, o.OrderDate.ToString("yyyy-MM-dd", inv), o.Contractor, o.Project, o.ItemDescription,
-            o.Total, P(o.ExecutionPercent), P(o.UpliftPercent), o.Deductions, o.ActualTotal, o.Paid, o.Remaining
+            "WO-" + o.Number, o.OrderDate.ToString("yyyy-MM-dd", inv), o.Contractor, o.Project, o.Summary,
+            o.Total, o.Deductions, o.ActualTotal
         });
-        var totals = new object?[] { "الإجمالي", null, null, null, null, rows.Sum(o => o.Total), null, null,
-            rows.Sum(o => o.Deductions), rows.Sum(o => o.ActualTotal), rows.Sum(o => o.Paid), rows.Sum(o => o.Remaining) };
+        var totals = new object?[] { "الإجمالي", null, null, null, null, rows.Sum(o => o.Total),
+            rows.Sum(o => o.Deductions), rows.Sum(o => o.ActualTotal) };
         return RealState.Web.Common.Xlsx.File($"أوامر الشغل {ClientTime.Now:yyyy-MM-dd}.xlsx", "أوامر الشغل", headers, data, totals);
     }
 
     [HttpGet]
     public async Task<IActionResult> PrintOrder(Guid id, CancellationToken ct)
     {
-        var o = await _db.WorkOrders.FirstOrDefaultAsync(x => x.Id == id, ct);
+        var o = await LoadAsync(id, ct);
         if (o is null) return NotFound();
         ViewBag.TenantId = _currentUser.TenantId;
         return View("PrintOrder", new WorkOrderDetailsVm
@@ -111,12 +100,11 @@ public class WorkOrdersController : Controller
             Order = o,
             ContractorName = await _db.Contractors.Where(c => c.Id == o.ContractorId).Select(c => c.Name).FirstOrDefaultAsync(ct) ?? "—",
             ProjectName = await _db.Projects.Where(p => p.Id == o.ProjectId).Select(p => p.Name).FirstOrDefaultAsync(ct) ?? "—",
-            Paid = await _db.WorkOrderPayments.Where(p => p.WorkOrderId == id).SumAsync(p => (decimal?)p.Amount, ct) ?? 0,
             Logs = await _db.WorkOrderLogs.Where(l => l.WorkOrderId == id).OrderByDescending(l => l.At).ToListAsync(ct)
         });
     }
 
-    // ---------- Create / edit (single item, mandatory project) ----------
+    // ---------- Create / edit (order header + one or more rows, mandatory project) ----------
     [HttpGet]
     public async Task<IActionResult> Form(Guid? id, CancellationToken ct)
     {
@@ -124,14 +112,19 @@ public class WorkOrdersController : Controller
         var model = new WorkOrderFormModel();
         if (id is not null)
         {
-            var o = await _db.WorkOrders.FirstOrDefaultAsync(x => x.Id == id, ct);
+            var o = await LoadAsync(id.Value, ct);
             if (o is null) return NotFound();
             model = new WorkOrderFormModel
             {
                 Id = o.Id, Number = o.Number, ContractorId = o.ContractorId, ProjectId = o.ProjectId,
-                OrderDate = o.OrderDate, ItemDescription = o.ItemDescription, Unit = o.Unit,
-                Quantity = o.Quantity, Rate = o.Rate, Notes = o.Notes
+                OrderDate = o.OrderDate, Notes = o.Notes,
+                Items = o.Items.OrderBy(i => i.SortOrder).Select(i => new WorkOrderItemFormRow
+                {
+                    Id = i.Id, Description = i.Description, Total = i.Total,
+                    ExecutionPercent = i.ExecutionPercent, UpliftPercent = i.UpliftPercent, Deductions = i.Deductions
+                }).ToList()
             };
+            if (model.Items.Count == 0) model.Items.Add(new());
         }
         await FillListsAsync(model, ct);
         return PartialView("_WorkOrderForm", model);
@@ -147,7 +140,30 @@ public class WorkOrdersController : Controller
         if (model.ProjectId is null || !await _db.Projects.AnyAsync(p => p.Id == model.ProjectId, ct))
             ModelState.AddModelError(nameof(model.ProjectId), "اختر مشروعًا صالحًا.");
 
-        if (!ModelState.IsValid) { await FillListsAsync(model, ct); return PartialView("_WorkOrderForm", model); }
+        // Fully blank rows are ignored; every other row needs a البيان and valid numbers.
+        model.Items = (model.Items ?? new()).Where(r => !r.IsBlank).ToList();
+        if (model.Items.Count == 0)
+            ModelState.AddModelError(string.Empty, "أضف بندًا واحدًا على الأقل.");
+        for (var i = 0; i < model.Items.Count; i++)
+        {
+            var r = model.Items[i];
+            var n = $"البند {i + 1}: ";
+            if (string.IsNullOrWhiteSpace(r.Description)) ModelState.AddModelError(string.Empty, n + "البيان مطلوب.");
+            if (r.Total < 0) ModelState.AddModelError(string.Empty, n + "الإجمالي لا يمكن أن يكون سالبًا.");
+            if (r.ExecutionPercent is < 0 or > 100) ModelState.AddModelError(string.Empty, n + "نسبة التنفيذ يجب أن تكون بين 0 و 100.");
+            if (r.UpliftPercent is < 0 or > 100) ModelState.AddModelError(string.Empty, n + "نسبة التعلية يجب أن تكون بين 0 و 100.");
+            if (r.Deductions < 0) ModelState.AddModelError(string.Empty, n + "الخصومات لا يمكن أن تكون سالبة.");
+        }
+        // Row-level binding errors (keys like Items[0].Total) aren't shown by the summary — surface them once.
+        if (ModelState.Any(kv => kv.Key.StartsWith("Items[") && kv.Value.Errors.Count > 0))
+            ModelState.AddModelError(string.Empty, "تحقق من القيم الرقمية في البنود.");
+
+        if (!ModelState.IsValid)
+        {
+            if (model.Items.Count == 0) model.Items.Add(new());
+            await FillListsAsync(model, ct);
+            return PartialView("_WorkOrderForm", model);
+        }
 
         WorkOrder order;
         if (model.Id == Guid.Empty)
@@ -155,37 +171,69 @@ public class WorkOrdersController : Controller
             var yearBase = model.OrderDate.Year * 100000;
             var last = await _db.WorkOrders.Where(o => o.Number >= yearBase && o.Number < yearBase + 100000)
                 .MaxAsync(o => (int?)o.Number, ct);
-            order = new WorkOrder
-            {
-                Number = (last ?? yearBase) + 1,
-                ContractorId = model.ContractorId!.Value, ProjectId = model.ProjectId!.Value, OrderDate = model.OrderDate,
-                ItemDescription = model.ItemDescription, Unit = model.Unit, Quantity = model.Quantity, Rate = model.Rate,
-                Notes = model.Notes
-                // ExecutionPercent / UpliftPercent / Deductions default to 0 — set later from the list.
-            };
+            order = new WorkOrder { Number = (last ?? yearBase) + 1 };
             _db.WorkOrders.Add(order);
         }
         else
         {
-            order = await _db.WorkOrders.FirstOrDefaultAsync(x => x.Id == model.Id, ct);
+            order = await LoadAsync(model.Id, ct);
             if (order is null) return NotFound();
-            order.ContractorId = model.ContractorId!.Value; order.ProjectId = model.ProjectId!.Value; order.OrderDate = model.OrderDate;
-            order.ItemDescription = model.ItemDescription; order.Unit = model.Unit; order.Quantity = model.Quantity; order.Rate = model.Rate;
-            order.Notes = model.Notes;
         }
+        order.ContractorId = model.ContractorId!.Value; order.ProjectId = model.ProjectId!.Value;
+        order.OrderDate = model.OrderDate; order.Notes = model.Notes;
+
+        // Rows: update the posted existing ones, add the new ones, remove the ones dropped from the form.
+        // Every change to a progress field (and a non-zero value on a new row) appends a log entry.
+        var existing = order.Items.ToDictionary(i => i.Id);
+        var kept = new HashSet<Guid>();
+        for (var i = 0; i < model.Items.Count; i++)
+        {
+            var r = model.Items[i];
+            var desc = r.Description!.Trim();
+            decimal total = r.Total ?? 0, exec = r.ExecutionPercent ?? 0, uplift = r.UpliftPercent ?? 0, ded = r.Deductions ?? 0;
+            if (r.Id is Guid rid && existing.TryGetValue(rid, out var item) && kept.Add(rid))
+            {
+                if (item.ExecutionPercent != exec) Log(order, desc, WorkOrderField.Execution, exec);
+                if (item.UpliftPercent != uplift) Log(order, desc, WorkOrderField.Uplift, uplift);
+                if (item.Deductions != ded) Log(order, desc, WorkOrderField.Deductions, ded);
+            }
+            else
+            {
+                item = new WorkOrderItem { WorkOrderId = order.Id };
+                order.Items.Add(item);
+                if (exec != 0) Log(order, desc, WorkOrderField.Execution, exec);
+                if (uplift != 0) Log(order, desc, WorkOrderField.Uplift, uplift);
+                if (ded != 0) Log(order, desc, WorkOrderField.Deductions, ded);
+            }
+            item.SortOrder = i; item.Description = desc; item.Total = total;
+            item.ExecutionPercent = exec; item.UpliftPercent = uplift; item.Deductions = ded;
+        }
+        foreach (var gone in existing.Values.Where(i => !kept.Contains(i.Id)))
+        {
+            order.Items.Remove(gone);
+            _db.WorkOrderItems.Remove(gone);
+        }
+
         // Keep the contractor-cost / payable entry in sync with the order's current الإجمالي الفعلي.
         await _accounting.SyncWorkOrderAsync(order, ct);
         await _db.SaveChangesAsync(ct);
-        TempData["StatusMessage"] = "تم حفظ أمر الشغل.";
+        TempData["StatusMessage"] = $"تم حفظ أمر الشغل WO-{order.Number}.";
         return Json(new { ok = true });
     }
+
+    private void Log(WorkOrder o, string itemDescription, WorkOrderField field, decimal value) =>
+        _db.WorkOrderLogs.Add(new WorkOrderLog
+        {
+            WorkOrderId = o.Id, ItemDescription = itemDescription, Field = field, Value = value,
+            At = ClientTime.Now, ByName = CurrentName()
+        });
 
     [HttpPost]
     [Authorize(Policy = PermissionNames.ContractingDelete)]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
-        var o = await _db.WorkOrders.FirstOrDefaultAsync(x => x.Id == id, ct);
+        var o = await LoadAsync(id, ct);
         if (o is null) return NotFound();
         if (await _db.WorkOrderPayments.AnyAsync(p => p.WorkOrderId == id, ct))
         {
@@ -193,6 +241,7 @@ public class WorkOrdersController : Controller
             return RedirectToAction(nameof(Index));
         }
         foreach (var l in await _db.WorkOrderLogs.Where(l => l.WorkOrderId == id).ToListAsync(ct)) _db.WorkOrderLogs.Remove(l);
+        foreach (var it in o.Items.ToList()) _db.WorkOrderItems.Remove(it);
         await _accounting.RemoveObligationAsync("WorkOrder", id, ct);   // reverse the contractor-cost entry
         _db.WorkOrders.Remove(o);
         await _db.SaveChangesAsync(ct);
@@ -203,137 +252,28 @@ public class WorkOrdersController : Controller
     // ---------- Details (order + its progress logs) ----------
     public async Task<IActionResult> Details(Guid id, CancellationToken ct)
     {
-        var o = await _db.WorkOrders.FirstOrDefaultAsync(x => x.Id == id, ct);
+        var o = await LoadAsync(id, ct);
         if (o is null) return NotFound();
-        ViewData["CanProgress"] = Can(PermissionNames.ContractingEdit);
-        ViewData["CanPay"] = Can(PermissionNames.ContractingPay);
+        ViewData["CanEdit"] = Can(PermissionNames.ContractingEdit);
         ViewData["CanDeletePayment"] = Can(PermissionNames.ContractingDeletePayment);
         return View(new WorkOrderDetailsVm
         {
             Order = o,
             ContractorName = await _db.Contractors.Where(c => c.Id == o.ContractorId).Select(c => c.Name).FirstOrDefaultAsync(ct) ?? "—",
             ProjectName = await _db.Projects.Where(p => p.Id == o.ProjectId).Select(p => p.Name).FirstOrDefaultAsync(ct) ?? "—",
-            Paid = await _db.WorkOrderPayments.Where(p => p.WorkOrderId == id).SumAsync(p => (decimal?)p.Amount, ct) ?? 0,
             Logs = await _db.WorkOrderLogs.Where(l => l.WorkOrderId == id).OrderByDescending(l => l.At).ToListAsync(ct),
             Payments = await _db.WorkOrderPayments.Where(p => p.WorkOrderId == id).OrderBy(p => p.PaidDate).ThenBy(p => p.ReceiptNo).ToListAsync(ct),
             SafeNames = await _db.Safes.ToDictionaryAsync(s => s.Id, s => s.Name, ct)
         });
     }
 
-    // ---------- Update one progress field (popup) → sets the value and appends a log ----------
-    [HttpGet]
-    [Authorize(Policy = PermissionNames.ContractingEdit)]
-    public async Task<IActionResult> ProgressForm(Guid id, WorkOrderField field, CancellationToken ct)
-    {
-        var o = await _db.WorkOrders.FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (o is null) return NotFound();
-        var current = field switch
-        {
-            WorkOrderField.Execution => o.ExecutionPercent,
-            WorkOrderField.Uplift => o.UpliftPercent,
-            _ => o.Deductions
-        };
-        return PartialView("_ProgressForm", new ProgressUpdateModel { WorkOrderId = id, Field = field, Value = current });
-    }
+    // The update log (سجل التحديثات) is a read-only history: entries are only appended when a row's progress field
+    // changes on save (Form) and can't be edited or deleted.
 
-    [HttpPost]
-    [Authorize(Policy = PermissionNames.ContractingEdit)]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ProgressForm(ProgressUpdateModel model, CancellationToken ct)
-    {
-        var o = await _db.WorkOrders.FirstOrDefaultAsync(x => x.Id == model.WorkOrderId, ct);
-        if (o is null) return NotFound();
+    // Payments are made on the contractor's account (سند صرف على حساب مقاول — كشف الحساب), not on the order — like
+    // sales / purchase invoices. Only payments recorded on an order before that change remain (receipt + delete below).
 
-        if (model.Field is WorkOrderField.Execution or WorkOrderField.Uplift && (model.Value < 0 || model.Value > 100))
-            ModelState.AddModelError(nameof(model.Value), "النسبة يجب أن تكون بين 0 و 100.");
-        if (model.Field == WorkOrderField.Deductions && model.Value < 0)
-            ModelState.AddModelError(nameof(model.Value), "قيمة غير صالحة.");
-        if (!ModelState.IsValid) return PartialView("_ProgressForm", model);
-
-        switch (model.Field)
-        {
-            case WorkOrderField.Execution: o.ExecutionPercent = model.Value; break;
-            case WorkOrderField.Uplift: o.UpliftPercent = model.Value; break;
-            case WorkOrderField.Deductions: o.Deductions = model.Value; break;
-        }
-        _db.WorkOrderLogs.Add(new WorkOrderLog
-        {
-            WorkOrderId = o.Id, Field = model.Field, Value = model.Value, At = ClientTime.Now, ByName = CurrentName()
-        });
-        // Progress changed الإجمالي الفعلي → re-sync the contractor-cost / payable entry.
-        await _accounting.SyncWorkOrderAsync(o, ct);
-        await _db.SaveChangesAsync(ct);
-        TempData["StatusMessage"] = $"تم تحديث {model.Field.Ar()}.";
-        return Json(new { ok = true });
-    }
-
-    // The update log (سجل التحديثات) is a read-only history: entries are only appended by «تحديث» (ProgressForm) and
-    // can't be edited or deleted.
-
-    // ---------- Pay a work order (expense on its project) ----------
-    [HttpGet]
-    [Authorize(Policy = PermissionNames.ContractingPay)]
-    public async Task<IActionResult> Pay(Guid id, CancellationToken ct)
-    {
-        var o = await _db.WorkOrders.FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (o is null) return NotFound();
-        var (total, paid) = await OrderTotalsAsync(o, ct);
-        var conName = await _db.Contractors.Where(c => c.Id == o.ContractorId).Select(c => c.Name).FirstOrDefaultAsync(ct);
-        return PartialView("_PayForm", new WorkOrderPayFormModel
-        {
-            OrderId = o.Id, OrderLabel = $"WO-{o.Number} — {conName}",
-            Total = total, Paid = paid, Remaining = total - paid, Amount = total - paid,
-            Safes = await SafesAsync(ct)
-        });
-    }
-
-    [HttpPost]
-    [Authorize(Policy = PermissionNames.ContractingPay)]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Pay(WorkOrderPayFormModel model, CancellationToken ct)
-    {
-        var o = await _db.WorkOrders.FirstOrDefaultAsync(x => x.Id == model.OrderId, ct);
-        if (o is null) return NotFound();
-        var (total, paid) = await OrderTotalsAsync(o, ct);
-        var remaining = total - paid;
-
-        if (model.SafeId is null || !await _db.Safes.AnyAsync(s => s.Id == model.SafeId && s.IsActive, ct))
-            ModelState.AddModelError(nameof(model.SafeId), "اختر خزنة صالحة.");
-        if (model.Amount <= 0)
-            ModelState.AddModelError(nameof(model.Amount), "أدخل مبلغًا أكبر من صفر.");
-        if (model.Amount > remaining)
-            ModelState.AddModelError(nameof(model.Amount), $"المبلغ يتجاوز المتبقي على الأمر ({remaining:N0} ج.م).");
-        if (ModelState.IsValid && await _guard.CheckWithdrawalAsync(model.SafeId!.Value, model.Amount, ct) is string overdraw)
-            ModelState.AddModelError(nameof(model.Amount), overdraw);   // «سحب على المكشوف»
-
-        if (!ModelState.IsValid)
-        {
-            model.Safes = await SafesAsync(ct);
-            model.Total = total; model.Paid = paid; model.Remaining = remaining;
-            var cn = await _db.Contractors.Where(c => c.Id == o.ContractorId).Select(c => c.Name).FirstOrDefaultAsync(ct);
-            model.OrderLabel = $"WO-{o.Number} — {cn}";
-            return PartialView("_PayForm", model);
-        }
-
-        var conName = await _db.Contractors.Where(c => c.Id == o.ContractorId).Select(c => c.Name).FirstOrDefaultAsync(ct) ?? "—";
-        var projName = await _db.Projects.Where(p => p.Id == o.ProjectId).Select(p => p.Name).FirstOrDefaultAsync(ct);
-        var desc = $"دفعة للمقاول «{conName}» على أمر الشغل WO-{o.Number}" + (projName != null ? $" — مشروع {projName}" : "");
-        var txn = await _accounting.AddTransactionAsync(model.SafeId!.Value, TxnType.Expense, TxnSource.ContractorPayment,
-            model.Amount, model.PaidDate, desc, projectId: o.ProjectId, contractorId: o.ContractorId, ct: ct);
-
-        _db.WorkOrderPayments.Add(new WorkOrderPayment
-        {
-            ContractorId = o.ContractorId, WorkOrderId = o.Id, Amount = model.Amount, PaidDate = model.PaidDate,
-            SafeId = model.SafeId.Value, ReceiptNo = txn.Serial, Description = model.Description
-        });
-        txn.Description = $"{desc} (إيصال صرف نقدية رقم {txn.Serial:D5})";
-        await _db.SaveChangesAsync(ct);
-
-        TempData["StatusMessage"] = $"تم سداد {model.Amount:N0} ج.م على أمر الشغل WO-{o.Number} (إيصال رقم {txn.Serial:D5}).";
-        return Json(new { ok = true });
-    }
-
-    // ---------- Payments (سندات صرف) on the order: receipt + delete ----------
+    // ---------- Legacy payments (سندات صرف) on the order: receipt + delete ----------
     /// <summary>The payment's cash-payment voucher (إيصال صرف نقدية) — the linked expense movement.</summary>
     [HttpGet]
     public async Task<IActionResult> Receipt(Guid id, CancellationToken ct)
@@ -379,11 +319,9 @@ public class WorkOrdersController : Controller
         => _db.SafeTransactions.FirstOrDefaultAsync(t => t.Type == TxnType.Expense && t.Source == TxnSource.ContractorPayment && t.Serial == p.ReceiptNo, ct);
 
     // ---------- helpers ----------
-    private async Task<(decimal Total, decimal Paid)> OrderTotalsAsync(WorkOrder o, CancellationToken ct)
-    {
-        var paid = await _db.WorkOrderPayments.Where(p => p.WorkOrderId == o.Id).SumAsync(p => (decimal?)p.Amount, ct) ?? 0;
-        return (o.ActualTotal, paid);
-    }
+    /// <summary>An order with its rows (the totals are sums over them).</summary>
+    private Task<WorkOrder?> LoadAsync(Guid id, CancellationToken ct)
+        => _db.WorkOrders.Include(o => o.Items).FirstOrDefaultAsync(x => x.Id == id, ct);
 
     private async Task FillListsAsync(WorkOrderFormModel model, CancellationToken ct)
     {
@@ -392,8 +330,4 @@ public class WorkOrdersController : Controller
         model.Projects = await _db.Projects.OrderBy(p => p.Name)
             .Select(p => new SelectListItem { Value = p.Id.ToString(), Text = p.Name }).ToListAsync(ct);
     }
-
-    private async Task<List<SelectListItem>> SafesAsync(CancellationToken ct)
-        => await _db.Safes.Where(s => s.IsActive).OrderBy(s => s.Name)
-            .Select(s => new SelectListItem { Value = s.Id.ToString(), Text = s.Name }).ToListAsync(ct);
 }

@@ -1,0 +1,52 @@
+@model AttendanceManualFormModel
+@{
+    string? Tm(TimeSpan? t) => t?.ToString(@"hh\:mm");
+}
+<form id="appModalForm" asp-area="Hr" asp-controller="Attendance" asp-action="ManualForm" method="post">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="IsEdit" />
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+
+    @if (Model.IsEdit)
+    {
+        var emp = Model.Employees.FirstOrDefault(e => e.Value == Model.EmployeeId?.ToString());
+        <input type="hidden" asp-for="EmployeeId" />
+        <input type="hidden" asp-for="Date" asp-format="{0:yyyy-MM-dd}" />
+        <div class="status-message" style="margin-bottom:12px;">
+            الموظف: <strong>@emp?.Text</strong> · التاريخ: <strong dir="ltr">@AppCulture.Day(Model.Date!.Value)</strong>
+            <div style="font-size:12px;color:var(--muted);margin-top:4px;">تفريغ أي وقت يحذف حركاته في هذا اليوم.</div>
+        </div>
+    }
+    else
+    {
+        <div class="form-grid">
+            <div>
+                <label asp-for="EmployeeId" class="form-label req"></label>
+                <select asp-for="EmployeeId" class="form-control" data-searchable data-search-placeholder="🔍 ابحث بالاسم أو الكود…" asp-items="Model.Employees"><option value="">— اختر الموظف —</option></select>
+                <span asp-validation-for="EmployeeId" class="field-validation-error"></span>
+            </div>
+            <div>
+                <label asp-for="Date" class="form-label req"></label>
+                <input asp-for="Date" class="form-control" type="date" dir="ltr" asp-format="{0:yyyy-MM-dd}" />
+                <span asp-validation-for="Date" class="field-validation-error"></span>
+            </div>
+        </div>
+    }
+
+    <div class="form-grid" style="margin-top:12px;">
+        <div>
+            <label asp-for="TimeIn" class="form-label"></label>
+            <input name="TimeIn" value="@Tm(Model.TimeIn)" class="form-control" type="time" dir="ltr" />
+            <span asp-validation-for="TimeIn" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="TimeOut" class="form-label"></label>
+            <input name="TimeOut" value="@Tm(Model.TimeOut)" class="form-control" type="time" dir="ltr" />
+        </div>
+    </div>
+    @if (!Model.IsEdit)
+    {
+        <p style="color:var(--muted);font-size:12px;margin-top:8px;">💡 الوقت المُدخل يستبدل حركة نفس النوع (حضور / انصراف) المسجلة لنفس اليوم. اترك الوقت فارغًا للإبقاء على المسجّل.</p>
+    }
+    <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ</button>
+</form>
