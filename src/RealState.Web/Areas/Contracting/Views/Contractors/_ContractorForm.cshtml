@@ -9,6 +9,11 @@
             <input asp-for="Name" class="form-control" />
             <span asp-validation-for="Name" class="field-validation-error"></span>
         </div>
+        <div class="full">
+            <label asp-for="ClassificationId" class="form-label req"></label>
+            <select asp-for="ClassificationId" class="form-control" asp-items="Model.Classifications"><option value="">— اختر التصنيف —</option></select>
+            <span asp-validation-for="ClassificationId" class="field-validation-error"></span>
+        </div>
         <div>
             <label asp-for="Phone" class="form-label"></label>
             <input asp-for="Phone" class="form-control" dir="ltr" />

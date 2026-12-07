@@ -131,7 +131,7 @@ public class SalesController : Controller
 
         // unit -> price map so the create modal can pre-fill the total from the chosen unit.
         // Materialize then key by ToString() client-side (lowercase) to match the unit option values.
-        var priceUnits = await _db.ProjectUnits.Where(u => u.Status != UnitStatus.Sold)
+        var priceUnits = await SellableUnits()
             .Select(u => new { u.Id, u.Price }).ToListAsync(ct);
         ViewBag.UnitPrices = priceUnits.ToDictionary(u => u.Id.ToString(), u => u.Price);
 
@@ -202,6 +202,9 @@ public class SalesController : Controller
         var unit = model.UnitId is null ? null : await _db.ProjectUnits.FirstOrDefaultAsync(u => u.Id == model.UnitId, ct);
         if (unit is null) ModelState.AddModelError(nameof(model.UnitId), "الوحدة غير موجودة.");
         else if (unit.Status == UnitStatus.Sold) ModelState.AddModelError(nameof(model.UnitId), "الوحدة مباعة بالفعل.");
+        else if (unit.Status != UnitStatus.Available
+                 && await _db.Projects.AnyAsync(p => p.Id == unit.ProjectId && p.IsBuySell, ct))
+            ModelState.AddModelError(nameof(model.UnitId), "وحدات مشاريع «شراء و بيع» تُباع فقط وهي «متاحة» — غيّر حالة الوحدة إلى متاحة أولًا.");
 
         if (!ModelState.IsValid) return PartialView("_SaleForm", await FillAsync(model, ct));
 
@@ -676,11 +679,16 @@ public class SalesController : Controller
         model.Projects = projects.Select(p => new SelectListItem { Value = p.Id.ToString(), Text = $"#{p.Code} {p.Name}" }).ToList();
 
         // Unsold units carrying their project id so the units list filters when a project is chosen.
-        var units = await _db.ProjectUnits.Where(u => u.Status != UnitStatus.Sold)
+        var units = await SellableUnits()
             .Select(u => new { u.Id, u.ProjectId, u.Name, u.Number }).ToListAsync(ct);
         model.UnitOptions = units
             .Select(u => new SaleUnitOption(u.Id, u.Name + (string.IsNullOrEmpty(u.Number) ? "" : $" ({u.Number})"), u.ProjectId))
             .ToList();
         return model;
     }
+
+    /// <summary>Units a new contract can sell: any unsold unit — but a «شراء و بيع» project's unit only once it's «متاحة».</summary>
+    private IQueryable<ProjectUnit> SellableUnits() =>
+        _db.ProjectUnits.Where(u => u.Status != UnitStatus.Sold
+                                    && (u.Status == UnitStatus.Available || !_db.Projects.Any(p => p.Id == u.ProjectId && p.IsBuySell)));
 }

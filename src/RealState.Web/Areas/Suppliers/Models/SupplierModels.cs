@@ -219,7 +219,8 @@ public class InvoiceDetailsVm
 /// it; Refund (cash the supplier paid back through a return) raises it again.</summary>
 /// <remarks>PeriodOpening: «الرصيد الافتتاحي للفترة» — the balance carried in from before a filtered period (first row only).</remarks>
 /// <remarks>AdjustmentUp / AdjustmentDown: a balance adjustment (تسوية رصيد) that raises (+) / lowers (−) what's owed to the supplier.</remarks>
-public enum SupplierLedgerKind { Order, Invoice, Payment, Return, Refund, AccountPayment, AccountReceipt, OpeningCredit, OpeningDebit, PeriodOpening, AdjustmentUp, AdjustmentDown }
+/// <summary><see cref="EstatePurchase"/>: a «شراء و بيع» project's building purchase (row Id = the project, for the link).</summary>
+public enum SupplierLedgerKind { Order, Invoice, Payment, Return, Refund, AccountPayment, AccountReceipt, OpeningCredit, OpeningDebit, PeriodOpening, AdjustmentUp, AdjustmentDown, EstatePurchase }
 
 /// <summary>One row of the running-balance supplier ledger (an invoice / legacy order obligation, or a payment).</summary>
 public class SupplierLedgerRow
@@ -235,7 +236,7 @@ public class SupplierLedgerRow
     public decimal Balance { get; set; }            // running amount owed after this row
     /// <summary>The invoice / order / return lines, for the detailed statement («تفصيلي»; see SupplierLedger.AttachItemsAsync).</summary>
     public List<RealState.Web.Models.StatementItem> Items { get; set; } = new();
-    public bool IsObligation => Kind is SupplierLedgerKind.Order or SupplierLedgerKind.Invoice;
+    public bool IsObligation => Kind is SupplierLedgerKind.Order or SupplierLedgerKind.Invoice or SupplierLedgerKind.EstatePurchase;
     /// <summary>Lowers what's owed to the supplier (shown as −).</summary>
     public bool Decreases => Kind is SupplierLedgerKind.Payment or SupplierLedgerKind.Return or SupplierLedgerKind.AccountPayment or SupplierLedgerKind.OpeningDebit
         or SupplierLedgerKind.AdjustmentDown;

@@ -138,6 +138,20 @@
                                 </button>
                             </form>
                         }
+                        else if (t.IsSalaryPayment && canDelete)
+                        {
+                            <form asp-action="Delete"
+                                  asp-route-id="@t.Id"
+                                  method="post"
+                                  style="display:inline;"
+                                  data-confirm="حذف مصروف صرف الرواتب سيعيد كشف الشهر إلى حالة «لم يُصرف» (ومكافآته إلى غير مصروفة) ويعيد المبلغ إلى الخزنة. هل تريد المتابعة؟" data-danger>
+                                @Html.AntiForgeryToken()
+                                @filterFields(null)
+                                <button type="submit" class="btn-sm btn-danger">
+                                    حذف
+                                </button>
+                            </form>
+                        }
                         else if (t.IsAdvanceRepayment && canDelete)
                         {
                             <form asp-action="Delete"
@@ -191,7 +205,7 @@
             if (o) o.style.display = p === 'Other' ? '' : 'none';
             if (p === 'Other') { window.txnKindChange(form); return; }
             // A party voucher is a plain entry: description + editable amount, no advance / reward.
-            ['.txn-advance', '.txn-reward'].forEach(function (sel) { var el = form.querySelector(sel); if (el) el.style.display = 'none'; });
+            ['.txn-advance', '.txn-reward', '.txn-salary'].forEach(function (sel) { var el = form.querySelector(sel); if (el) el.style.display = 'none'; });
             var desc = form.querySelector('.txn-desc'), amt = form.querySelector('#txnAmount');
             if (desc) desc.style.display = '';
             if (amt) amt.readOnly = false;
@@ -200,17 +214,19 @@
             if (!form) return;
             var party = form.querySelector('[name="Party"]:checked');
             if (party && party.value !== 'Other') { window.txnPartyChange(form); return; }
-            // The chosen category (البند) carries data-kind: 0 general, 1 advance, 2 reward.
+            // The chosen category (البند) carries data-kind: 0 general, 1 advance, 2 reward, 3 salaries.
             var cat = form.querySelector('[name="CategoryId"]');
             var opt = cat ? cat.options[cat.selectedIndex] : null;
             var v = opt ? (opt.getAttribute('data-kind') || '0') : '0';
             var adv = form.querySelector('.txn-advance');
             var rew = form.querySelector('.txn-reward');
+            var sal = form.querySelector('.txn-salary');
             var desc = form.querySelector('.txn-desc');
             var amt = form.querySelector('#txnAmount');
             if (adv) adv.style.display = v === '1' ? '' : 'none';
             if (rew) rew.style.display = v === '2' ? '' : 'none';
-            // description is auto-generated for advance/reward
+            if (sal) sal.style.display = v === '3' ? '' : 'none';
+            // description is auto-generated for advance/reward/salaries
             if (desc) desc.style.display = v === '0' ? '' : 'none';
             var isExpense = form.getAttribute('data-txn-expense') === '1';
             if (v === '0') { if (amt) { amt.readOnly = false; } }

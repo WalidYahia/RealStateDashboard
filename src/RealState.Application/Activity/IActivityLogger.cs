@@ -94,6 +94,7 @@ public static class ActivityActionType
         "Tenants" => "مؤسسة",
         "Stages" => "مرحلة مشروع",
         "StageDefinitions" => "تعريف مرحلة",
+        "Salaries" => "كشف رواتب",
         "Suppliers" => "مورد",
         "Orders" => "أمر توريد",
         "PurchaseInvoices" => "فاتورة مشتريات",

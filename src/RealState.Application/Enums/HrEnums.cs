@@ -98,6 +98,16 @@ public enum AccountingEntryKind
     General = 0,   // عام
     Advance = 1,   // سلفة
     Reward = 2,    // مكافأة
+    Salary = 3,    // رواتب — pays a month's salary sheet (كشف الرواتب)
+}
+
+/// <summary>One component behind a salary sheet line (the details of «الراتب المستحق»).</summary>
+public enum SalaryItemKind
+{
+    Addition = 1,          // متغير إضافة (+)
+    Deduction = 2,         // متغير خصم (−)
+    Reward = 3,            // مكافأة «مع الراتب» (+)
+    AdvanceRepayment = 4,  // قسط سلفة «خصم من الراتب» (−)
 }
 
 /// <summary>Where a customer came from.</summary>
@@ -139,4 +149,5 @@ public enum AttendanceSource
 {
     Manual = 1,   // يدوي
     Sheet = 2,    // من شيت الحضور
+    Mobile = 3,   // من تطبيق الموبايل
 }

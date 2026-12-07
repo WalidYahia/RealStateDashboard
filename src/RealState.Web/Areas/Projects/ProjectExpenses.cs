@@ -9,7 +9,8 @@ namespace RealState.Web.Areas.Projects;
 /// A project's expenses (المصاريف), shared by the project page, its prints and the projects report:
 /// <list type="bullet">
 /// <item>expense movements charged to the project (manual / stage expenses, contractor payments, legacy order payments, …);</item>
-/// <item>every purchase invoice charged to the project — نقدي or آجل — at its total, as «فاتورة مشتريات رقم PI-…».</item>
+/// <item>every purchase invoice charged to the project — نقدي or آجل — at its total, as «فاتورة مشتريات رقم PI-…»;</item>
+/// <item>a «شراء و بيع» project's building purchase (عقد شراء العقار) at its price.</item>
 /// </list>
 /// A payment made on one of those invoices (e.g. the automatic payment of a cash invoice) is not listed again — the
 /// invoice already counts the cost, so listing its payment would count it twice.
@@ -56,6 +57,18 @@ public static class ProjectExpenses
             Description = $"فاتورة مشتريات رقم PI-{i.Number}" + (string.IsNullOrWhiteSpace(i.Supplier) ? "" : $" — {i.Supplier}"),
             Amount = i.Total, Source = TxnSource.SupplierPayment,
             PurchaseInvoiceId = i.Id, PaymentType = i.PaymentType
+        }));
+
+        // «شراء و بيع»: the project's building purchase (عقد شراء العقار) at its price — a supplier obligation like an invoice.
+        var estates = await db.RealEstatePurchases
+            .Where(p => ids.Contains(p.ProjectId))
+            .Select(p => new { p.Id, p.ProjectId, p.PurchaseDate, p.TotalPrice, p.Description, Supplier = p.Supplier != null ? p.Supplier.Name : null })
+            .ToListAsync(ct);
+        rows.AddRange(estates.Select(e => new ProjectExpenseRow
+        {
+            Id = e.Id, ProjectId = e.ProjectId, Date = e.PurchaseDate,
+            Description = "عقد شراء العقار: " + e.Description + (string.IsNullOrWhiteSpace(e.Supplier) ? "" : $" — {e.Supplier}"),
+            Amount = e.TotalPrice, Source = TxnSource.SupplierPayment, IsEstatePurchase = true
         }));
 
         return rows.OrderByDescending(r => r.Date).ToList();

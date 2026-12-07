@@ -1,5 +1,10 @@
 @model BranchFormModel
-<form id="appModalForm" asp-area="Hr" asp-controller="Hr" asp-action="BranchForm" method="post">
+@{
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var lat = Model.Latitude?.ToString("0.#######", inv);
+    var lng = Model.Longitude?.ToString("0.#######", inv);
+}
+<form id="appModalForm" asp-area="Hr" asp-controller="Hr" asp-action="BranchForm" method="post" data-geo-zone-form>
     @Html.AntiForgeryToken()
     <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
     <input type="hidden" asp-for="Id" />
@@ -20,6 +25,23 @@
             <input asp-for="Name" class="form-control" />
             <span asp-validation-for="Name" class="field-validation-error"></span>
         </div>
+
+        @* Geographic location: the centre of the mobile check-in / check-out circle for this branch's employees. *@
+        <div class="full">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                <label class="form-label" style="margin:0;">📍 الموقع الجغرافي (للحضور والانصراف من الموبايل)</label>
+                <div style="display:flex;gap:6px;">
+                    <button type="button" class="btn-sm" data-geo-here>📍 موقعي الحالي</button>
+                    <button type="button" class="btn-sm" data-geo-clear style="@(lat is null ? "display:none;" : "")">✖ مسح الموقع</button>
+                </div>
+            </div>
+            <div data-geo-map dir="ltr" style="width:100%;height:320px;border:1px solid var(--border);border-radius:10px;"></div>
+            <p style="color:var(--muted);font-size:12px;margin:6px 0 0;">
+                ابحث عن المكان أو اضغط على الخريطة لتحديد الموقع، أو اسحب العلامة لتعديله. زر ⛶ يعرض الخريطة بملء الشاشة. نصف القطر المسموح يُحدَّد لكل موظف من صفحته عند تفعيل التقييد الجغرافي.
+            </p>
+        </div>
+        <div><label asp-for="Latitude" class="form-label"></label><input asp-for="Latitude" class="form-control" type="number" step="any" dir="ltr" value="@lat" data-geo-lat /><span asp-validation-for="Latitude" class="field-validation-error"></span></div>
+        <div><label asp-for="Longitude" class="form-label"></label><input asp-for="Longitude" class="form-control" type="number" step="any" dir="ltr" value="@lng" data-geo-lng /><span asp-validation-for="Longitude" class="field-validation-error"></span></div>
     </div>
     <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ</button>
 </form>

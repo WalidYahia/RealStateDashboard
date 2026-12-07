@@ -1,0 +1,104 @@
+@model SalaryBuildVm
+@{
+    ViewData["Title"] = Model.IsEdit ? $"تعديل رواتب شهر {Model.MonthLabel}" : "إضافة رواتب";
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+    var ready = Model.Year.HasValue && Model.Month.HasValue && Model.ExistingSheetId is null;
+    var sortValue = SalaryDepartments.SortValue(Model.Sort);
+}
+<div class="page-head">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        @if (Model.PeriodFrom is DateTime pf && Model.PeriodTo is DateTime pt)
+        {
+            <p style="color:var(--muted);margin:2px 0 0;">فترة الشهر: @AppCulture.Day(pf) — @AppCulture.Day(pt)@(Model.MonthStartDay > 1 ? $" (يبدأ الشهر يوم {Model.MonthStartDay})" : "")</p>
+        }
+    </div>
+    <div style="display:flex;gap:8px;">
+        <a class="btn-sm" asp-action="Index">رجوع للقائمة</a>
+    </div>
+</div>
+
+@if (!Model.IsEdit)
+{
+    <div class="card-tile" style="margin-bottom:12px;">
+        <form method="get" asp-action="New" class="sal-month">
+            <label class="form-label" for="salMonth">الشهر</label>
+            <select id="salMonth" name="month" class="form-control" onchange="this.form.submit()">
+                <option value="">— اختر الشهر —</option>
+                @foreach (var o in Model.Months) { <option value="@o.Value" selected="@o.Selected">@o.Text</option> }
+            </select>
+            <input type="hidden" name="sort" value="@sortValue" />
+            <noscript><button type="submit" class="btn-sm">عرض</button></noscript>
+        </form>
+    </div>
+}
+
+@if (Model.ExistingSheetId is Guid existing)
+{
+    <div class="status-message" style="background:rgba(250,178,25,.12);border-color:var(--warning);color:var(--warning);">
+        يوجد كشف رواتب لشهر @Model.MonthLabel بالفعل — <a asp-action="Details" asp-route-id="@existing">فتح الكشف</a>.
+    </div>
+}
+else if (Model.IsEdit || ready)
+{
+    <div class="card-tile">
+        <div class="card-head">
+            <h3>رواتب شهر @Model.MonthLabel <span style="color:var(--muted);font-size:13px;">(@Model.Lines.Count موظف)</span></h3>
+            @* «ترتيب حسب» re-opens the same month in the chosen order. *@
+            <form method="get" asp-action="@(Model.IsEdit ? "Edit" : "New")" class="sal-group-pick" data-no-loader>
+                @if (Model.IsEdit) { <input type="hidden" name="id" value="@Model.SheetId" /> }
+                else { <input type="hidden" name="month" value="@($"{Model.Year:D4}-{Model.Month:D2}")" /> }
+                <span>ترتيب حسب</span>
+                <select name="sort" class="form-control" style="min-width:150px;" onchange="this.form.submit()"
+                        asp-items="SalaryDepartments.SortOptions(Model.Sort)"></select>
+            </form>
+        </div>
+        <p style="color:var(--muted);font-size:12.5px;margin:-4px 0 10px;">
+            إضافات = متغيرات الإضافة ومكافآت «مع الراتب» · استقطاعات = متغيرات الخصم · سداد سلفة = أقساط «خصم من الراتب» المستحقة حتى نهاية الشهر ·
+            الراتب المستحق = الراتب الأساسي + الحوافز والعمولات + الإضافات − الاستقطاعات − سداد السلفة. البيانات للعرض فقط.
+        </p>
+        <table class="rs-table sal-table">
+            <thead><tr><th>الكود</th><th>الاسم</th><th>القسم</th><th>الموقع</th><th>الراتب الأساسي</th><th>الحوافز والعمولات</th><th>إضافات</th><th>استقطاعات</th><th>سداد سلفة</th><th>الراتب المستحق</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var l in Model.Lines)
+            {
+                <tr>
+                    <td data-label="الكود" dir="ltr" style="text-align:right;">@l.EmployeeCode</td>
+                    <td data-label="الاسم" class="sal-name">@l.EmployeeName</td>
+                    <td data-label="القسم">@(l.Department ?? "—")</td>
+                    <td data-label="الموقع">@(l.Branch ?? "—")</td>
+                    <td data-label="الراتب الأساسي">@N(l.BasicSalary)</td>
+                    <td data-label="الحوافز والعمولات">@N(l.Incentives)</td>
+                    <td data-label="إضافات" class="tag-up">@N(l.Additions)</td>
+                    <td data-label="استقطاعات" class="tag-down">@N(l.Deductions)</td>
+                    <td data-label="سداد سلفة" class="tag-down">@N(l.AdvanceRepayment)</td>
+                    <td data-label="الراتب المستحق" class="sal-net">@N(l.NetSalary)</td>
+                    <td class="sal-actions">
+                        <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("PreviewLine", new { year = Model.Year, month = Model.Month, employeeId = l.EmployeeId, sheetId = Model.SheetId })', 'تفاصيل راتب @l.EmployeeName')">التفاصيل</button>
+                    </td>
+                </tr>
+            }
+            @if (Model.Lines.Count == 0) { <tr><td colspan="11" style="color:var(--muted)">لا يوجد موظفون نشطون.</td></tr> }
+            </tbody>
+        </table>
+
+        <div class="sal-total">إجمالي الرواتب المستحقة: <strong>@N(Model.Total) ج.م</strong></div>
+
+        @if (Model.Lines.Count > 0)
+        {
+            var confirm = Model.IsEdit
+                ? $"إعادة احتساب وحفظ رواتب شهر {Model.MonthLabel} بإجمالي {Model.Total:N2} ج.م؟ يُعاد قيد الاستحقاق."
+                : $"حفظ رواتب شهر {Model.MonthLabel} ({Model.Lines.Count} موظف) بإجمالي {Model.Total:N2} ج.م؟ يُسجَّل الكشف «لم يُصرف» ويُقيَّد استحقاقه، وتُخصم أقساط السلف المدرجة.";
+            <form method="post" asp-action="@(Model.IsEdit ? "Update" : "Create")" data-confirm="@confirm" style="margin-top:12px;">
+                @Html.AntiForgeryToken()
+                @if (Model.IsEdit) { <input type="hidden" name="id" value="@Model.SheetId" /> }
+                else { <input type="hidden" name="year" value="@Model.Year" /><input type="hidden" name="month" value="@Model.Month" /> }
+                <button type="submit" class="btn-primary">💾 @(Model.IsEdit ? "حفظ التعديل" : "حفظ الرواتب")</button>
+            </form>
+        }
+    </div>
+}
+else
+{
+    <div class="card-tile"><p style="color:var(--muted);margin:0;">اختر الشهر لعرض رواتب الموظفين النشطين.</p></div>
+}

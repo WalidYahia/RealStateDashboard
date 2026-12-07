@@ -95,6 +95,11 @@ internal static class SupplierLedger
         var paidByOrder = payments.Where(p => p.SupplierOrderId.HasValue)
             .GroupBy(p => p.SupplierOrderId!.Value).ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
 
+        // «شراء و بيع»: a project's building purchase (عقد شراء العقار) — paid from the supplier's account, like an invoice.
+        var estates = await db.RealEstatePurchases.Where(p => only == null || p.SupplierId == only)
+            .Select(p => new { p.Id, p.ProjectId, p.SupplierId, p.PurchaseDate, p.TotalPrice, p.Description, ProjectName = p.Project != null ? p.Project.Name : "" })
+            .ToListAsync(ct);
+
         string Names(IEnumerable<string> names, string fallback)
         {
             var list = names.ToList();
@@ -115,6 +120,9 @@ internal static class SupplierLedger
                 return (SupplierId: o.SupplierId!.Value, Obligation: new Obligation(SupplierLedgerKind.Order, o.Id, $"أمر توريد رقم {PO(o.Number)}", o.OrderDate,
                     Names(items.Select(x => x.Name), "أمر توريد"), Math.Round(items.Sum(x => x.Cost * x.Quantity), 2), paidByOrder.GetValueOrDefault(o.Id, 0)));
             }))
+            .Concat(estates.Select(e => (e.SupplierId, Obligation: new Obligation(SupplierLedgerKind.EstatePurchase, e.ProjectId,
+                $"عقد شراء عقار — مشروع {e.ProjectName}", e.PurchaseDate, $"{e.Description} (مشروع «{e.ProjectName}»)",
+                e.TotalPrice, 0m))))
             .GroupBy(x => x.SupplierId)
             .ToDictionary(g => g.Key, g => g.Select(x => x.Obligation).ToList());
     }

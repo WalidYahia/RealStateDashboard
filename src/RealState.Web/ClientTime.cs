@@ -12,6 +12,8 @@ namespace RealState.Web;
 public sealed class ClientClock : IDateTimeProvider
 {
     public const string Cookie = "tz";
+    /// <summary>Request header with the caller's IANA time zone (the mobile app), e.g. <c>Africa/Cairo</c>.</summary>
+    public const string Header = "X-Time-Zone";
     private const string ItemKey = "__ClientTimeZone";
     private readonly IHttpContextAccessor _http;
     private readonly TimeZoneInfo _fallback;
@@ -33,7 +35,8 @@ public sealed class ClientClock : IDateTimeProvider
             var ctx = _http.HttpContext;
             if (ctx is null) return _fallback;
             if (ctx.Items[ItemKey] is TimeZoneInfo cached) return cached;
-            var zone = Find(ctx.Request.Cookies[Cookie]) ?? _fallback;
+            // The mobile app sends its zone in a header (no cookies there); the browser in the «tz» cookie.
+            var zone = Find(ctx.Request.Headers[Header].ToString()) ?? Find(ctx.Request.Cookies[Cookie]) ?? _fallback;
             ctx.Items[ItemKey] = zone;
             return zone;
         }

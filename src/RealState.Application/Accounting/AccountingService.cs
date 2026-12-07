@@ -178,6 +178,10 @@ public class AccountingService : IAccountingService
             case TxnSource.RewardPayment:
                 return new LedgerLine(LedgerAccounts.SalariesAndRewards, 0, 0, EmployeeId: employeeId);
 
+            case TxnSource.SalaryPayment:
+                // Paying a month's salary sheet clears what its accrual put on «رواتب مستحقة الدفع».
+                return new LedgerLine(LedgerAccounts.SalariesPayable, 0, 0);
+
             case TxnSource.FixedAssetPurchase:
                 if (await _db.FixedAssets.Where(a => a.PurchaseTransactionId == txn.Id)
                         .Join(_db.FixedAssetCategories, a => a.CategoryId, c => (Guid?)c.Id, (a, c) => c.AssetAccountId)
@@ -324,6 +328,22 @@ public class AccountingService : IAccountingService
         {
             new LedgerLine(LedgerAccounts.RealEstateInventory, unit.Cost, 0, desc, ProjectId: unit.ProjectId, UnitId: unit.Id),
             new LedgerLine(LedgerAccounts.OpeningBalanceEquity, 0, unit.Cost, desc, ProjectId: unit.ProjectId, UnitId: unit.Id),
+        }, ct);
+    }
+
+    public async Task SyncEstatePurchaseAsync(RealEstatePurchase purchase, CancellationToken ct = default)
+    {
+        await _engine.RemoveBySourceAsync(AccountingSources.EstatePurchase, purchase.Id, ct);
+        if (purchase.TotalPrice <= 0) return;
+        var supName = await _db.Suppliers.Where(s => s.Id == purchase.SupplierId).Select(s => s.Name).FirstOrDefaultAsync(ct);
+        var projName = await _db.Projects.Where(p => p.Id == purchase.ProjectId).Select(p => p.Name).FirstOrDefaultAsync(ct);
+        var desc = $"عقد شراء عقار: {purchase.Description} — مشروع {projName}";
+        await _engine.PostAsync(purchase.PurchaseDate, desc, AccountingSources.EstatePurchase, purchase.Id, new[]
+        {
+            // Charged to the project like a purchase invoice's non-stock lines (المشتريات), not to inventory.
+            new LedgerLine(LedgerAccounts.Purchases, purchase.TotalPrice, 0, desc, SupplierId: purchase.SupplierId, ProjectId: purchase.ProjectId),
+            new LedgerLine(LedgerAccounts.AccountsPayable, 0, purchase.TotalPrice, desc,
+                SubKind: "Supplier", SubRefId: purchase.SupplierId, SubName: supName, SupplierId: purchase.SupplierId, ProjectId: purchase.ProjectId),
         }, ct);
     }
 
@@ -493,6 +513,31 @@ public class AccountingService : IAccountingService
             new LedgerLine(LedgerAccounts.EmployeeAdvances, 0, repayment.Amount, desc,
                 SubKind: "Employee", SubRefId: advance.EmployeeId, SubName: empName, EmployeeId: advance.EmployeeId),
         }, ct);
+    }
+
+    public async Task SyncSalarySheetAsync(SalarySheet sheet, IReadOnlyList<SalarySheetLine> lines, DateTime date, CancellationToken ct = default)
+    {
+        await _engine.RemoveBySourceAsync(AccountingSources.SalarySheet, sheet.Id, ct);
+        var desc = $"استحقاق رواتب شهر {sheet.Month:D2}/{sheet.Year}";
+        var entry = new List<LedgerLine>();
+        decimal net = 0m;
+        foreach (var l in lines)
+        {
+            // Each employee's cost of the month (salary ± variables, rewards included) is an expense …
+            var gross = l.Salary + l.Additions - l.Deductions;
+            if (gross != 0)
+                entry.Add(new LedgerLine(LedgerAccounts.SalariesAndRewards, Math.Max(gross, 0), Math.Max(-gross, 0), $"{desc} — {l.EmployeeName}", EmployeeId: l.EmployeeId));
+            // … the advance installments it withholds lower what the employee owes …
+            if (l.AdvanceRepayment > 0)
+                entry.Add(new LedgerLine(LedgerAccounts.EmployeeAdvances, 0, l.AdvanceRepayment, $"خصم أقساط سلف من راتب {l.EmployeeName}",
+                    SubKind: "Employee", SubRefId: l.EmployeeId, SubName: l.EmployeeName, EmployeeId: l.EmployeeId));
+            net += l.NetSalary;
+        }
+        // … and the rest is owed to the employees until the sheet is paid.
+        if (net != 0)
+            entry.Add(new LedgerLine(LedgerAccounts.SalariesPayable, Math.Max(-net, 0), Math.Max(net, 0), desc));
+        if (entry.Count >= 2)
+            await _engine.PostAsync(date, desc, AccountingSources.SalarySheet, sheet.Id, entry, ct);
     }
 
     public async Task PostSafeTransferAsync(SafeTransfer transfer, SafeTransaction outTxn, SafeTransaction inTxn, CancellationToken ct = default)

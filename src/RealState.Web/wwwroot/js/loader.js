@@ -2,7 +2,8 @@
 //  • Normal form submits (full page navigation) — shown until the next page replaces this one.
 //  • AJAX saves: any non-GET fetch() (modal forms, ledger, campaigns, …) — shown while requests are pending.
 //  • Confirm-guarded forms (data-confirm) — app-modal.js calls appLoader.show() after the user confirms.
-// Opt out: <form data-no-loader>, a form/submitter targeting another tab, or fetch(url, { noLoader: true }).
+// Opt out: <form data-no-loader> / <button data-no-loader> (e.g. a file download), a form/submitter targeting another
+// tab, or fetch(url, { noLoader: true }).
 // Custom text: <form data-loader-text="...">. Also blocks double submits while shown.
 (function () {
     var DEFAULT_TEXT = 'جارٍ التنفيذ…';
@@ -44,6 +45,8 @@
         if (!form || typeof form.getAttribute !== 'function') return;
         setTimeout(function () {
             if (e.defaultPrevented || form.hasAttribute('data-no-loader')) return;
+            // A submit button can opt out too — e.g. an «Excel» button whose response downloads a file in place.
+            if (e.submitter && e.submitter.hasAttribute('data-no-loader')) return;
             var target = (e.submitter && e.submitter.getAttribute('formtarget')) || form.getAttribute('target');
             if (target && target !== '_self') return;   // opens in another tab (print / PDF)
             window.appLoader.show(form.getAttribute('data-loader-text'));

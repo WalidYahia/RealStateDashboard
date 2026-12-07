@@ -61,7 +61,10 @@ public class HrController : Controller
         if (id is null) return PartialView("_BranchForm", new BranchFormModel());
         var b = await _db.Branches.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (b is null) return NotFound();
-        return PartialView("_BranchForm", new BranchFormModel { Id = b.Id, Code = b.Code, Name = b.Name, Phone = b.Phone });
+        return PartialView("_BranchForm", new BranchFormModel
+        {
+            Id = b.Id, Code = b.Code, Name = b.Name, Phone = b.Phone, Latitude = b.Latitude, Longitude = b.Longitude
+        });
     }
 
     [HttpPost]
@@ -71,16 +74,39 @@ public class HrController : Controller
         if (!CanManage()) return Forbid();
         if (await _db.Branches.AnyAsync(b => b.Id != model.Id && b.Name == model.Name, ct))
             ModelState.AddModelError(nameof(model.Name), "يوجد موقع / فرع بنفس الاسم.");
+        // The location is optional, but it's both coordinates or neither.
+        if (model.Latitude.HasValue != model.Longitude.HasValue)
+            ModelState.AddModelError(nameof(model.Latitude), "أدخل خط العرض وخط الطول معًا، أو اتركهما فارغين.");
+        else if (model.Latitude is double lat && model.Longitude is double lon && !RealState.Application.Common.GeoFence.IsValidPoint(lat, lon))
+            ModelState.AddModelError(nameof(model.Latitude), "الإحداثيات غير صالحة.");
         if (!ModelState.IsValid) return PartialView("_BranchForm", model);
+        Branch? branch;
         if (model.Id == Guid.Empty)
-            _db.Branches.Add(new Branch { Number = await HrBranches.NextNumberAsync(_db, ct), Name = model.Name, Phone = model.Phone });
+        {
+            branch = new Branch { Number = await HrBranches.NextNumberAsync(_db, ct) };
+            _db.Branches.Add(branch);
+        }
         else
         {
-            var b = await _db.Branches.FirstOrDefaultAsync(x => x.Id == model.Id, ct);
-            if (b is null) return NotFound();
-            b.Name = model.Name; b.Phone = model.Phone;
+            branch = await _db.Branches.FirstOrDefaultAsync(x => x.Id == model.Id, ct);
+            if (branch is null) return NotFound();
         }
+        branch.Name = model.Name;
+        branch.Phone = model.Phone;
+        branch.Latitude = model.Latitude is double la ? Math.Round(la, 7) : null;
+        branch.Longitude = model.Longitude is double lo ? Math.Round(lo, 7) : null;
         await _db.SaveChangesAsync(ct);
+        // Without a location, geofencing would lock the branch's employees out of mobile attendance — switch it off.
+        if (!branch.HasLocation)
+        {
+            var fenced = await _db.Employees.Where(e => e.BranchId == branch.Id && e.GeoFenceEnabled).ToListAsync(ct);
+            foreach (var e in fenced) e.GeoFenceEnabled = false;
+            if (fenced.Count > 0)
+            {
+                await _db.SaveChangesAsync(ct);
+                TempData["ErrorMessage"] = $"لا يوجد موقع جغرافي لـ«{branch.Name}»، فتم إيقاف التقييد الجغرافي لـ{fenced.Count} موظف.";
+            }
+        }
         TempData["StatusMessage"] = $"تم حفظ الموقع / الفرع «{model.Name}».";
         return Json(new { ok = true });
     }

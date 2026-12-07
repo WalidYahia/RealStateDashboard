@@ -19,8 +19,10 @@ public static class Xlsx
         string fileName, string sheetName,
         IReadOnlyList<string> headers,
         IEnumerable<IReadOnlyList<object?>> rows,
-        IReadOnlyList<object?>? totals = null)
+        IReadOnlyList<object?>? totals = null,
+        IReadOnlyCollection<int>? emphasizedRows = null)
     {
+        // emphasizedRows: 0-based indexes of data rows shown bold on a pale fill (group headers / subtotals).
         using var wb = new XLWorkbook();
         var ws = wb.AddWorksheet(string.IsNullOrWhiteSpace(sheetName) ? "Sheet1" : Trim(sheetName));
         ws.RightToLeft = true;
@@ -44,11 +46,13 @@ public static class Xlsx
         foreach (var row in rows)
         {
             var alt = (r % 2) == 1;   // r=2 (first data row) -> white, r=3 -> gray, ...
+            var strong = emphasizedRows?.Contains(r - 2) == true;
             for (var c = 0; c < row.Count; c++)
             {
                 var cell = ws.Cell(r, c + 1);
                 SetValue(cell, row[c]);
-                cell.Style.Fill.BackgroundColor = alt ? RowAltFill : XLColor.White;
+                cell.Style.Fill.BackgroundColor = strong ? TotalFill : alt ? RowAltFill : XLColor.White;
+                if (strong) cell.Style.Font.Bold = true;
                 cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
                 cell.Style.Border.OutsideBorderColor = GridColor;
             }

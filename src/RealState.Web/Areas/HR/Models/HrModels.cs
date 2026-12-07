@@ -51,6 +51,11 @@ public class BranchFormModel
     public string Name { get; set; } = string.Empty;
     [Phone(ErrorMessage = "رقم غير صالح")][Display(Name = "الهاتف (اختياري)")]
     public string? Phone { get; set; }
+    /// <summary>Geographic location — the centre of the mobile check-in / check-out circle (optional).</summary>
+    [Range(-90, 90, ErrorMessage = "خط العرض بين -90 و 90")][Display(Name = "خط العرض (Latitude)")]
+    public double? Latitude { get; set; }
+    [Range(-180, 180, ErrorMessage = "خط الطول بين -180 و 180")][Display(Name = "خط الطول (Longitude)")]
+    public double? Longitude { get; set; }
 }
 
 public class HrSettingsVm
@@ -127,6 +132,7 @@ public class EmployeeFormModel
     public List<SelectListItem> Roles { get; set; } = new();
 }
 
+/// <summary>An allowed mobile check-in / check-out location of an employee.</summary>
 /// <summary>Options for linking an existing employee to an existing user account.</summary>
 public class LinkUserFormModel
 {
@@ -427,4 +433,155 @@ public class EmployeeReportVm
     public decimal RewardsTotal => Rewards.Sum(r => r.Amount);
     public decimal VariablesAdditions => Variables.Where(v => v.Effect == HrVariableEffect.Addition).Sum(v => v.Amount);
     public decimal VariablesDeductions => Variables.Where(v => v.Effect == HrVariableEffect.Deduction).Sum(v => v.Amount);
+}
+
+// ---------------- كشوف الرواتب ----------------
+
+public class SalarySheetRow
+{
+    public Guid Id { get; set; }
+    public int Year { get; set; }
+    public int Month { get; set; }
+    public string Label { get; set; } = string.Empty;
+    public DateTime PeriodFrom { get; set; }
+    public DateTime PeriodTo { get; set; }
+    public int Employees { get; set; }
+    public decimal Total { get; set; }
+    public DisbursementStatus Status { get; set; }
+    public DateTime? PaidAt { get; set; }
+    public bool IsPaid => Status == DisbursementStatus.Disbursed;
+}
+
+public class SalarySheetListVm
+{
+    public List<SalarySheetRow> Rows { get; set; } = new();
+    public int? Year { get; set; }
+    public List<int> Years { get; set; } = new();
+}
+
+/// <summary>إضافة / تعديل رواتب: the chosen month and its computed lines (read-only), saved as «لم يُصرف».</summary>
+public class SalaryBuildVm
+{
+    /// <summary>Set when re-calculating a saved (unpaid) sheet.</summary>
+    public Guid? SheetId { get; set; }
+    public int? Year { get; set; }
+    public int? Month { get; set; }
+    /// <summary>"yyyy-MM" options of the month dropdown (months that already have a sheet are marked).</summary>
+    public List<SelectListItem> Months { get; set; } = new();
+    public DateTime? PeriodFrom { get; set; }
+    public DateTime? PeriodTo { get; set; }
+    public int MonthStartDay { get; set; } = 1;
+    public string? MonthLabel { get; set; }
+    /// <summary>The month already has a sheet (a new one can't be added) — its id, to open it instead.</summary>
+    public Guid? ExistingSheetId { get; set; }
+    public List<SalarySheetLine> Lines { get; set; } = new();
+    public decimal Total => Lines.Sum(l => l.NetSalary);
+    public bool IsEdit => SheetId.HasValue;
+    /// <summary>«ترتيب حسب» — الكود / القسم / الاسم / الموقع.</summary>
+    public SalarySort Sort { get; set; }
+}
+
+public class SalarySheetDetailsVm
+{
+    public SalarySheet Sheet { get; set; } = default!;
+    public string Label { get; set; } = string.Empty;
+    public List<SalarySheetLine> Lines { get; set; } = new();
+    /// <summary>The payment voucher (Expenses page), when paid.</summary>
+    public long? PaymentSerial { get; set; }
+    public string? PaymentSafe { get; set; }
+    /// <summary>«ترتيب حسب» on the page / prints / Excel (within each group when grouped).</summary>
+    public SalarySort Sort { get; set; }
+    /// <summary>Prints / Excel: «التجميع» — a block per department or per الموقع / الفرع, each with its subtotal.</summary>
+    public SalaryGrouping Grouping { get; set; }
+    public bool IsGrouped => Grouping != SalaryGrouping.None;
+    /// <summary>The group heading's word: «قسم» / «الموقع».</summary>
+    public string GroupWord => Grouping == SalaryGrouping.Branch ? "الموقع" : "قسم";
+
+    /// <summary>The lines by the chosen grouping (in the shown order within each), the «بدون …» group last.</summary>
+    public IEnumerable<IGrouping<string, SalarySheetLine>> Groups
+    {
+        get
+        {
+            var none = Grouping == SalaryGrouping.Branch ? SalaryDepartments.NoBranch : SalaryDepartments.None;
+            return Lines.GroupBy(l => (Grouping == SalaryGrouping.Branch ? l.Branch : l.Department) ?? none)
+                .OrderBy(g => g.Key == none).ThenBy(g => g.Key);
+        }
+    }
+}
+
+/// <summary>«ترتيب حسب» of the salary lines (the page, the prints and Excel).</summary>
+public enum SalarySort
+{
+    Code = 0,        // الكود
+    Department = 1,  // القسم
+    Name = 2,        // الاسم
+    Branch = 3,      // الموقع
+}
+
+/// <summary>How the salary prints / Excel group the employees.</summary>
+public enum SalaryGrouping
+{
+    None = 0,        // بدون تجميع
+    Department = 1,  // حسب القسم
+    Branch = 2,      // حسب المواقع والفروع
+}
+
+public static class SalaryDepartments
+{
+    public const string None = "بدون قسم";
+    public const string NoBranch = "بدون موقع";
+
+    /// <summary>The «group» query value: "dept" / "branch" (also the old "true" = by department).</summary>
+    public static SalaryGrouping ParseGrouping(string? value) => value?.ToLowerInvariant() switch
+    {
+        "dept" or "department" or "true" => SalaryGrouping.Department,
+        "branch" => SalaryGrouping.Branch,
+        _ => SalaryGrouping.None
+    };
+
+    /// <summary>The «sort» query value: "dept" / "name" / "branch" (anything else = by code).</summary>
+    public static SalarySort ParseSort(string? value) => value?.ToLowerInvariant() switch
+    {
+        "dept" or "department" => SalarySort.Department,
+        "name" => SalarySort.Name,
+        "branch" => SalarySort.Branch,
+        _ => SalarySort.Code
+    };
+
+    /// <summary>The query value of a sort (for links / hidden fields).</summary>
+    public static string SortValue(SalarySort s) => s switch
+    {
+        SalarySort.Department => "dept", SalarySort.Name => "name", SalarySort.Branch => "branch", _ => "code"
+    };
+
+    public static string SortLabel(SalarySort s) => s switch
+    {
+        SalarySort.Department => "القسم", SalarySort.Name => "الاسم", SalarySort.Branch => "الموقع", _ => "الكود"
+    };
+
+    /// <summary>The «ترتيب حسب» options, the chosen one selected.</summary>
+    public static List<SelectListItem> SortOptions(SalarySort current) =>
+        new[] { SalarySort.Code, SalarySort.Department, SalarySort.Name, SalarySort.Branch }
+            .Select(s => new SelectListItem { Value = SortValue(s), Text = SortLabel(s), Selected = s == current }).ToList();
+
+    /// <summary>Lines in the chosen order — the department / الموقع («بدون …» last) or the name first, then the code.</summary>
+    public static List<SalarySheetLine> Order(IEnumerable<SalarySheetLine> lines, SalarySort sort) => sort switch
+    {
+        SalarySort.Department => lines.OrderBy(l => l.Department is null).ThenBy(l => l.Department).ThenBy(l => l.EmployeeCode).ThenBy(l => l.EmployeeName).ToList(),
+        SalarySort.Branch => lines.OrderBy(l => l.Branch is null).ThenBy(l => l.Branch).ThenBy(l => l.EmployeeCode).ThenBy(l => l.EmployeeName).ToList(),
+        SalarySort.Name => lines.OrderBy(l => l.EmployeeName).ThenBy(l => l.EmployeeCode).ToList(),
+        _ => lines.OrderBy(l => l.EmployeeCode).ThenBy(l => l.EmployeeName).ToList()
+    };
+}
+
+/// <summary>One employee's salary details (the popup / the employee's slip).</summary>
+public class SalaryLineDetailsVm
+{
+    public SalarySheetLine Line { get; set; } = default!;
+    public string MonthLabel { get; set; } = string.Empty;
+    public DateTime PeriodFrom { get; set; }
+    public DateTime PeriodTo { get; set; }
+    /// <summary>Saved line (prints from the sheet) vs. a preview while adding the month.</summary>
+    public bool IsSaved { get; set; }
+    public DisbursementStatus? Status { get; set; }
 }

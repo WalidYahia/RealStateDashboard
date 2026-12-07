@@ -16,12 +16,14 @@ public class TasksController : Controller
 {
     private readonly IApplicationDbContext _db;
     private readonly ICurrentUserService _currentUser;
+    private readonly TaskNotifications _notify;
     private const long MaxFileBytes = 15 * 1024 * 1024;
 
-    public TasksController(IApplicationDbContext db, ICurrentUserService currentUser)
+    public TasksController(IApplicationDbContext db, ICurrentUserService currentUser, TaskNotifications notify)
     {
         _db = db;
         _currentUser = currentUser;
+        _notify = notify;
     }
 
     private bool CanViewAll() => User.HasClaim("permission", PermissionNames.TasksViewAll);
@@ -252,11 +254,14 @@ public class TasksController : Controller
         {
             var t = await _db.WorkTasks.FirstOrDefaultAsync(x => x.Id == model.Id, ct);
             if (t is null) return NotFound();
+            var previousAssignee = t.AssigneeEmployeeId;
             t.AssignedOn = model.AssignedOn; t.DepartmentId = deptId;
             t.AssigneeEmployeeId = model.AssigneeEmployeeId!.Value; t.DueAt = model.DueAt;
             t.Description = model.Description; t.Severity = model.Severity;
             await SaveAttachmentsAsync(t.Id, files, ct);
             await _db.SaveChangesAsync(ct);
+            // Assigner + assignee are told of the edit; a new assignee is told like for a new task.
+            await _notify.UpdatedAsync(t, previousAssignee, CurrentName(), ct);
             TempData["StatusMessage"] = $"تم تحديث المهمة T-{t.Number}.";
         }
         else
@@ -276,6 +281,7 @@ public class TasksController : Controller
             _db.WorkTaskLogs.Add(new WorkTaskLog { WorkTaskId = t.Id, At = ClientTime.Now, ByName = CurrentName(), ByUserId = _currentUser.UserId, Text = "تم إنشاء المهمة." });
             await SaveAttachmentsAsync(t.Id, files, ct);
             await _db.SaveChangesAsync(ct);
+            await _notify.AssignedAsync(t, CurrentName(), ct);   // in-app + push to the assignee
             TempData["StatusMessage"] = $"تم إسناد المهمة T-{number}.";
         }
         return Json(new { ok = true });
@@ -323,6 +329,7 @@ public class TasksController : Controller
             if (!string.IsNullOrWhiteSpace(model.Note)) text += $" — {model.Note.Trim()}";
             AddLog(t.Id, text);
             await _db.SaveChangesAsync(ct);
+            await _notify.StatusChangedAsync(t, old, CurrentName(), ct);   // in-app + push to the assigner and assignee
             TempData["StatusMessage"] = $"تم تحديث حالة المهمة T-{t.Number}.";
         }
         return Json(new { ok = true });
@@ -348,6 +355,7 @@ public class TasksController : Controller
 
         AddLog(t.Id, model.Text.Trim());
         await _db.SaveChangesAsync(ct);
+        await _notify.LogAddedAsync(t, model.Text.Trim(), CurrentName(), ct);   // in-app + push to the assigner and assignee
         TempData["StatusMessage"] = "تمت إضافة السجل.";
         return Json(new { ok = true });
     }
@@ -381,6 +389,7 @@ public class TasksController : Controller
         var names = await SaveAttachmentsAsync(t.Id, files, ct);
         AddLog(t.Id, model.Text.Trim());
         await _db.SaveChangesAsync(ct);
+        await _notify.LogAddedAsync(t, $"{model.Text.Trim()} (📎 {string.Join("، ", names)})", CurrentName(), ct);
         TempData["StatusMessage"] = names.Count == 1 ? $"تمت إضافة المرفق «{names[0]}»." : $"تمت إضافة {names.Count} مرفقات.";
         return Json(new { ok = true });
     }

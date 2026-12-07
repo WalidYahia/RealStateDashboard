@@ -12,6 +12,19 @@ public class Contractor : AuditableEntity, ITenantEntity
     public string? Phone { get; set; }
     public string? Email { get; set; }
     public string? Notes { get; set; }
+
+    /// <summary>The contractor's trade (تصنيف المقاول) — required on the form; existing contractors were put on «مقاول عام».</summary>
+    public Guid? ClassificationId { get; set; }
+    public ContractorClassification? Classification { get; set; }
+}
+
+/// <summary>A contractor trade / classification (تصنيف المقاول): نجار مسلح، نقاشة، مقاول عام …</summary>
+public class ContractorClassification : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    /// <summary>Default name seeded for every company.</summary>
+    public const string GeneralName = "مقاول عام";
 }
 
 /// <summary>

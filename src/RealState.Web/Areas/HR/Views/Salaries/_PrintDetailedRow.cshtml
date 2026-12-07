@@ -1,0 +1,11 @@
+@model (int No, SalarySheetLine Line)
+@{
+    var l = Model.Line;
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+}
+<tr>
+    <td>@Model.No</td><td dir="ltr">@l.EmployeeCode</td><td>@l.EmployeeName</td><td>@(l.Department ?? "—")</td><td>@(l.Branch ?? "—")</td>
+    <td>@N(l.BasicSalary)</td><td>@N(l.Incentives)</td>
+    <td class="plus">@N(l.Additions)</td><td class="minus">@N(l.Deductions)</td><td class="minus">@N(l.AdvanceRepayment)</td>
+    <td class="net">@N(l.NetSalary)</td>
+</tr>

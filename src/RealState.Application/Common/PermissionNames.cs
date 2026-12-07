@@ -147,6 +147,11 @@ public static class PermissionNames
     // a case-insensitive unique-index collision on the Permissions table)
     public const string HrView = "HR.View";     // view HR pages (employees, vacations, advances, rewards, settings)
     public const string HrManage = "HR.Manage"; // create/edit/delete + manage settings
+    // كشوف الرواتب — one permission per action (paying a sheet is done from the Expenses page with its add permission)
+    public const string SalariesView = "Salaries.View";       // the list, a sheet's details and its prints
+    public const string SalariesCreate = "Salaries.Create";   // build + save a month's sheet
+    public const string SalariesEdit = "Salaries.Edit";       // recalculate an unpaid sheet
+    public const string SalariesDelete = "Salaries.Delete";   // delete an unpaid sheet
 
     // ----- Accounting: general ledger + chart of accounts (المحاسبة) -----
     public const string AccountsView = "Accounts.View";     // view chart of accounts + general ledger
@@ -404,6 +409,10 @@ public static class PermissionNames
 
         new PermissionInfo(HrView,   "عرض الموارد البشرية (الموظفون، الإجازات، السلف، المكافآت)", GHr),
         new PermissionInfo(HrManage, "إدارة الموارد البشرية والإعدادات",                        GHr),
+        new PermissionInfo(SalariesView,   "عرض كشوف الرواتب وطباعتها", GHr),
+        new PermissionInfo(SalariesCreate, "إضافة كشف رواتب شهر",       GHr),
+        new PermissionInfo(SalariesEdit,   "تعديل (إعادة احتساب) كشف رواتب لم يُصرف", GHr),
+        new PermissionInfo(SalariesDelete, "حذف كشف رواتب لم يُصرف",   GHr),
 
         new PermissionInfo(CampaignsView,   "عرض الحملات التسويقية", GMarketing),
         new PermissionInfo(CampaignsCreate, "إضافة حملة",            GMarketing),
@@ -431,6 +440,10 @@ public static class PermissionNames
     public static IReadOnlyDictionary<string, string> InheritedFrom { get; } = new Dictionary<string, string>
     {
         [PurchaseInvoicesView] = SuppliersView,
+        [SalariesView] = HrView,          // الرواتب: whoever reached HR keeps reaching its new salaries page
+        [SalariesCreate] = HrManage,
+        [SalariesEdit] = HrManage,
+        [SalariesDelete] = HrManage,
         [AccountsOpeningBalances] = AccountsManage,
         [PurchaseInvoicesCreate] = SuppliersCreate,
         [PurchaseInvoicesEdit] = SuppliersEdit,

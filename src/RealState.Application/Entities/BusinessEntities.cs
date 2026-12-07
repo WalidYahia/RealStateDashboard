@@ -23,6 +23,13 @@ public class Project : AuditableEntity, ITenantEntity
 
     public string? Notes { get; set; }
 
+    /// <summary>
+    /// «شراء و بيع» (سمسرة): the property is bought from a supplier (with a payment plan) to resell its units. Works with any
+    /// <see cref="Type"/>; the project gets units and a building purchase (<see cref="RealEstatePurchase"/>) — a supplier
+    /// obligation charged to the project as an expense, like a purchase invoice. Units work as in any project.
+    /// </summary>
+    public bool IsBuySell { get; set; }
+
     public DateTime? PlannedStartDate { get; set; }
     public DateTime? ActualStartDate { get; set; }
     public DateTime? PlannedEndDate { get; set; }
@@ -150,6 +157,41 @@ public class Notification : AuditableEntity, ITenantEntity
     public bool IsRead { get; set; }
     public DateTime Timestamp { get; set; }
     public Guid? UserId { get; set; }
+    /// <summary>What it is about, for the mobile app to route a tap (e.g. <c>task.assigned</c>) — see <see cref="NotificationKinds"/>.</summary>
+    public string? Kind { get; set; }
+    /// <summary>The record it is about (e.g. the task's Id).</summary>
+    public Guid? RefId { get; set; }
+}
+
+/// <summary>Values of <see cref="Notification.Kind"/> (also sent as <c>type</c> in the push payload).</summary>
+public static class NotificationKinds
+{
+    public const string TaskAssigned = "task.assigned";
+    public const string TaskStatusChanged = "task.status_changed";
+    public const string TaskLogAdded = "task.log_added";
+    public const string TaskUpdated = "task.updated";
+}
+
+/// <summary>
+/// One signed-in mobile device (جلسة تطبيق الموبايل): holds the hashed refresh token of the login and the device's
+/// push (FCM) token. Logout / an admin revoke sets <see cref="RevokedAt"/>; push goes to every live session of a user.
+/// </summary>
+public class MobileSession : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public Guid UserId { get; set; }
+    /// <summary>A stable id the app generates once per install.</summary>
+    public string DeviceId { get; set; } = string.Empty;
+    public MobilePlatform Platform { get; set; }
+    public string? DeviceName { get; set; }
+    public string? AppVersion { get; set; }
+    /// <summary>Firebase Cloud Messaging registration token (null until the app sends one / after FCM rejects it).</summary>
+    public string? PushToken { get; set; }
+    /// <summary>SHA-256 (hex) of the current refresh token — rotated on every refresh.</summary>
+    public string RefreshTokenHash { get; set; } = string.Empty;
+    public DateTime RefreshExpiresAt { get; set; }
+    public DateTime LastSeenAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
 }
 
 /// <summary>A stored file linked to any business entity (contract, invoice, image, PDF).</summary>

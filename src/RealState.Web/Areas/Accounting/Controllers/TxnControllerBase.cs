@@ -296,6 +296,28 @@ public abstract class TxnControllerBase : Controller
             return Json(new { ok = true });
         }
 
+        if (TxnType == TxnType.Expense && model.Kind == AccountingEntryKind.Salary)
+        {
+            // Pays a month's salary sheet: Dr رواتب مستحقة الدفع / Cr الخزنة for its total; the sheet turns «تم الصرف»
+            // and the «مع الراتب» rewards it includes are paid with it.
+            var sheet = await _db.SalarySheets.FirstOrDefaultAsync(s => s.Id == model.SalarySheetId && s.Status == DisbursementStatus.NotDisbursed, ct);
+            if (sheet is null) ModelState.AddModelError(nameof(model.SalarySheetId), "اختر رواتب شهر لم تُصرف.");
+            else if (sheet.Total <= 0) ModelState.AddModelError(nameof(model.SalarySheetId), "إجمالي هذه الرواتب صفر — لا يوجد ما يُصرف.");
+            else if (model.SafeId.HasValue && await Guard.CheckWithdrawalAsync(model.SafeId.Value, sheet.Total, ct) is string overdraw)
+                ModelState.AddModelError(nameof(model.SafeId), overdraw);
+            if (model.OccurredAt.Date > ClientTime.Today) ModelState.AddModelError(nameof(model.OccurredAt), "لا يمكن التسجيل بتاريخ مستقبلي.");
+            if (!ModelState.IsValid) return PartialView("_TxnForm", model);
+            var label = RealState.Web.Areas.Hr.Controllers.HrPayroll.MonthLabel(sheet!.Year, sheet.Month);
+            var txn = await _accounting.AddTransactionAsync(model.SafeId!.Value, TxnType.Expense, TxnSource.SalaryPayment,
+                sheet.Total, model.OccurredAt, $"صرف رواتب شهر {label}", ct: ct);
+            await _db.SaveChangesAsync(ct);
+            sheet.Status = DisbursementStatus.Disbursed; sheet.PaymentTxnId = txn.Id; sheet.PaidAt = model.OccurredAt;
+            foreach (var r in await _db.Rewards.Where(r => r.SalarySheetId == sheet.Id).ToListAsync(ct)) r.Status = PayStatus.Paid;
+            await _db.SaveChangesAsync(ct);
+            TempData["StatusMessage"] = $"تم صرف رواتب شهر {label} بإجمالي {sheet.Total:N2} ج.م (مصروف رقم {txn.Serial:D4}).";
+            return Json(new { ok = true });
+        }
+
         if (TxnType == TxnType.Income && model.Kind == AccountingEntryKind.Advance)
         {
             var adv = await _db.Advances.FirstOrDefaultAsync(a => a.Id == model.AdvanceId
@@ -330,6 +352,10 @@ public abstract class TxnControllerBase : Controller
             model.AdvanceOptions = advs.Select(a => { amounts[a.Id] = a.Amount; return new SelectListItem { Value = a.Id.ToString(), Text = $"ADV-{a.Number:D4} — {empNames.GetValueOrDefault(a.EmployeeId, "—")} — {a.Amount:N0} ج.م" }; }).ToList();
             var rws = await _db.Rewards.Where(r => r.PayVia == RewardPayVia.Cash && r.Status == PayStatus.NotPaid).OrderBy(r => r.Number).ToListAsync(ct);
             model.RewardOptions = rws.Select(r => { amounts[r.Id] = r.Amount; return new SelectListItem { Value = r.Id.ToString(), Text = $"RWD-{r.Number:D4} — {empNames.GetValueOrDefault(r.EmployeeId, "—")} — {r.Amount:N0} ج.م" }; }).ToList();
+            // Salary sheets saved and not paid yet (البند: رواتب).
+            var sheets = await _db.SalarySheets.Where(s => s.Status == DisbursementStatus.NotDisbursed && s.Total > 0)
+                .OrderBy(s => s.Year).ThenBy(s => s.Month).ToListAsync(ct);
+            model.SalaryOptions = sheets.Select(s => { amounts[s.Id] = s.Total; return new SelectListItem { Value = s.Id.ToString(), Text = $"رواتب شهر {RealState.Web.Areas.Hr.Controllers.HrPayroll.MonthLabel(s.Year, s.Month)} — {s.Total:N2} ج.م" }; }).ToList();
         }
         else // Income: cash advances that are disbursed and not fully repaid
         {
@@ -386,6 +412,24 @@ public abstract class TxnControllerBase : Controller
             TempData["StatusMessage"] = $"تم حذف {(t.Type == TxnType.Expense ? "المصروف" : "الإيراد")} رقم {t.Serial:D4}"
                 + (t.Source == TxnSource.CustomerAccount ? " (حساب عميل)" : t.Source == TxnSource.SupplierAccount ? " (حساب مورد)"
                    : t.Source == TxnSource.ContractorAccount ? " (حساب مقاول)" : "") + ".";
+            return RedirectToAction(nameof(Index));
+        }
+
+        // A salary payment may be deleted to "un-pay" its month: the sheet returns to «لم يُصرف» (editable / deletable from
+        // the salaries page again) and its «مع الراتب» rewards to not paid; the accrual entry stays.
+        if (t.Source == TxnSource.SalaryPayment)
+        {
+            var sheet = await _db.SalarySheets.FirstOrDefaultAsync(s => s.PaymentTxnId == t.Id, ct);
+            if (sheet is not null)
+            {
+                sheet.Status = DisbursementStatus.NotDisbursed; sheet.PaymentTxnId = null; sheet.PaidAt = null;
+                foreach (var r in await _db.Rewards.Where(r => r.SalarySheetId == sheet.Id).ToListAsync(ct)) r.Status = PayStatus.NotPaid;
+            }
+            await _accounting.RemoveTransactionAsync(t, ct);
+            await _db.SaveChangesAsync(ct);
+            TempData["StatusMessage"] = sheet is not null
+                ? $"تم حذف مصروف صرف رواتب شهر {RealState.Web.Areas.Hr.Controllers.HrPayroll.MonthLabel(sheet.Year, sheet.Month)} وإعادته إلى «لم يُصرف»."
+                : "تم حذف المصروف.";
             return RedirectToAction(nameof(Index));
         }
 
@@ -553,7 +597,7 @@ public abstract class TxnControllerBase : Controller
     // System (non-manual) sources per direction — shown in «المصدر» alongside the predefined categories.
     // Manual entries are represented by their category (بند) instead, so Manual is intentionally omitted.
     private static readonly TxnSource[] IncomeSources = { TxnSource.CustomerAccount, TxnSource.SupplierAccount, TxnSource.ContractorAccount, TxnSource.Collection, TxnSource.SalesInvoiceCollection, TxnSource.PurchaseReturnRefund, TxnSource.AdvanceRepayment, TxnSource.CustodyReturn, TxnSource.FixedAssetSale };
-    private static readonly TxnSource[] ExpenseSources = { TxnSource.SupplierAccount, TxnSource.CustomerAccount, TxnSource.ContractorAccount, TxnSource.ProjectExpense, TxnSource.SupplierPayment, TxnSource.SalesReturnRefund, TxnSource.ContractCancelRefund, TxnSource.ContractorPayment, TxnSource.AdvanceDisbursement, TxnSource.RewardPayment, TxnSource.CustodyDisbursement, TxnSource.FixedAssetPurchase };
+    private static readonly TxnSource[] ExpenseSources = { TxnSource.SupplierAccount, TxnSource.CustomerAccount, TxnSource.ContractorAccount, TxnSource.ProjectExpense, TxnSource.SupplierPayment, TxnSource.SalesReturnRefund, TxnSource.ContractCancelRefund, TxnSource.ContractorPayment, TxnSource.AdvanceDisbursement, TxnSource.RewardPayment, TxnSource.SalaryPayment, TxnSource.CustodyDisbursement, TxnSource.FixedAssetPurchase };
 
     private async Task<TxnListVm> BuildListAsync(DateTime? from, DateTime? to, string? q, string? source, CancellationToken ct)
     {

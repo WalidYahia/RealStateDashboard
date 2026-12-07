@@ -38,6 +38,14 @@ public sealed class GlobalExceptionFilter : IExceptionFilter
 
         _logger.LogError(context.Exception, "Unhandled exception in {Method} {Path}", http.Request.Method, http.Request.Path);
 
+        // The mobile REST API: a JSON error, never a redirect / HTML page.
+        if (http.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Result = new ObjectResult(new { code = "server_error", error = Message }) { StatusCode = StatusCodes.Status500InternalServerError };
+            context.ExceptionHandled = true;
+            return;
+        }
+
         var isAjax = string.Equals(http.Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
         if (isAjax)
         {

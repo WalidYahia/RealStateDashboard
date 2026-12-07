@@ -235,6 +235,7 @@
                             @if (canContractors)
                             {
                                 <a class="subnav-link @(conOpen && conCtrl == "Contractors" ? "active" : "")" asp-area="Contracting" asp-controller="Contractors" asp-action="Index">المقاولون</a>
+                                <a class="subnav-link @(conOpen && conCtrl == "ContractorClassifications" ? "active" : "")" asp-area="Contracting" asp-controller="ContractorClassifications" asp-action="Index">تصنيفات المقاولين</a>
                             }
                             @if (canWorkOrders)
                             {

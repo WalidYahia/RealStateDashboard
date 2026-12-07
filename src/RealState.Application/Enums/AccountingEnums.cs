@@ -30,6 +30,7 @@ public enum TxnSource
     SupplierAccount = 17,       // سند صرف / قبض على حساب مورد (من صفحتي المصروفات / الإيرادات) — يحرّك ذمة المورد
     ContractCancelRefund = 18,  // رد مستحقات عميل عن عقد بيع مفسوخ (مصروف — يقفل الرصيد الدائن للعميل)
     ContractorAccount = 19,     // سند صرف / قبض على حساب مقاول (من صفحتي المصروفات / الإيرادات) — يحرّك مستحقات المقاول
+    SalaryPayment = 20,         // صرف كشف رواتب شهر (مصروف — يقفل «رواتب مستحقة الدفع»)
 }
 
 /// <summary>How a sales / purchase invoice is settled (نقدي / آجل).</summary>

@@ -88,6 +88,81 @@
 </div>
 
 @{
+    var devices = ViewBag.MobileDevices as List<MobileSession> ?? new();
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var branch = Model.Branch;
+}
+<div class="card-tile" style="margin-bottom:16px;">
+    <div class="card-head">
+        <h3>📍 التقييد الجغرافي (تطبيق الموبايل)</h3>
+        <span class="badge-state @(Model.GeoFenceEnabled ? "state-on" : "state-off")">@(Model.GeoFenceEnabled ? "التقييد مُفعّل" : "التقييد غير مُفعّل")</span>
+    </div>
+    <p style="color:var(--muted);font-size:12px;margin:0 0 10px;">
+        عند تفعيل التقييد لا يقبل تطبيق الموبايل تسجيل الحضور أو الانصراف إلا إذا كان الموظف في نطاق نصف القطر المسموح من موقع «الموقع / الفرع» الخاص به.
+        بدون تفعيل يُقبل التسجيل من أي مكان مع حفظ موقع الموظف.
+        @if (Model.UserId is null) { <span style="color:var(--warning);font-weight:600;">⚠ الموظف غير مرتبط بحساب دخول، فلا يمكنه استخدام التطبيق.</span> }
+    </p>
+    <p style="margin:0 0 12px;">
+        <strong>الموقع / الفرع:</strong> @(branch?.Name ?? "—")
+        @if (branch is { Latitude: double bLat, Longitude: double bLng })
+        {
+            <a dir="ltr" href="https://www.google.com/maps?q=@(bLat.ToString(inv)),@(bLng.ToString(inv))" target="_blank" rel="noopener" style="color:var(--series-1);text-decoration:none;margin-inline-start:6px;">@bLat.ToString("0.######", inv), @bLng.ToString("0.######", inv) ↗</a>
+        }
+        else
+        {
+            <span style="color:var(--warning);font-weight:600;margin-inline-start:6px;">⚠ لم يُحدَّد الموقع الجغرافي لهذا الفرع — حدّده من الإعدادات ← المواقع والفروع قبل تفعيل التقييد.</span>
+        }
+    </p>
+    @if (canManage)
+    {
+        <form asp-action="GeoFence" method="post" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px;">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="employeeId" value="@Model.Id" />
+            <label class="form-check" style="display:inline-flex;gap:8px;align-items:center;width:fit-content;margin-bottom:8px;">
+                <input type="checkbox" name="enabled" value="true" class="form-check-input" @(Model.GeoFenceEnabled ? "checked" : "") />
+                تفعيل التقييد الجغرافي
+            </label>
+            <div>
+                <label class="form-label" for="geoRadius">نصف القطر المسموح (متر)</label>
+                <input id="geoRadius" name="radiusMeters" type="number" min="10" max="50000" step="1" dir="ltr" class="form-control" style="width:160px;margin:0;" value="@Model.GeoRadiusMeters" required />
+            </div>
+            <button type="submit" class="btn-primary" style="width:auto;">💾 حفظ</button>
+        </form>
+    }
+    else
+    {
+        <p style="margin:0;"><strong>نصف القطر المسموح:</strong> @Model.GeoRadiusMeters.ToString("N0", RealState.Web.AppCulture.Ar) متر</p>
+    }
+
+    @if (Model.UserId is not null)
+    {
+        <h4 class="emp-custody-title">📱 الأجهزة المسجّلة (الإشعارات تُرسل إليها)</h4>
+        <table class="rs-table">
+            <thead><tr><th>الجهاز</th><th>النظام</th><th>الإصدار</th><th>آخر نشاط</th><th>الإشعارات</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var d in devices)
+            {
+                <tr>
+                    <td>@(d.DeviceName ?? d.DeviceId)</td>
+                    <td>@(d.Platform == MobilePlatform.Ios ? "iOS" : "Android")</td>
+                    <td dir="ltr" style="text-align:right;">@(d.AppVersion ?? "—")</td>
+                    <td dir="ltr" style="text-align:right;">@D(d.LastSeenAt)</td>
+                    <td><span class="badge-state @(d.PushToken is null ? "state-off" : "state-on")">@(d.PushToken is null ? "غير مفعّلة" : "مفعّلة")</span></td>
+                    <td>
+                        @if (canManage)
+                        {
+                            <form asp-action="RevokeDevice" asp-route-id="@d.Id" asp-route-employeeId="@Model.Id" method="post" style="display:inline;" data-confirm="تسجيل خروج هذا الجهاز من التطبيق؟" data-danger>@Html.AntiForgeryToken()<button type="submit" class="btn-sm btn-danger">تسجيل خروج</button></form>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (devices.Count == 0) { <tr><td colspan="6" style="color:var(--muted)">لم يسجّل الموظف الدخول من تطبيق الموبايل بعد.</td></tr> }
+            </tbody>
+        </table>
+    }
+</div>
+
+@{
     var finCustodies = ViewBag.FinancialCustodies as List<RealState.Web.Areas.Accounting.Models.FinancialCustodyRow>;
     var matCustodies = ViewBag.MaterialCustodies as List<RealState.Web.Areas.Accounting.Models.MaterialCustodyRow>;
     string N2(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);

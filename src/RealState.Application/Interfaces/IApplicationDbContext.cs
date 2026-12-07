@@ -71,6 +71,9 @@ public interface IApplicationDbContext
     DbSet<EmployeeVariable> EmployeeVariables { get; }
     DbSet<SalarySetting> SalarySettings { get; }
     DbSet<AttendanceRecord> AttendanceRecords { get; }
+    DbSet<SalarySheet> SalarySheets { get; }
+    DbSet<SalarySheetLine> SalarySheetLines { get; }
+    DbSet<SalarySheetItem> SalarySheetItems { get; }
     DbSet<SaleContract> SaleContracts { get; }
     DbSet<Installment> Installments { get; }
     DbSet<Safe> Safes { get; }
@@ -83,6 +86,7 @@ public interface IApplicationDbContext
     DbSet<SupplierOrderAttachment> SupplierOrderAttachments { get; }
     DbSet<SupplierPayment> SupplierPayments { get; }
     DbSet<Contractor> Contractors { get; }
+    DbSet<ContractorClassification> ContractorClassifications { get; }
     DbSet<WorkOrder> WorkOrders { get; }
     DbSet<WorkOrderItem> WorkOrderItems { get; }
     DbSet<WorkOrderLog> WorkOrderLogs { get; }
@@ -95,6 +99,8 @@ public interface IApplicationDbContext
     DbSet<ProjectUnit> ProjectUnits { get; }
     DbSet<ProjectAttachment> ProjectAttachments { get; }
     DbSet<ProjectUnitAttachment> ProjectUnitAttachments { get; }
+    DbSet<RealEstatePurchase> RealEstatePurchases { get; }
+    DbSet<RealEstatePurchaseInstallment> RealEstatePurchaseInstallments { get; }
     DbSet<SalesInvoice> SalesInvoices { get; }
     DbSet<PurchaseInvoice> PurchaseInvoices { get; }
     DbSet<PurchaseInvoiceItem> PurchaseInvoiceItems { get; }
@@ -112,6 +118,7 @@ public interface IApplicationDbContext
     DbSet<Expense> Expenses { get; }
     DbSet<TaskItem> Tasks { get; }
     DbSet<Notification> Notifications { get; }
+    DbSet<MobileSession> MobileSessions { get; }
     DbSet<Attachment> Attachments { get; }
 
     DbSet<WorkTask> WorkTasks { get; }

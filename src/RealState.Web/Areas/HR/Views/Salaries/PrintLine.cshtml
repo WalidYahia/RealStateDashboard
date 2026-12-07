@@ -1,0 +1,66 @@
+@model SalaryLineDetailsVm
+@{
+    Layout = null;
+    var l = Model.Line;
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+    string KindLabel(SalaryItemKind k) => k switch
+    {
+        SalaryItemKind.Addition => "إضافة", SalaryItemKind.Reward => "مكافأة مع الراتب (إضافة)",
+        SalaryItemKind.Deduction => "استقطاع", _ => "قسط سلفة"
+    };
+    bool Plus(SalaryItemKind k) => k is SalaryItemKind.Addition or SalaryItemKind.Reward;
+}
+@* One employee's salary slip for the month, with its details. *@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>مفردات راتب @l.EmployeeName — @Model.MonthLabel</title>
+    <partial name="_SalaryPrintStyles" />
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <h1>مفردات راتب شهر @Model.MonthLabel</h1>
+    <div class="sub">الفترة @AppCulture.Day(Model.PeriodFrom) — @AppCulture.Day(Model.PeriodTo)@(Model.Status == DisbursementStatus.Disbursed ? " · تم الصرف" : " · لم يُصرف") · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")</div>
+
+    <table class="kv">
+        <tr><th>الكود</th><td dir="ltr">@l.EmployeeCode</td></tr>
+        <tr><th>الاسم</th><td>@l.EmployeeName</td></tr>
+        <tr><th>القسم</th><td>@(l.Department ?? "—")</td></tr>
+        <tr><th>الموقع</th><td>@(l.Branch ?? "—")</td></tr>
+    </table>
+
+    <h2>الراتب</h2>
+    <table class="kv">
+        <tr><th>الراتب الأساسي</th><td>@N(l.BasicSalary)</td></tr>
+        <tr><th>الحوافز والعمولات</th><td>@N(l.Incentives)</td></tr>
+        <tr><th>إضافات</th><td class="plus">+ @N(l.Additions)</td></tr>
+        <tr><th>استقطاعات</th><td class="minus">− @N(l.Deductions)</td></tr>
+        <tr><th>سداد سلفة</th><td class="minus">− @N(l.AdvanceRepayment)</td></tr>
+        <tr><th>الراتب المستحق</th><td class="net" style="font-size:15px;">@N(l.NetSalary) ج.م</td></tr>
+    </table>
+
+    <h2>البنود (@l.Items.Count)</h2>
+    <table>
+        <thead><tr><th>النوع</th><th>التاريخ</th><th>البيان</th><th>المبلغ</th></tr></thead>
+        <tbody>
+        @foreach (var i in l.Items)
+        {
+            <tr>
+                <td>@KindLabel(i.Kind)</td><td>@(i.Date is DateTime d ? AppCulture.Day(d) : "—")</td><td>@i.Label</td>
+                <td class="@(Plus(i.Kind) ? "plus" : "minus")">@(Plus(i.Kind) ? "+" : "−") @N(i.Amount)</td>
+            </tr>
+        }
+        @if (l.Items.Count == 0) { <tr><td colspan="4" class="muted">لا توجد بنود.</td></tr> }
+        </tbody>
+    </table>
+
+    <div class="signs">
+        <div><div class="line">توقيع الموظف</div></div>
+        <div><div class="line">الحسابات</div></div>
+    </div>
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>

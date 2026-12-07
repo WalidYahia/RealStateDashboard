@@ -39,6 +39,12 @@ public static class DependencyInjection
 
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
 
+        // Mobile push: notifications queue in memory and a background service sends them through FCM.
+        services.AddSingleton<Services.Push.PushQueue>();
+        services.AddSingleton<RealState.Application.Notifications.IPushQueue>(sp => sp.GetRequiredService<Services.Push.PushQueue>());
+        services.AddSingleton<RealState.Application.Notifications.IPushSender, Services.Push.FcmPushSender>();
+        services.AddHostedService<Services.Push.PushDispatcher>();
+
         return services;
     }
 }

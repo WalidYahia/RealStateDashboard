@@ -26,6 +26,10 @@ public static class AccountingSources
     public const string OpeningBalance = "OpeningBalance";
     /// <summary>A customer / supplier balance adjustment (تسوية رصيد) — SourceId = the adjustment.</summary>
     public const string BalanceAdjustment = "BalanceAdjustment";
+    /// <summary>A سمسرة project's building purchase (عقد شراء العقار) — SourceId = the purchase.</summary>
+    public const string EstatePurchase = "RealEstatePurchase";
+    /// <summary>A month's salary sheet accrual (كشف رواتب) — SourceId = the sheet.</summary>
+    public const string SalarySheet = "SalarySheet";
 }
 
 public interface IAccountingService
@@ -114,6 +118,13 @@ public interface IAccountingService
     /// marked unpaid → the entry is removed. Re-posts (removes old first). Cash repayments post through their income.</summary>
     Task SyncAdvanceSalaryDeductionAsync(AdvanceRepayment repayment, Advance advance, CancellationToken ct = default);
 
+    /// <summary>
+    /// A month's salary sheet (accrual) → per employee Dr الرواتب والمكافآت (salary ± variables, rewards included) and
+    /// Cr سلف الموظفين (the advance installments withheld); Cr رواتب مستحقة الدفع for the total net. Re-posts (removes the
+    /// old entry first). Paying the sheet (TxnSource.SalaryPayment) clears رواتب مستحقة. No SaveChanges.
+    /// </summary>
+    Task SyncSalarySheetAsync(SalarySheet sheet, IReadOnlyList<SalarySheetLine> lines, DateTime date, CancellationToken ct = default);
+
     /// <summary>An expense settled from a cash custody → Dr its category's expense account (مصروفات عامة when none) /
     /// Cr «العُهد المالية» (the custodian). Tagged <see cref="AccountingSources.CustodyExpense"/> + the movement id; removed
     /// with <see cref="RemoveObligationAsync"/>. No SaveChanges.</summary>
@@ -124,6 +135,10 @@ public interface IAccountingService
 
     /// <summary>Unit cost → Dr مخزون العقارات / Cr رصيد افتتاحي (brings the unit onto inventory). Re-posts on cost change.</summary>
     Task SyncUnitInventoryAsync(ProjectUnit unit, CancellationToken ct = default);
+
+    /// <summary>«شراء و بيع» building purchase → Dr المشتريات (the project) / Cr الموردون (the supplier) for the full price —
+    /// a project expense, like a purchase invoice. Re-posts on edit. No SaveChanges.</summary>
+    Task SyncEstatePurchaseAsync(RealEstatePurchase purchase, CancellationToken ct = default);
 
     // ---- safe transfers (تحويل بين الخزائن) ----
 

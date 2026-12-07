@@ -71,6 +71,10 @@
 <!-- tabs -->
 <div class="subtabs" style="margin-top:6px;">
     <a class="subtab active" data-tab="main" href="javascript:" onclick="pShowTab(event,'main')">البيانات الأساسية</a>
+    @if (Model.IsBuySell)
+    {
+        <a class="subtab" data-tab="purchase" href="javascript:" onclick="pShowTab(event,'purchase')">عقد الشراء</a>
+    }
     @if (canStages)
     {
         <a class="subtab" data-tab="stages" href="javascript:" onclick="pShowTab(event,'stages')">المراحل</a>
@@ -117,6 +121,79 @@
 </div>
 
 <!-- units -->
+@if (Model.IsBuySell)
+{
+    var pu = Model.Purchase;
+    <div id="ptab-purchase" class="ptab" style="display:none;">
+        <div class="card-tile">
+            <div class="card-head">
+                <h3>عقد شراء العقار</h3>
+                <div style="display:flex;gap:8px;">
+                    @if (pu is not null)
+                    {
+                        <a class="btn-sm" asp-controller="EstatePurchases" asp-action="Print" asp-route-projectId="@p.Id" target="_blank">🖨 طباعة العقد (PDF)</a>
+                    }
+                    @if (canEditProj)
+                    {
+                        <button type="button" class="btn-new-tenant" onclick="appOpenModal('@Url.Action("Form", "EstatePurchases", new { projectId = p.Id })', '@(pu is null ? "تسجيل عقد شراء العقار" : "تعديل عقد شراء العقار")')">@(pu is null ? "➕ تسجيل عقد الشراء" : "✏️ تعديل")</button>
+                    }
+                    @if (pu is not null && User.Can(PermissionNames.ProjectsDelete))
+                    {
+                        <form asp-controller="EstatePurchases" asp-action="Delete" asp-route-projectId="@p.Id" method="post" style="display:inline;"
+                              data-confirm="حذف عقد شراء العقار وعكس قيده؟ تُخصم قيمته من رصيد المورد ومن مصاريف المشروع." data-danger>
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn-sm btn-danger">🗑 حذف</button>
+                        </form>
+                    }
+                </div>
+            </div>
+            @if (pu is null)
+            {
+                <p style="color:var(--muted);margin:0;">
+                    لم يُسجَّل عقد الشراء بعد. سجّل شراء العقار من المورد (البائع) وخطة السداد له؛ تُحمَّل قيمته على المورد وتُسجَّل
+                    <strong>مصروفًا على المشروع</strong> (مثل فاتورة المشتريات)، ويُسدَّد للمورد من صفحة رصيده.
+                </p>
+            }
+            else
+            {
+                <table class="rs-table" style="margin-bottom:12px;">
+                    <tr><th>المورد (البائع)</th><td>
+                        @if (User.Can(PermissionNames.SuppliersView))
+                        {
+                            <a asp-area="Suppliers" asp-controller="Suppliers" asp-action="Details" asp-route-id="@pu.SupplierId" style="color:var(--series-1);text-decoration:none;">@Model.PurchaseSupplierName</a>
+                        }
+                        else { @Model.PurchaseSupplierName }
+                    </td></tr>
+                    <tr><th>التفاصيل</th><td style="white-space:pre-line;">@pu.Description</td></tr>
+                    <tr><th>تاريخ الشراء</th><td dir="ltr" style="text-align:right;">@RealState.Web.AppCulture.Day(pu.PurchaseDate)</td></tr>
+                    <tr><th>سعر الشراء</th><td>@pu.TotalPrice.ToString("N2", RealState.Web.AppCulture.Ar) ج.م</td></tr>
+                    @if (!string.IsNullOrWhiteSpace(pu.Notes)) { <tr><th>ملاحظات</th><td>@pu.Notes</td></tr> }
+                </table>
+
+                <h4 style="margin:6px 0;">خطة السداد المتفق عليها</h4>
+                <p style="color:var(--muted);font-size:12px;margin:0 0 6px;">يُسدَّد للمورد من صفحة رصيده (سند صرف على الحساب) — مثل فواتير المشتريات.</p>
+                <table class="rs-table">
+                    <thead><tr><th>الدفعة</th><th>تاريخ الاستحقاق</th><th>القيمة (ج.م)</th></tr></thead>
+                    <tbody>
+                    @foreach (var i in Model.PurchaseSchedule)
+                    {
+                        <tr>
+                            <td>@i.Type.Ar() @i.Number</td>
+                            <td dir="ltr" style="text-align:right;">@RealState.Web.AppCulture.Day(i.DueDate)</td>
+                            <td>@i.Amount.ToString("N2", RealState.Web.AppCulture.Ar)</td>
+                        </tr>
+                    }
+                    @if (Model.PurchaseSchedule.Count == 0)
+                    {
+                        <tr><td colspan="3" style="color:var(--muted)">لا توجد دفعات.</td></tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+}
+
 @if (Model.HasUnits && canUnits)
 {
     <div id="ptab-units" class="ptab" style="display:none;">
@@ -247,12 +324,16 @@
             @foreach (var e in Model.Expenses)
             {
                 <tr>
-                    <td dir="ltr" style="text-align:right;">@(e.IsPurchaseInvoice ? "PI-" + e.Serial : e.Serial.ToString("D4"))</td>
+                    <td dir="ltr" style="text-align:right;">@(e.IsEstatePurchase ? "—" : e.IsPurchaseInvoice ? "PI-" + e.Serial : e.Serial.ToString("D4"))</td>
                     <td dir="ltr" style="text-align:right;">@D(e.Date)</td>
                     <td>
                         @if (e.IsPurchaseInvoice)
                         {
                             <a asp-area="Suppliers" asp-controller="PurchaseInvoices" asp-action="Details" asp-route-id="@e.PurchaseInvoiceId" style="color:var(--series-1);text-decoration:none;">@e.Description</a>
+                        }
+                        else if (e.IsEstatePurchase)
+                        {
+                            <a href="javascript:" onclick="pShowTab(event,'purchase')" style="color:var(--series-1);text-decoration:none;">@e.Description</a>
                         }
                         else { @e.Description }
                     </td>
@@ -262,6 +343,7 @@
                             <span class="badge-role">فاتورة مشتريات</span>
                             <span class="badge-state @e.PaymentType!.Value.BadgeClass()">@e.PaymentType.Value.Ar()</span>
                         }
+                        else if (e.IsEstatePurchase) { <span class="badge-role">عقد شراء عقار</span> }
                         else { <span class="badge-role">@e.Source.Ar()</span> }
                     </td>
                     <td>@N(e.Amount)</td>
@@ -340,6 +422,7 @@
 }
 
 @section Scripts {
+    @if (Model.IsBuySell) { <script src="~/js/estate-purchase.js" asp-append-version="true"></script> }
     <script>
         function pActivate(name) {
             var el = document.getElementById('ptab-' + name);

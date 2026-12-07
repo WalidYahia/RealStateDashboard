@@ -89,6 +89,9 @@ public class ApplicationDbContext
     public DbSet<EmployeeVariable> EmployeeVariables => Set<EmployeeVariable>();
     public DbSet<SalarySetting> SalarySettings => Set<SalarySetting>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<SalarySheet> SalarySheets => Set<SalarySheet>();
+    public DbSet<SalarySheetLine> SalarySheetLines => Set<SalarySheetLine>();
+    public DbSet<SalarySheetItem> SalarySheetItems => Set<SalarySheetItem>();
     public DbSet<SaleContract> SaleContracts => Set<SaleContract>();
     public DbSet<Installment> Installments => Set<Installment>();
     public DbSet<Safe> Safes => Set<Safe>();
@@ -101,6 +104,7 @@ public class ApplicationDbContext
     public DbSet<SupplierOrderAttachment> SupplierOrderAttachments => Set<SupplierOrderAttachment>();
     public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
     public DbSet<Contractor> Contractors => Set<Contractor>();
+    public DbSet<ContractorClassification> ContractorClassifications => Set<ContractorClassification>();
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
     public DbSet<WorkOrderItem> WorkOrderItems => Set<WorkOrderItem>();
     public DbSet<WorkOrderLog> WorkOrderLogs => Set<WorkOrderLog>();
@@ -113,6 +117,8 @@ public class ApplicationDbContext
     public DbSet<ProjectUnit> ProjectUnits => Set<ProjectUnit>();
     public DbSet<ProjectAttachment> ProjectAttachments => Set<ProjectAttachment>();
     public DbSet<ProjectUnitAttachment> ProjectUnitAttachments => Set<ProjectUnitAttachment>();
+    public DbSet<RealEstatePurchase> RealEstatePurchases => Set<RealEstatePurchase>();
+    public DbSet<RealEstatePurchaseInstallment> RealEstatePurchaseInstallments => Set<RealEstatePurchaseInstallment>();
     public DbSet<SalesInvoice> SalesInvoices => Set<SalesInvoice>();
     public DbSet<PurchaseInvoice> PurchaseInvoices => Set<PurchaseInvoice>();
     public DbSet<PurchaseInvoiceItem> PurchaseInvoiceItems => Set<PurchaseInvoiceItem>();
@@ -130,6 +136,7 @@ public class ApplicationDbContext
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<MobileSession> MobileSessions => Set<MobileSession>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
 
     public DbSet<WorkTask> WorkTasks => Set<WorkTask>();
@@ -277,6 +284,12 @@ public class ApplicationDbContext
         builder.Entity<SaleContract>().HasOne(s => s.Unit).WithMany().HasForeignKey(s => s.UnitId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<Installment>().HasOne(i => i.SaleContract).WithMany(s => s.Installments).HasForeignKey(i => i.SaleContractId).OnDelete(DeleteBehavior.Cascade);
 
+        // سمسرة: one building purchase per project (supplier + project restricted; deletes handled in code), its schedule cascades.
+        builder.Entity<RealEstatePurchase>().HasIndex(p => new { p.TenantId, p.ProjectId }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<RealEstatePurchase>().Property(p => p.Description).HasMaxLength(500);
+        builder.Entity<RealEstatePurchase>().HasOne(p => p.Project).WithMany().HasForeignKey(p => p.ProjectId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RealEstatePurchase>().HasOne(p => p.Supplier).WithMany().HasForeignKey(p => p.SupplierId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RealEstatePurchaseInstallment>().HasOne(i => i.Purchase).WithMany(p => p.Installments).HasForeignKey(i => i.PurchaseId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<SafeTransaction>().HasOne(t => t.Safe).WithMany().HasForeignKey(t => t.SafeId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<SafeTransaction>().HasOne(t => t.Project).WithMany().HasForeignKey(t => t.ProjectId).OnDelete(DeleteBehavior.Restrict);
 
@@ -367,6 +380,9 @@ public class ApplicationDbContext
         builder.Entity<PurchaseReturnItem>().Property(i => i.UnitFactor).HasPrecision(18, 6);
         builder.Entity<GoodsIssue>().HasOne<PurchaseReturn>().WithMany().HasForeignKey(r => r.PurchaseReturnId).OnDelete(DeleteBehavior.SetNull);
 
+        // Contractor classifications (تصنيفات المقاولين): a classification in use can't be deleted.
+        builder.Entity<Contractor>().HasOne(c => c.Classification).WithMany().HasForeignKey(c => c.ClassificationId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<ContractorClassification>().Property(c => c.Name).HasMaxLength(150);
         // Contracting: work orders reference a contractor + project (restrict); logs cascade with their order;
         // payments restrict (deletes handled in code).
         builder.Entity<WorkOrder>().HasOne(o => o.Contractor).WithMany().HasForeignKey(o => o.ContractorId).OnDelete(DeleteBehavior.Restrict);
@@ -410,6 +426,28 @@ public class ApplicationDbContext
         builder.Entity<AttendanceRecord>().HasOne(a => a.Employee).WithMany().HasForeignKey(a => a.EmployeeId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<AttendanceRecord>().HasIndex(a => new { a.TenantId, a.EmployeeId, a.Date });
         builder.Entity<AttendanceRecord>().HasIndex(a => new { a.TenantId, a.Date });
+        // Mobile sessions (one per signed-in device) + in-app notifications (looked up per user).
+        builder.Entity<MobileSession>().Property(s => s.DeviceId).HasMaxLength(200);
+        builder.Entity<MobileSession>().Property(s => s.DeviceName).HasMaxLength(200);
+        builder.Entity<MobileSession>().Property(s => s.AppVersion).HasMaxLength(50);
+        builder.Entity<MobileSession>().Property(s => s.PushToken).HasMaxLength(1024);
+        builder.Entity<MobileSession>().Property(s => s.RefreshTokenHash).HasMaxLength(64);
+        builder.Entity<MobileSession>().HasIndex(s => s.RefreshTokenHash);
+        builder.Entity<MobileSession>().HasIndex(s => new { s.TenantId, s.UserId });
+        builder.Entity<Notification>().Property(n => n.Kind).HasMaxLength(50);
+        builder.Entity<Notification>().HasIndex(n => new { n.TenantId, n.UserId, n.IsRead });
+
+        // كشوف الرواتب: one per salary month; lines and their detail items cascade with the sheet.
+        builder.Entity<SalarySheet>().HasIndex(s => new { s.TenantId, s.Year, s.Month }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<SalarySheetLine>().HasOne(l => l.Sheet).WithMany(s => s.Lines).HasForeignKey(l => l.SheetId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<SalarySheetLine>().Property(l => l.EmployeeCode).HasMaxLength(50);
+        builder.Entity<SalarySheetLine>().Property(l => l.EmployeeName).HasMaxLength(200);
+        builder.Entity<SalarySheetLine>().Property(l => l.Department).HasMaxLength(200);
+        builder.Entity<SalarySheetLine>().Property(l => l.Branch).HasMaxLength(200);
+        builder.Entity<SalarySheetItem>().HasOne(i => i.Line).WithMany(l => l.Items).HasForeignKey(i => i.LineId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<SalarySheetItem>().Property(i => i.Label).HasMaxLength(300);
+        builder.Entity<AdvanceRepayment>().HasIndex(r => r.SalarySheetId);
+        builder.Entity<Reward>().HasIndex(r => r.SalarySheetId);
 
         // Tasks — restrict the department/assignee references (deletes handled in code); logs and
         // attachments cascade with their parent task.

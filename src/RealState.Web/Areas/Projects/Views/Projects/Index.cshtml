@@ -25,7 +25,7 @@
 
 <!-- summary cards -->
 <div class="kpi-grid" style="grid-template-columns: repeat(4, 1fr);">
-    <div class="kpi k-tasks"><div class="kpi-label">إجمالي المشاريع</div><div class="kpi-value">@Model.TotalProjects</div><div class="kpi-foot">عمارات @Model.Buildings · مولات @Model.Malls · أراضٍ @Model.Lands</div></div>
+    <div class="kpi k-tasks"><div class="kpi-label">إجمالي المشاريع</div><div class="kpi-value">@Model.TotalProjects</div><div class="kpi-foot">عمارات @Model.Buildings · مولات @Model.Malls · أراضٍ @Model.Lands@(Model.BuySell > 0 ? $" · شراء و بيع {Model.BuySell}" : "")</div></div>
     <div class="kpi k-reserve"><div class="kpi-label">إجمالي الوحدات</div><div class="kpi-value">@Model.TotalUnits</div><div class="kpi-foot">في العمارات والمولات</div></div>
     <div class="kpi k-sales"><div class="kpi-label">وحدات مباعة</div><div class="kpi-value">@Model.SoldUnits</div><div class="kpi-foot">من إجمالي @Model.TotalUnits</div></div>
     <div class="kpi k-leads"><div class="kpi-label">وحدات متاحة</div><div class="kpi-value">@Model.AvailableUnits</div><div class="kpi-foot">جاهزة للبيع</div></div>
@@ -67,7 +67,7 @@
                 <div class="proj-body">
                     <div class="proj-title"><span class="proj-code">#@p.Code</span> @p.Name</div>
                     <div class="proj-loc">📍 @(string.IsNullOrEmpty(p.Location) ? "—" : p.Location)</div>
-                    @if (p.Type != ProjectType.Land)
+                    @if (p.HasUnits)
                     {
                         <div class="proj-stats">
                             <span>الوحدات: <b>@p.UnitsTotal</b></span>
@@ -97,11 +97,11 @@
                 <tr class="proj-item" data-search="@S(p)">
                     <td dir="ltr" style="text-align:right;">@p.Code</td>
                     <td>@p.Name</td>
-                    <td>@p.TypeName</td>
+                    <td>@p.TypeName @if (p.IsBuySell) { <span class="badge-role" style="margin-inline-start:4px;">شراء و بيع</span> }</td>
                     <td>@(string.IsNullOrEmpty(p.Location) ? "—" : p.Location)</td>
-                    <td>@(p.Type == ProjectType.Land ? "—" : N(p.UnitsTotal))</td>
-                    <td class="tag-up">@(p.Type == ProjectType.Land ? "—" : N(p.UnitsSold))</td>
-                    <td>@(p.Type == ProjectType.Land ? "—" : N(p.UnitsAvailable))</td>
+                    <td>@(!p.HasUnits ? "—" : N(p.UnitsTotal))</td>
+                    <td class="tag-up">@(!p.HasUnits ? "—" : N(p.UnitsSold))</td>
+                    <td>@(!p.HasUnits ? "—" : N(p.UnitsAvailable))</td>
                     <td>@p.StagesCount</td>
                     <td dir="ltr" style="text-align:right;">@D(p.PlannedEndDate)</td>
                     <td><a class="btn-sm" asp-action="Details" asp-route-id="@p.Id">التفاصيل</a></td>

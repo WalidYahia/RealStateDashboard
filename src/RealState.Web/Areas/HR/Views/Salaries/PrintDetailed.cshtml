@@ -1,0 +1,86 @@
+@model SalarySheetDetailsVm
+@{
+    Layout = null;
+    var s = Model.Sheet;
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+    var i = 1;
+}
+@* طباعة تفصيلية: code, name, department, basic salary, incentives, additions, deductions, advance repayment, net —
+   ordered by department / code, optionally grouped by department with a subtotal each. *@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>رواتب شهر @Model.Label (تفصيلي)</title>
+    <partial name="_SalaryPrintStyles" />
+    <style>
+        @@page { size: A4 landscape; }
+        /* 11 columns: compact enough to fit the page width, also on the portrait letterhead (no column cut off). */
+        table { table-layout: fixed; font-size: 10.5px; }
+        th, td { padding: 4px 4px; }
+        td[dir="ltr"], td:nth-child(3), td:nth-child(4), td:nth-child(5) { overflow-wrap: anywhere; }
+        th { font-size: 10px; }
+        tbody.sum td { white-space: nowrap; font-size: 9.5px; }   /* the big totals stay on one line */
+        col.n { width: 4%; } col.code { width: 12%; } col.name { width: 11%; } col.txt { width: 8%; } col.amt { width: 9.2%; } col.net { width: 11%; }
+    </style>
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <h1>كشف رواتب شهر @Model.Label — تفصيلي</h1>
+    <div class="sub">
+        الفترة @AppCulture.Day(s.PeriodFrom) — @AppCulture.Day(s.PeriodTo) · @Model.Lines.Count موظف ·
+        @(s.Status == DisbursementStatus.Disbursed ? "تم الصرف" + (s.PaidAt is DateTime p ? " " + AppCulture.Day(p) : "") : "لم يُصرف") ·
+        @(Model.IsGrouped ? (Model.Grouping == SalaryGrouping.Branch ? "مجمّع حسب المواقع والفروع · " : "مجمّع حسب القسم · ") : "")مرتب حسب @SalaryDepartments.SortLabel(Model.Sort) ·@ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
+    </div>
+    <table>
+        <colgroup>
+            <col class="n" /><col class="code" /><col class="name" /><col class="txt" /><col class="txt" />
+            <col class="amt" /><col class="amt" /><col class="amt" /><col class="amt" /><col class="amt" /><col class="net" />
+        </colgroup>
+        <thead><tr><th>#</th><th>الكود</th><th>الاسم</th><th>القسم</th><th>الموقع</th><th>الراتب الأساسي</th><th>الحوافز والعمولات</th><th>إضافات</th><th>استقطاعات</th><th>سداد سلفة</th><th>الراتب المستحق</th></tr></thead>
+        <tbody>
+        @if (Model.IsGrouped)
+        {
+            foreach (var g in Model.Groups)
+            {
+                var ls = g.ToList();
+                <tr class="grp"><td colspan="11">@Model.GroupWord: @g.Key (@ls.Count)</td></tr>
+                foreach (var l in ls)
+                {
+                    <partial name="_PrintDetailedRow" model="(i++, l)" />
+                }
+                <tr class="grp-total">
+                    <td colspan="5">إجمالي @Model.GroupWord @g.Key</td>
+                    <td>@N(ls.Sum(l => l.BasicSalary))</td><td>@N(ls.Sum(l => l.Incentives))</td>
+                    <td>@N(ls.Sum(l => l.Additions))</td><td>@N(ls.Sum(l => l.Deductions))</td><td>@N(ls.Sum(l => l.AdvanceRepayment))</td>
+                    <td>@N(ls.Sum(l => l.NetSalary))</td>
+                </tr>
+            }
+        }
+        else
+        {
+            foreach (var l in Model.Lines)
+            {
+                <partial name="_PrintDetailedRow" model="(i++, l)" />
+            }
+        }
+        </tbody>
+        <tbody class="sum">
+            <tr>
+                <td colspan="5">الإجمالي</td>
+                <td>@N(Model.Lines.Sum(l => l.BasicSalary))</td><td>@N(Model.Lines.Sum(l => l.Incentives))</td>
+                <td>@N(Model.Lines.Sum(l => l.Additions))</td><td>@N(Model.Lines.Sum(l => l.Deductions))</td><td>@N(Model.Lines.Sum(l => l.AdvanceRepayment))</td>
+                <td>@N(s.Total)</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="signs">
+        <div><div class="line">إعداد</div></div>
+        <div><div class="line">مراجعة</div></div>
+        <div><div class="line">اعتماد</div></div>
+    </div>
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>

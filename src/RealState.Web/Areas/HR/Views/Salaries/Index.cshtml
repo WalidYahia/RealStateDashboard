@@ -1,0 +1,62 @@
+@model SalarySheetListVm
+@{
+    ViewData["Title"] = "الرواتب";
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+    var canCreate = User.Can(PermissionNames.SalariesCreate);
+    var canEdit = User.Can(PermissionNames.SalariesEdit);
+    var canDelete = User.Can(PermissionNames.SalariesDelete);
+}
+<div class="page-head">
+    <h1>الرواتب</h1>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a class="btn-sm" asp-action="PrintList" asp-route-year="@Model.Year" target="_blank">🖨 طباعة القائمة (PDF)</a>
+        @if (canCreate) { <a class="btn-new-tenant" asp-action="New">➕ إضافة رواتب</a> }
+    </div>
+</div>
+
+@if (TempData["StatusMessage"] is string status) { <div class="status-message">@status</div> }
+
+@if (Model.Years.Count > 1 || Model.Year.HasValue)
+{
+    <form method="get" asp-action="Index" class="sal-month" style="margin-bottom:10px;">
+        <label class="form-label" for="salYear">السنة</label>
+        <select id="salYear" name="year" class="form-control" style="max-width:160px;" onchange="this.form.submit()">
+            <option value="">كل السنوات</option>
+            @foreach (var y in Model.Years) { <option value="@y" selected="@(Model.Year == y)">@y</option> }
+        </select>
+    </form>
+}
+
+<div class="card-tile">
+    <table class="rs-table sal-table">
+        <thead><tr><th>الشهر</th><th>الفترة</th><th>عدد الموظفين</th><th>الإجمالي</th><th>تم الصرف</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td data-label="الشهر" class="sal-name"><a asp-action="Details" asp-route-id="@r.Id" style="color:var(--series-1);text-decoration:none;font-weight:700;">@r.Label</a></td>
+                <td data-label="الفترة" dir="ltr" style="text-align:right;">@AppCulture.Day(r.PeriodFrom) — @AppCulture.Day(r.PeriodTo)</td>
+                <td data-label="عدد الموظفين">@r.Employees</td>
+                <td data-label="الإجمالي" class="sal-net">@N(r.Total)</td>
+                <td data-label="تم الصرف">
+                    @if (r.IsPaid) { <span class="badge-state state-on">تم الصرف</span> @if (r.PaidAt is DateTime p) { <span class="muted" style="font-size:11.5px;">@AppCulture.Day(p)</span> } }
+                    else { <span class="badge-role">لم يُصرف</span> }
+                </td>
+                <td class="sal-actions" style="white-space:nowrap;">
+                    <a class="btn-sm" asp-action="Details" asp-route-id="@r.Id">التفاصيل</a>
+                    @if (!r.IsPaid && canEdit) { <a class="btn-sm" asp-action="Edit" asp-route-id="@r.Id">✏️ تعديل</a> }
+                    @if (!r.IsPaid && canDelete)
+                    {
+                        <form asp-action="Delete" asp-route-id="@r.Id" method="post" data-confirm="حذف كشف رواتب شهر @r.Label؟ يُعكس قيد استحقاقه وتعود أقساط السلف والمكافآت المرتبطة." data-danger>
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn-sm btn-danger">حذف</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="6" style="color:var(--muted)">لا توجد رواتب محفوظة بعد.</td></tr> }
+        </tbody>
+    </table>
+    <p style="color:var(--muted);font-size:12px;margin-top:8px;">💡 تُصرف الرواتب من صفحة المصروفات (البند: رواتب) — يتحول الكشف إلى «تم الصرف» ولا يمكن تعديله أو حذفه بعدها.</p>
+</div>

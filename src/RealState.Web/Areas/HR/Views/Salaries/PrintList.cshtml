@@ -1,0 +1,40 @@
+@model SalarySheetListVm
+@{
+    Layout = null;
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+    var i = 1;
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>الرواتب</title>
+    <partial name="_SalaryPrintStyles" />
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <h1>كشوف الرواتب</h1>
+    <div class="sub">@(Model.Year is int y ? $"سنة {y} · " : "")العدد: @Model.Rows.Count · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")</div>
+    <table>
+        <thead><tr><th>#</th><th>الشهر</th><th>الفترة</th><th>عدد الموظفين</th><th>الإجمالي</th><th>تم الصرف</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td>@(i++)</td><td>@r.Label</td><td>@AppCulture.Day(r.PeriodFrom) — @AppCulture.Day(r.PeriodTo)</td><td>@r.Employees</td>
+                <td class="net">@N(r.Total)</td>
+                <td>@(r.IsPaid ? "تم الصرف" + (r.PaidAt is DateTime p ? " — " + AppCulture.Day(p) : "") : "لم يُصرف")</td>
+            </tr>
+        }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="6" class="muted">لا توجد رواتب.</td></tr> }
+        </tbody>
+        @if (Model.Rows.Count > 0)
+        {
+            <tbody class="sum"><tr><td colspan="4">الإجمالي</td><td>@N(Model.Rows.Sum(r => r.Total))</td><td>المصروف: @N(Model.Rows.Where(r => r.IsPaid).Sum(r => r.Total))</td></tr></tbody>
+        }
+    </table>
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>

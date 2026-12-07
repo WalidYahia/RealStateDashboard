@@ -234,6 +234,10 @@ public class EmployeesController : Controller
         e.JobRole = e.JobRoleId.HasValue ? await _db.JobRoles.FirstOrDefaultAsync(r => r.Id == e.JobRoleId, ct) : null;
         ViewBag.Attachments = await _db.EmployeeAttachments.Where(a => a.EmployeeId == id).OrderBy(a => a.Kind).ToListAsync(ct);
         ViewBag.LinkedUser = e.UserId is not null ? await _userManager.FindByIdAsync(e.UserId.Value.ToString()) : null;
+        // Signed-in mobile devices of the linked account (push goes to these).
+        ViewBag.MobileDevices = e.UserId is Guid uid
+            ? await _db.MobileSessions.Where(s => s.UserId == uid && s.RevokedAt == null).OrderByDescending(s => s.LastSeenAt).ToListAsync(ct)
+            : new List<MobileSession>();
         ViewData["CanManage"] = CanManage();
 
         // «العُهد» section — each list only for users who may view that custody register.
@@ -310,6 +314,58 @@ public class EmployeesController : Controller
     {
         var a = await _db.EmployeeAttachments.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (a is not null) { _db.EmployeeAttachments.Remove(a); await _db.SaveChangesAsync(ct); }
+        return RedirectToAction(nameof(Details), new { id = employeeId });
+    }
+
+    // ---------- Mobile attendance geofence (التقييد الجغرافي) ----------
+    // The allowed check-in / check-out circle is the location of the employee's branch (set on «الموقع / الفرع»)
+    // + the radius set here for the employee.
+
+    [HttpPost]
+    [Authorize(Policy = PermissionNames.HrManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> GeoFence(Guid employeeId, bool enabled, int radiusMeters, CancellationToken ct)
+    {
+        var e = await _db.Employees.FirstOrDefaultAsync(x => x.Id == employeeId, ct);
+        if (e is null) return NotFound();
+        if (radiusMeters is < 10 or > 50000)
+        {
+            TempData["ErrorMessage"] = "نصف القطر المسموح بين 10 و 50,000 متر.";
+            return RedirectToAction(nameof(Details), new { id = employeeId });
+        }
+        var branch = e.BranchId.HasValue ? await _db.Branches.FirstOrDefaultAsync(b => b.Id == e.BranchId, ct) : null;
+        if (enabled && branch?.HasLocation != true)
+        {
+            TempData["ErrorMessage"] = $"حدّد الموقع الجغرافي لـ«{branch?.Name ?? "الموقع / الفرع"}» أولًا (الموارد البشرية ← الإعدادات ← المواقع والفروع) قبل تفعيل التقييد الجغرافي.";
+            return RedirectToAction(nameof(Details), new { id = employeeId });
+        }
+        e.GeoFenceEnabled = enabled;
+        e.GeoRadiusMeters = radiusMeters;
+        await _db.SaveChangesAsync(ct);
+        TempData["StatusMessage"] = enabled
+            ? $"تم حفظ التقييد الجغرافي: الحضور والانصراف من الموبايل في نطاق {radiusMeters:N0} متر من «{branch!.Name}» فقط."
+            : "تم إيقاف التقييد الجغرافي: يُقبل الحضور والانصراف من الموبايل من أي مكان (مع تسجيل الموقع).";
+        return RedirectToAction(nameof(Details), new { id = employeeId });
+    }
+
+    /// <summary>Signs a mobile device out (lost phone …): its refresh token and push token stop working at once.</summary>
+    [HttpPost]
+    [Authorize(Policy = PermissionNames.HrManage)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RevokeDevice(Guid id, Guid employeeId,
+        [FromServices] Microsoft.Extensions.Caching.Memory.IMemoryCache cache, CancellationToken ct)
+    {
+        var userId = await _db.Employees.Where(e => e.Id == employeeId).Select(e => e.UserId).FirstOrDefaultAsync(ct);
+        var s = await _db.MobileSessions.FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId, ct);
+        if (s is not null)
+        {
+            s.RevokedAt = ClientTime.Now;
+            s.PushToken = null;
+            s.RefreshTokenHash = string.Empty;
+            await _db.SaveChangesAsync(ct);
+            RealState.Web.Api.Mobile.MobileAuth.Forget(cache, s.Id);
+            TempData["StatusMessage"] = $"تم تسجيل خروج الجهاز «{s.DeviceName ?? s.DeviceId}».";
+        }
         return RedirectToAction(nameof(Details), new { id = employeeId });
     }
 

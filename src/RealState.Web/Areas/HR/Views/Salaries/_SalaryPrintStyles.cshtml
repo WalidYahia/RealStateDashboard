@@ -1,0 +1,24 @@
+@* Shared by the salary prints (list, sheet, sheet with details, employee slip). *@
+<style>
+    body { font-family: "Segoe UI", Tahoma, sans-serif; padding: 24px; color: #111; }
+    h1 { font-size: 19px; text-align: center; margin: 4px 0; }
+    h2 { font-size: 14.5px; margin: 16px 0 6px; }
+    .sub { text-align: center; color: #666; font-size: 12px; margin-bottom: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 10px; }
+    th, td { border: 1px solid #ccc; padding: 6px 7px; text-align: start; unicode-bidi: plaintext; vertical-align: top; }
+    th { background: #f2f2f2; }
+    .kv th { width: 190px; background: #fafafa; }
+    /* Grand total: a normal last row (a <tfoot> would be repeated at the bottom of every printed page). */
+    tbody.sum td, tbody.sum th { font-weight: 700; background: #f7f7f7; }
+    /* Long codes (GUIDs) wrap instead of widening the table past the page. */
+    td[dir="ltr"] { word-break: break-all; }
+    .plus { color: #127a12; } .minus { color: #b42318; }
+    .net { font-weight: 800; }
+    tr.grp td { background: #e8eef7; font-weight: 700; }
+    tr.grp-total td { background: #f4f6fa; font-weight: 700; border-top: 1.5px solid #9aa9c2; }
+    .muted { color: #888; }
+    .signs { display: flex; gap: 40px; margin-top: 40px; font-size: 13px; }
+    .signs div { flex: 1; text-align: center; }
+    .signs .line { border-top: 1px solid #999; margin-top: 40px; padding-top: 6px; color: #555; }
+    .no-print { margin-bottom: 12px; } @@media print { .no-print { display: none; } }
+</style>

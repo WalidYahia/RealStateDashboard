@@ -86,6 +86,8 @@ public class TenantsController : Controller
         await _db.SaveChangesAsync(ct);
         // Its built-in «عميل نقدي» / «مورد نقدي» (the default party of cash invoices).
         if (await CashParties.EnsureAsync(_db, tenant.Id, ct)) await _db.SaveChangesAsync(ct);
+        // Its built-in project stage definitions («التعاقد على الشراء»).
+        if (await ProjectStageDefaults.EnsureAsync(_db, tenant.Id, ct)) await _db.SaveChangesAsync(ct);
 
         var admin = new ApplicationUser
         {
@@ -229,6 +231,9 @@ public class TenantsController : Controller
             await _db.PurchaseReturns.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             // --- Purchasing (payments -> invoice items -> invoices -> order items/attachments -> orders -> suppliers) ---
             await _db.SupplierPayments.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
+            // سمسرة building purchases (installments -> purchases; before Project / Supplier)
+            await _db.RealEstatePurchaseInstallments.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
+            await _db.RealEstatePurchases.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.PurchaseInvoiceItems.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.PurchaseInvoices.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.SupplierOrderAttachments.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
@@ -241,6 +246,7 @@ public class TenantsController : Controller
             await _db.WorkOrderItems.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.WorkOrders.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.Contractors.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
+            await _db.ContractorClassifications.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             // --- Sales (installments -> contracts) + legacy invoices ---
             await _db.Installments.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.SaleContracts.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
@@ -299,6 +305,7 @@ public class TenantsController : Controller
             await _db.Expenses.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.Tasks.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.Notifications.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
+            await _db.MobileSessions.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.Attachments.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.Settings.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);
             await _db.ReportTemplates.IgnoreQueryFilters().Where(x => x.TenantId == id).ExecuteDeleteAsync(ct);

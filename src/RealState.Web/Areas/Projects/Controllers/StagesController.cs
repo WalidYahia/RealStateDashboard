@@ -19,8 +19,8 @@ public class StagesController : Controller
     private bool Can(string permission) => User.HasClaim("permission", permission);
 
     // Auto-generated activities that mark a stage's start/end (their presence tracks the stage status).
-    private const string StartActivity = "بدء المرحلة";
-    private const string EndActivity = "إنهاء المرحلة";
+    private const string StartActivity = ProjectStages.StartActivity;
+    private const string EndActivity = ProjectStages.EndActivity;
 
     // ---------- Stages list for a project ----------
     public async Task<IActionResult> Index(Guid projectId, CancellationToken ct)
@@ -213,18 +213,9 @@ public class StagesController : Controller
         return RedirectToAction(nameof(Details), new { id = stageId });
     }
 
-    // The project's actual start = the earliest stage actual start; actual end = the latest stage
-    // actual end, but only once every stage has ended. Kept in sync as stages start/end.
-    private async Task RecalcProjectActualsAsync(Guid projectId, CancellationToken ct)
-    {
-        var project = await _db.Projects.FirstOrDefaultAsync(p => p.Id == projectId, ct);
-        if (project is null) return;
-        var stages = await _db.ProjectStages.Where(s => s.ProjectId == projectId).ToListAsync(ct);
-        var starts = stages.Where(s => s.ActualStartDate.HasValue).Select(s => s.ActualStartDate!.Value).ToList();
-        project.ActualStartDate = starts.Count > 0 ? starts.Min() : (DateTime?)null;
-        project.ActualEndDate = stages.Count > 0 && stages.All(s => s.ActualEndDate.HasValue)
-            ? stages.Max(s => s.ActualEndDate!.Value) : (DateTime?)null;
-    }
+    // The project's actual start / end follow its stages (see ProjectStages). Kept in sync as stages start/end.
+    private Task RecalcProjectActualsAsync(Guid projectId, CancellationToken ct)
+        => ProjectStages.RecalcProjectActualsAsync(_db, projectId, ct);
 
     private async Task<List<SelectListItem>> DefinitionsAsync(CancellationToken ct) =>
         await _db.StageDefinitions.Where(d => d.IsActive).OrderBy(d => d.SortOrder).ThenBy(d => d.Name)

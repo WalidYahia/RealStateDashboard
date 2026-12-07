@@ -1,0 +1,50 @@
+@model SalaryLineDetailsVm
+@{
+    var l = Model.Line;
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+    string KindLabel(SalaryItemKind k) => k switch
+    {
+        SalaryItemKind.Addition => "إضافة", SalaryItemKind.Reward => "مكافأة مع الراتب (إضافة)",
+        SalaryItemKind.Deduction => "استقطاع", _ => "قسط سلفة"
+    };
+    bool Plus(SalaryItemKind k) => k is SalaryItemKind.Addition or SalaryItemKind.Reward;
+}
+@* One employee's salary for the month — popup on the add / edit page (computed) and on a saved sheet. *@
+<div class="sal-head-grid">
+    <div><span class="k">الموظف</span><span class="v">@l.EmployeeName</span> <span class="muted" dir="ltr">@l.EmployeeCode</span></div>
+    <div><span class="k">القسم</span><span class="v">@(l.Department ?? "—")</span></div>
+    <div><span class="k">الموقع</span><span class="v">@(l.Branch ?? "—")</span></div>
+    <div><span class="k">الشهر</span><span class="v">@Model.MonthLabel</span> <span class="muted" style="font-size:12px;">(@AppCulture.Day(Model.PeriodFrom) — @AppCulture.Day(Model.PeriodTo))</span></div>
+</div>
+
+<table class="rs-table" style="margin-bottom:12px;">
+    <tbody>
+        <tr><th>الراتب الأساسي</th><td>@N(l.BasicSalary)</td></tr>
+        <tr><th>الحوافز والعمولات</th><td>@N(l.Incentives)</td></tr>
+        <tr><th>إضافات</th><td class="tag-up">+ @N(l.Additions)</td></tr>
+        <tr><th>استقطاعات</th><td style="color:var(--critical);font-weight:700;">− @N(l.Deductions)</td></tr>
+        <tr><th>سداد سلفة</th><td style="color:var(--critical);font-weight:700;">− @N(l.AdvanceRepayment)</td></tr>
+        <tr><th>الراتب المستحق</th><td style="font-size:16px;font-weight:800;">@N(l.NetSalary) ج.م</td></tr>
+    </tbody>
+</table>
+
+<h4 style="margin:6px 0;">البنود (@l.Items.Count)</h4>
+<table class="rs-table sal-table">
+    <thead><tr><th>النوع</th><th>التاريخ</th><th>البيان</th><th>المبلغ</th></tr></thead>
+    <tbody>
+    @foreach (var i in l.Items)
+    {
+        <tr>
+            <td data-label="النوع">@KindLabel(i.Kind)</td>
+            <td data-label="التاريخ" dir="ltr" style="text-align:right;">@(i.Date is DateTime d ? AppCulture.Day(d) : "—")</td>
+            <td data-label="البيان">@i.Label</td>
+            <td data-label="المبلغ" class="@(Plus(i.Kind) ? "tag-up" : "tag-down")">@(Plus(i.Kind) ? "+" : "−") @N(i.Amount)</td>
+        </tr>
+    }
+    @if (l.Items.Count == 0) { <tr><td colspan="4" style="color:var(--muted)">لا توجد إضافات أو استقطاعات أو أقساط سلف في هذا الشهر.</td></tr> }
+    </tbody>
+</table>
+@if (Model.IsSaved)
+{
+    <div style="margin-top:12px;"><a class="btn-sm" href="@Url.Action("PrintLine", new { id = l.Id })" target="_blank">🖨 طباعة تفاصيل الراتب</a></div>
+}

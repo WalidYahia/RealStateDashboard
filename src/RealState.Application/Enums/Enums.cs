@@ -41,6 +41,12 @@ public enum TransactionType
     Expense = 1,
 }
 
+public enum MobilePlatform
+{
+    Android = 1,
+    Ios = 2,
+}
+
 public enum NotificationLevel
 {
     Info = 0,

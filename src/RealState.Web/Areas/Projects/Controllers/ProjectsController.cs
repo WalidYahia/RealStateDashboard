@@ -109,7 +109,7 @@ public class ProjectsController : Controller
             return new ProjectListItem
             {
                 Id = p.Id, Code = p.Code, Name = p.Name, Type = p.Type, TypeName = TypeName(p, typeNames), Location = p.Location,
-                HasHero = p.HeroImageData != null, PlannedEndDate = p.PlannedEndDate, ActualEndDate = p.ActualEndDate,
+                IsBuySell = p.IsBuySell, HasHero = p.HeroImageData != null, PlannedEndDate = p.PlannedEndDate, ActualEndDate = p.ActualEndDate,
                 UnitsTotal = u?.Total ?? 0, UnitsSold = u?.Sold ?? 0, UnitsAvailable = u?.Available ?? 0,
                 StagesCount = sc.TryGetValue(p.Id, out var n) ? n : 0
             };
@@ -122,6 +122,7 @@ public class ProjectsController : Controller
             Buildings = items.Count(i => i.Type == ProjectType.Building),
             Malls = items.Count(i => i.Type == ProjectType.Mall),
             Lands = items.Count(i => i.Type == ProjectType.Land),
+            BuySell = projects.Count(p => p.IsBuySell),
             TotalUnits = items.Sum(i => i.UnitsTotal),
             SoldUnits = items.Sum(i => i.UnitsSold),
             AvailableUnits = items.Sum(i => i.UnitsAvailable),
@@ -175,6 +176,16 @@ public class ProjectsController : Controller
                      .OrderByDescending(s => s.ActualStartDate).FirstOrDefault()
             ?? vm.Stages.Where(s => s.ActualStartDate.HasValue).OrderByDescending(s => s.ActualStartDate).FirstOrDefault()
             ?? vm.Stages.OrderBy(s => s.PlannedStartDate).FirstOrDefault();
+
+        // «شراء و بيع»: the building purchase and its payment plan (paid from the supplier's account, like invoices).
+        if (project.IsBuySell
+            && await _db.RealEstatePurchases.FirstOrDefaultAsync(x => x.ProjectId == id, ct) is { } purchase)
+        {
+            vm.Purchase = purchase;
+            vm.PurchaseSupplierName = await _db.Suppliers.Where(s => s.Id == purchase.SupplierId).Select(s => s.Name).FirstOrDefaultAsync(ct);
+            vm.PurchaseSchedule = await _db.RealEstatePurchaseInstallments.Where(i => i.PurchaseId == purchase.Id)
+                .OrderBy(i => i.DueDate).ThenBy(i => i.Type == InstallmentType.DownPayment ? 0 : 1).ThenBy(i => i.Number).ToListAsync(ct);
+        }
 
         // Delay notes (any stage started/ended later than planned).
         foreach (var s in vm.Stages)
@@ -282,7 +293,7 @@ public class ProjectsController : Controller
             Id = p.Id, Code = p.Code, Name = p.Name, ProjectTypeId = p.ProjectTypeId, Location = p.Location,
             PlannedStartDate = p.PlannedStartDate, ActualStartDate = p.ActualStartDate,
             PlannedEndDate = p.PlannedEndDate, ActualEndDate = p.ActualEndDate,
-            Notes = p.Notes, HasHeroImage = p.HeroImageData != null,
+            Notes = p.Notes, HasHeroImage = p.HeroImageData != null, IsBuySell = p.IsBuySell,
             Types = await ProjectTypesAsync(ct)
         });
     }
@@ -316,6 +327,9 @@ public class ProjectsController : Controller
         var def = model.ProjectTypeId is null ? null
             : await _db.ProjectTypes.FirstOrDefaultAsync(t => t.Id == model.ProjectTypeId, ct);
         if (def is null) ModelState.AddModelError(nameof(model.ProjectTypeId), "اختر نوع مشروع صالحًا.");
+        // The building purchase lives on the «شراء و بيع» tab — the option stays on while the project has one.
+        if (model.Id != Guid.Empty && !model.IsBuySell && await _db.RealEstatePurchases.AnyAsync(x => x.ProjectId == model.Id, ct))
+            ModelState.AddModelError(nameof(model.IsBuySell), "لا يمكن إلغاء خيار «شراء و بيع» والمشروع عليه عقد شراء — احذف عقد الشراء أولًا.");
 
         if (!ModelState.IsValid) { model.HasHeroImage = model.HasHeroImage || imgData != null; model.Types = await ProjectTypesAsync(ct); return PartialView("_ProjectForm", model); }
 
@@ -325,6 +339,7 @@ public class ProjectsController : Controller
             var project = new Project
             {
                 Name = model.Name, Code = model.Code, ProjectTypeId = def!.Id, Type = def.BaseType, Location = model.Location,
+                IsBuySell = model.IsBuySell,
                 PlannedStartDate = model.PlannedStartDate, PlannedEndDate = model.PlannedEndDate,
                 Notes = model.Notes, HeroImageData = imgData, HeroImageContentType = imgType
             };
@@ -335,6 +350,7 @@ public class ProjectsController : Controller
             var p = await _db.Projects.FirstOrDefaultAsync(x => x.Id == model.Id, ct);
             if (p is null) return NotFound();
             p.Name = model.Name; p.Code = model.Code; p.ProjectTypeId = def!.Id; p.Type = def.BaseType; p.Location = model.Location;
+            p.IsBuySell = model.IsBuySell;
             p.PlannedStartDate = model.PlannedStartDate;
             p.PlannedEndDate = model.PlannedEndDate;
             p.Notes = model.Notes;
@@ -376,6 +392,13 @@ public class ProjectsController : Controller
         if (invoiceCount > 0)
         {
             TempData["ErrorMessage"] = $"لا يمكن حذف المشروع «{p.Name}» لارتباطه بفواتير مشتريات (عدد: {invoiceCount}). يجب حذف الفواتير المرتبطة أو نقلها لمشروع آخر أولًا.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        // سمسرة: the building purchase is a supplier obligation with its own payments — it is removed from its own section.
+        if (await _db.RealEstatePurchases.AnyAsync(x => x.ProjectId == id, ct))
+        {
+            TempData["ErrorMessage"] = $"لا يمكن حذف المشروع «{p.Name}» لارتباطه بعقد شراء العقار. احذف عقد الشراء أولًا (من تبويب «عقد الشراء»).";
             return RedirectToAction(nameof(Details), new { id });
         }
 

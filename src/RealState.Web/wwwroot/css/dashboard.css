@@ -1359,3 +1359,34 @@ kbd { font-family: inherit; font-size: 11px; padding: 2px 7px; border-radius: 6p
     .inv-alerts .al-qty::before, .inv-alerts .al-reorder::before { content: attr(data-label) ': '; color: var(--muted); font-weight: 400; }
     .inv-alerts tr[data-skip-search] { display: block; }
 }
+
+/* ---- الرواتب: salary sheets (Areas/HR/Views/Salaries) — a card per employee on phones ---- */
+.sal-month { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sal-month .form-control { max-width: 280px; }
+.sal-table .tag-down { color: var(--critical); font-weight: 700; }
+.sal-table .sal-net { font-weight: 800; color: var(--text-strong); }
+.sal-total { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: var(--surface-2); font-size: 15px; text-align: end; }
+.sal-total strong { font-size: 18px; color: var(--text-strong); }
+.sal-head-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.sal-head-grid > div { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); }
+.sal-head-grid .k { display: block; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+.sal-head-grid .v { font-weight: 700; }
+@media (max-width: 720px) {
+    .sal-table thead { display: none; }
+    .sal-table, .sal-table tbody, .sal-table tr, .sal-table td { display: block; width: 100%; }
+    .sal-table tbody tr { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--surface-1); }
+    .sal-table td { border: none !important; padding: 3px 0 !important; white-space: normal !important; }
+    .sal-table td[data-label]::before { content: attr(data-label); display: inline-block; min-width: 110px; font-size: 11.5px; color: var(--muted); }
+    .sal-table td.sal-name { font-weight: 700; font-size: 14px; }
+    .sal-table td.sal-actions { padding-top: 8px !important; display: flex; gap: 6px; flex-wrap: wrap; }
+    .sal-table td.sal-actions .btn-sm, .sal-table td.sal-actions form { flex: 1; justify-content: center; }
+    .sal-total { text-align: center; }
+    .sal-month .form-control { max-width: none; }
+}
+.sal-export { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 14px; }
+.sal-export-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 720px) { .sal-export-btns { width: 100%; } .sal-export-btns .btn-sm { flex: 1; justify-content: center; } }
+.sal-group-pick { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.sal-group-pick span { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.sal-group-pick .form-control { min-width: 240px; }
+@media (max-width: 720px) { .sal-group-pick { width: 100%; } .sal-group-pick .form-control { min-width: 0; flex: 1; } }

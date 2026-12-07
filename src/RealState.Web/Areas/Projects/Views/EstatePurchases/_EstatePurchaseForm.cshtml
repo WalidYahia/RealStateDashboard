@@ -1,0 +1,127 @@
+@model EstatePurchaseFormModel
+@{
+    var isEdit = Model.Id != Guid.Empty;
+    string Iso(DateTime? d) => d?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    string Amt(decimal? a) => a?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    var types = new[] { InstallmentType.DownPayment, InstallmentType.Installment };
+}
+@* «عقد شراء العقار» of a «شراء و بيع» project — schedule behaviour in wwwroot/js/estate-purchase.js (data-modal-init). *@
+<form id="appModalForm" class="sale-form" asp-area="Projects" asp-controller="EstatePurchases" asp-action="Form" method="post" data-modal-init="estatePurchaseInit">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="Id" />
+    <input type="hidden" asp-for="ProjectId" />
+
+    <p style="color:var(--muted);font-size:13px;margin:0 0 10px;">
+        <strong style="color:var(--text, inherit);">مشروع «@Model.ProjectName»</strong> —
+        قيمة العقد تُحمَّل على المورد وتُسجَّل مصروفًا على المشروع (مثل فاتورة المشتريات). يُسدَّد للمورد من صفحة رصيده؛ وجدول الدفعات هنا هو خطة السداد المتفق عليها.
+    </p>
+    @if (Model.Suppliers.Count == 0)
+    {
+        <div class="status-message" style="background:rgba(250,178,25,.12);border-color:var(--warning);color:var(--warning);">
+            لا يوجد موردون. أضف المورد (البائع) من صفحة الموردين أولًا.
+        </div>
+    }
+
+    <div class="form-grid form-grid-3">
+        @* Row 1: المورد · تاريخ الشراء · السعر *@
+        <div>
+            <label asp-for="SupplierId" class="form-label"></label>
+            <select asp-for="SupplierId" class="form-control" asp-items="Model.Suppliers"><option value="">— اختر المورد —</option></select>
+            <span asp-validation-for="SupplierId" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="PurchaseDate" class="form-label"></label>
+            <input asp-for="PurchaseDate" class="form-control" type="date" dir="ltr" />
+            <span asp-validation-for="PurchaseDate" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="TotalPrice" class="form-label"></label>
+            <input asp-for="TotalPrice" class="form-control" type="number" step="any" min="0" dir="ltr" />
+            <span asp-validation-for="TotalPrice" class="field-validation-error"></span>
+        </div>
+
+        @* Row 2: التفاصيل *@
+        <div class="full">
+            <label asp-for="Description" class="form-label"></label>
+            <textarea asp-for="Description" class="form-control" rows="2" maxlength="500" required placeholder="مثال: عمارة 5 أدوار — 10 شقق، شارع …"></textarea>
+            <span asp-validation-for="Description" class="field-validation-error"></span>
+        </div>
+
+        <div class="full sale-pay">
+            <div class="sale-pay-head">
+                <span class="sale-pay-title">جدول السداد للمورد — دفعات يدوية</span>
+                <button type="button" class="btn-sm" data-sched-add>➕ إضافة صف</button>
+            </div>
+            <div class="sched-scroll">
+                <div class="sched-head">
+                    @for (var h = 0; h < 2; h++) { <div class="sched-item"><span>#</span><span>النوع</span><span>تاريخ الاستحقاق</span><span>القيمة (ج.م)</span><span></span></div> }
+                </div>
+                <div class="sched-grid" data-sched-rows>
+                    @for (var i = 0; i < Math.Max(Model.ManualDates.Count, Model.ManualAmounts.Count); i++)
+                    {
+                        var d = i < Model.ManualDates.Count ? Model.ManualDates[i] : null;
+                        var a = i < Model.ManualAmounts.Count ? Model.ManualAmounts[i] : null;
+                        var t = (i < Model.ManualTypes.Count ? Model.ManualTypes[i] : null) ?? InstallmentType.Installment;
+                        <div class="sched-item">
+                            <span class="sched-no">@(i + 1)</span>
+                            <select name="ManualTypes" class="form-control">
+                                @foreach (var ty in types) { <option value="@((int)ty)" selected="@(ty == t)">@ty.Ar()</option> }
+                            </select>
+                            <input type="date" name="ManualDates" class="form-control" dir="ltr" value="@Iso(d)" required />
+                            <input type="number" name="ManualAmounts" class="form-control" dir="ltr" step="any" min="0.01" inputmode="decimal" value="@Amt(a)" placeholder="القيمة (ج.م)" required data-amt />
+                            <button type="button" class="btn-sm btn-danger" data-sched-del title="حذف الصف" aria-label="حذف الصف">✕</button>
+                        </div>
+                    }
+                </div>
+                <div class="sched-empty" data-sched-empty>لا توجد دفعات يدوية — أضف صفًا (مقدم / قسط).</div>
+            </div>
+
+            <div class="sale-auto-box">
+                <div class="sale-pay-title">تلقائي للمتبقي <span class="sched-tag">قسط</span></div>
+                <div class="sale-auto-grid">
+                    <div>
+                        <label class="form-label">المتبقي (ج.م)</label>
+                        <div class="sale-remaining" data-sched-remaining>0</div>
+                    </div>
+                    <div>
+                        <label asp-for="FirstInstallmentDate" class="form-label"></label>
+                        <input asp-for="FirstInstallmentDate" class="form-control" type="date" dir="ltr" />
+                    </div>
+                    <div>
+                        <label asp-for="InstallmentsCount" class="form-label"></label>
+                        <input asp-for="InstallmentsCount" class="form-control" type="number" min="0" max="600" dir="ltr" />
+                        <span asp-validation-for="InstallmentsCount" class="field-validation-error"></span>
+                    </div>
+                    <div>
+                        <label asp-for="Step" class="form-label"></label>
+                        <select asp-for="Step" class="form-control" asp-items="RealState.Web.ArabicLabels.InstallmentStepOptions(Model.Step)"></select>
+                    </div>
+                </div>
+
+                <div class="sched-scroll">
+                    <div class="sched-head">
+                        @for (var h = 0; h < 2; h++) { <div class="sched-item"><span>#</span><span>النوع</span><span>تاريخ الاستحقاق</span><span>القيمة (ج.م)</span><span></span></div> }
+                    </div>
+                    <div class="sched-grid" data-sched-auto></div>
+                    <div class="sched-empty" data-sched-auto-empty>لا توجد أقساط تلقائية — حدّد عدد الأقساط لتقسيط المتبقي.</div>
+                </div>
+            </div>
+
+            <div class="sched-foot"><span class="sched-total" data-sched-total></span></div>
+            @if (ViewData.ModelState.TryGetValue("ManualSchedule", out var schedState) && schedState.Errors.Count > 0)
+            {
+                <div class="field-validation-error">@foreach (var e in schedState.Errors) { <div>@e.ErrorMessage</div> }</div>
+            }
+        </div>
+
+        <div class="full">
+            <label asp-for="Notes" class="form-label"></label>
+            <input asp-for="Notes" class="form-control" />
+        </div>
+    </div>
+
+    <button type="submit" class="btn-primary" style="margin-top:12px;" disabled="@(Model.Suppliers.Count == 0)">
+        @(isEdit ? "💾 حفظ التعديلات" : "💾 تسجيل عقد الشراء وجدول السداد")
+    </button>
+</form>

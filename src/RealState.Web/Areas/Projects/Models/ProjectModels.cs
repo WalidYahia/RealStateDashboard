@@ -25,6 +25,10 @@ public class ProjectFormModel
     /// <summary>Active project-type definitions (from Settings) shown in the النوع dropdown.</summary>
     public List<SelectListItem> Types { get; set; } = new();
 
+    /// <summary>«شراء و بيع» (سمسرة): the property is bought from a supplier to resell its units.</summary>
+    [Display(Name = "شراء و بيع")]
+    public bool IsBuySell { get; set; }
+
     [Display(Name = "الموقع")]
     public string? Location { get; set; }
 
@@ -203,6 +207,9 @@ public class ProjectExpenseRow
     public Guid? PurchaseInvoiceId { get; set; }
     public RealState.Application.Enums.InvoicePaymentType? PaymentType { get; set; }
     public bool IsPurchaseInvoice => PurchaseInvoiceId.HasValue;
+
+    /// <summary>Set when the row is the project's building purchase («عقد شراء العقار» of a «شراء و بيع» project).</summary>
+    public bool IsEstatePurchase { get; set; }
 }
 
 // Start/end a stage on a chosen date (logged as a stage activity too).
@@ -218,6 +225,9 @@ public class StageStateModel
 public class ProjectListItem
 {
     public Guid Id { get; set; }
+    /// <summary>«شراء و بيع» — such a project has units whatever its type.</summary>
+    public bool IsBuySell { get; set; }
+    public bool HasUnits => Type != ProjectType.Land || IsBuySell;
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public ProjectType Type { get; set; }
@@ -254,6 +264,7 @@ public class ProjectsIndexVm
     public int Buildings { get; set; }
     public int Malls { get; set; }
     public int Lands { get; set; }
+    public int BuySell { get; set; }
     public int TotalUnits { get; set; }
     public int SoldUnits { get; set; }
     public int AvailableUnits { get; set; }
@@ -293,6 +304,57 @@ public class ProjectDetailsVm
     public int UnitsSold => Units.Count(u => u.Status == UnitStatus.Sold);
     public int UnitsAvailable => Units.Count(u => u.Status == UnitStatus.Available);
     public int UnitsNotReady => Units.Count(u => u.Status == UnitStatus.NotReady);
-    public bool HasUnits => Project.Type is ProjectType.Building or ProjectType.Mall;
+    /// <summary>Buildings and malls have units; a «شراء و بيع» project always does (its units are what it resells).</summary>
+    public bool HasUnits => Project.Type is ProjectType.Building or ProjectType.Mall || Project.IsBuySell;
     public bool HasDelay => DelayedStageNotes.Count > 0;
+
+    // ---- «شراء و بيع» (سمسرة): the building purchase (عقد شراء العقار) ----
+    public bool IsBuySell => Project.IsBuySell;
+    public RealEstatePurchase? Purchase { get; set; }
+    public string? PurchaseSupplierName { get; set; }
+    /// <summary>The agreed payment plan (due dates) — the supplier is paid from their account, like any purchase invoice.</summary>
+    public List<RealEstatePurchaseInstallment> PurchaseSchedule { get; set; } = new();
+}
+
+/// <summary>«عقد شراء العقار» form: supplier, date, price, and the schedule (hand-entered مقدم / قسط + auto for the rest).</summary>
+public class EstatePurchaseFormModel
+{
+    public Guid Id { get; set; }
+    public Guid ProjectId { get; set; }
+    public string ProjectName { get; set; } = string.Empty;
+
+    [Display(Name = "المورد (البائع)")]
+    public Guid? SupplierId { get; set; }
+
+    [DataType(DataType.Date)][Display(Name = "تاريخ الشراء")]
+    public DateTime PurchaseDate { get; set; } = ClientTime.Today;
+
+    [Required(ErrorMessage = "التفاصيل مطلوبة")]
+    [StringLength(500, ErrorMessage = "التفاصيل أطول من 500 حرف")]
+    [Display(Name = "التفاصيل")]
+    public string? Description { get; set; }
+
+    [Range(0.01, 999999999999, ErrorMessage = "أدخل سعرًا أكبر من صفر")]
+    [Display(Name = "سعر الشراء الإجمالي (ج.م)")]
+    public decimal TotalPrice { get; set; }
+
+    // Hand-entered payments (parallel lists, like the sale contract form).
+    public List<InstallmentType?> ManualTypes { get; set; } = new();
+    public List<DateTime?> ManualDates { get; set; } = new();
+    public List<decimal?> ManualAmounts { get; set; } = new();
+
+    [Range(0, 600, ErrorMessage = "عدد الأقساط بين 0 و600")]
+    [Display(Name = "عدد الأقساط")]
+    public int InstallmentsCount { get; set; }
+
+    [DataType(DataType.Date)][Display(Name = "تاريخ أول قسط")]
+    public DateTime FirstInstallmentDate { get; set; } = ClientTime.Today.AddMonths(1);
+
+    [Display(Name = "كل")]
+    public InstallmentStep Step { get; set; } = InstallmentStep.Monthly;
+
+    [Display(Name = "ملاحظات")]
+    public string? Notes { get; set; }
+
+    public List<SelectListItem> Suppliers { get; set; } = new();
 }

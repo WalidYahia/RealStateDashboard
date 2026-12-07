@@ -17,6 +17,16 @@ public interface IReportTemplateService
     /// <summary>The rendered PNG bytes of the active template (cached), or null when there is none.</summary>
     Task<byte[]?> GetActiveBackgroundAsync(CancellationToken ct = default);
 
+    /// <summary>The header / footer bands of the active template (mm from the top / bottom of the A4 page) that report content must keep clear of.</summary>
+    Task<ReportSafeArea> GetSafeAreaAsync(CancellationToken ct = default);
+
     /// <summary>Validates and stores a new template, making it the active one. Existing template kept on failure.</summary>
     Task<(bool Ok, string? Error)> UploadAsync(IFormFile? file, CancellationToken ct = default);
+}
+
+/// <summary>Space reserved at the top and bottom of every printed page for the letterhead, in millimetres.</summary>
+public sealed record ReportSafeArea(double TopMm, double BottomMm)
+{
+    /// <summary>Used when the template can't be measured.</summary>
+    public static readonly ReportSafeArea Default = new(40, 40);
 }

@@ -93,6 +93,16 @@
                     <span asp-validation-for="RewardId" class="field-validation-error"></span>
                     @if (Model.RewardOptions.Count == 0) { <span style="color:var(--muted);font-size:12px;">لا توجد مكافآت نقدية مطابقة.</span> }
                 </div>
+                <div class="txn-salary full" style="display:none;">
+                    <label asp-for="SalarySheetId" class="form-label"></label>
+                    <select asp-for="SalarySheetId" class="form-control" onchange="txnPickAmount(this)">
+                        <option value="">— اختر رواتب الشهر —</option>
+                        @foreach (var o in Model.SalaryOptions) { <option value="@o.Value">@o.Text</option> }
+                    </select>
+                    <span asp-validation-for="SalarySheetId" class="field-validation-error"></span>
+                    @if (Model.SalaryOptions.Count == 0) { <span style="color:var(--muted);font-size:12px;">لا توجد رواتب محفوظة لم تُصرف — أضفها من صفحة الرواتب.</span> }
+                    else { <small style="display:block;margin-top:4px;color:var(--muted);font-size:12px;">يُصرف إجمالي الشهر بالكامل، ويتحول كشفه إلى «تم الصرف».</small> }
+                </div>
             }
         }
     </div>

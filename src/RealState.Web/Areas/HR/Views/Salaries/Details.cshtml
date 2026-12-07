@@ -1,0 +1,104 @@
+@model SalarySheetDetailsVm
+@{
+    var s = Model.Sheet;
+    ViewData["Title"] = $"رواتب شهر {Model.Label}";
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+    var paid = s.Status == DisbursementStatus.Disbursed;
+}
+<div class="page-head">
+    <div>
+        <h1>رواتب شهر @Model.Label</h1>
+        <p style="color:var(--muted);margin:2px 0 0;">الفترة: @AppCulture.Day(s.PeriodFrom) — @AppCulture.Day(s.PeriodTo)</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a class="btn-sm" asp-action="Index">رجوع للقائمة</a>
+        @if (!paid && User.Can(PermissionNames.SalariesEdit)) { <a class="btn-sm" asp-action="Edit" asp-route-id="@s.Id">✏️ تعديل</a> }
+        @if (!paid && User.Can(PermissionNames.SalariesDelete))
+        {
+            <form asp-action="Delete" asp-route-id="@s.Id" method="post" data-confirm="حذف كشف رواتب شهر @Model.Label؟ يُعكس قيد استحقاقه وتعود أقساط السلف والمكافآت المرتبطة." data-danger>
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn-sm btn-danger">🗑 حذف</button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (TempData["StatusMessage"] is string status) { <div class="status-message">@status</div> }
+
+@* Print / Excel — the same options for both: the table's current «ترتيب حسب» and «التجميع»
+   (by department / by الموقع والفرع — a block with its subtotal each, sorted within it). *@
+<form method="get" target="_blank" class="card-tile sal-export">
+    <input type="hidden" name="id" value="@s.Id" />
+    <input type="hidden" name="sort" value="@SalaryDepartments.SortValue(Model.Sort)" />
+    <label class="sal-group-pick">
+        <span>التجميع</span>
+        <select name="group" class="form-control">
+            <option value="">بدون تجميع</option>
+            <option value="dept">حسب القسم (إجمالي لكل قسم)</option>
+            <option value="branch">حسب المواقع والفروع (إجمالي لكل موقع)</option>
+        </select>
+    </label>
+    <div class="sal-export-btns">
+        <button type="submit" class="btn-sm" formaction="@Url.Action("PrintDetailed")">🖨 طباعة تفصيلية</button>
+        <button type="submit" class="btn-sm" formaction="@Url.Action("Print")">🖨 طباعة</button>
+        @* The file downloads in place — no preloader (it would wait for a page that never comes). *@
+        <button type="submit" class="btn-sm" formaction="@Url.Action("Excel")" formtarget="_self" name="detailed" value="true" data-no-loader>📊 Excel تفصيلي</button>
+        <button type="submit" class="btn-sm" formaction="@Url.Action("Excel")" formtarget="_self" name="detailed" value="false" data-no-loader>📊 Excel</button>
+    </div>
+</form>
+
+<div class="sal-head-grid">
+    <div><span class="k">عدد الموظفين</span><span class="v">@Model.Lines.Count</span></div>
+    <div><span class="k">إجمالي الرواتب المستحقة</span><span class="v">@N(s.Total) ج.م</span></div>
+    <div>
+        <span class="k">الحالة</span>
+        @if (paid) { <span class="badge-state state-on">تم الصرف</span> }
+        else { <span class="badge-role">لم يُصرف</span> }
+    </div>
+    <div>
+        <span class="k">الصرف</span>
+        @if (paid)
+        {
+            <span class="v">@(s.PaidAt is DateTime p ? AppCulture.Day(p) : "—")@(Model.PaymentSerial is long n ? $" · مصروف رقم {n:D4}" : "")@(Model.PaymentSafe is string safe ? $" · {safe}" : "")</span>
+        }
+        else { <span class="v" style="font-weight:400;color:var(--muted);">من صفحة المصروفات (البند: رواتب)</span> }
+    </div>
+</div>
+
+<div class="card-tile">
+    <div class="card-head">
+        <h3>الموظفون (@Model.Lines.Count)</h3>
+        <form method="get" asp-action="Details" class="sal-group-pick" data-no-loader>
+            <input type="hidden" name="id" value="@s.Id" />
+            <span>ترتيب حسب</span>
+            <select name="sort" class="form-control" style="min-width:150px;" onchange="this.form.submit()"
+                    asp-items="SalaryDepartments.SortOptions(Model.Sort)"></select>
+        </form>
+    </div>
+    <table class="rs-table sal-table">
+        <thead><tr><th>الكود</th><th>الاسم</th><th>القسم</th><th>الموقع</th><th>الراتب الأساسي</th><th>الحوافز والعمولات</th><th>إضافات</th><th>استقطاعات</th><th>سداد سلفة</th><th>الراتب المستحق</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var l in Model.Lines)
+        {
+            <tr>
+                <td data-label="الكود" dir="ltr" style="text-align:right;">@l.EmployeeCode</td>
+                <td data-label="الاسم" class="sal-name">@l.EmployeeName</td>
+                <td data-label="القسم">@(l.Department ?? "—")</td>
+                    <td data-label="الموقع">@(l.Branch ?? "—")</td>
+                <td data-label="الراتب الأساسي">@N(l.BasicSalary)</td>
+                <td data-label="الحوافز والعمولات">@N(l.Incentives)</td>
+                <td data-label="إضافات" class="tag-up">@N(l.Additions)</td>
+                <td data-label="استقطاعات" class="tag-down">@N(l.Deductions)</td>
+                <td data-label="سداد سلفة" class="tag-down">@N(l.AdvanceRepayment)</td>
+                <td data-label="الراتب المستحق" class="sal-net">@N(l.NetSalary)</td>
+                <td class="sal-actions" style="white-space:nowrap;">
+                    <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("LineDetails", new { id = l.Id })', 'تفاصيل راتب @l.EmployeeName')">التفاصيل</button>
+                    <a class="btn-sm" asp-action="PrintLine" asp-route-id="@l.Id" target="_blank" title="طباعة تفاصيل راتب الموظف">🖨 طباعة</a>
+                </td>
+            </tr>
+        }
+        @if (Model.Lines.Count == 0) { <tr><td colspan="11" style="color:var(--muted)">لا توجد بنود.</td></tr> }
+        </tbody>
+    </table>
+    <div class="sal-total">إجمالي الرواتب المستحقة: <strong>@N(s.Total) ج.م</strong></div>
+</div>

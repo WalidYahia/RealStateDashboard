@@ -86,6 +86,10 @@
                     {
                         <a asp-controller="Orders" asp-action="Details" asp-route-id="@r.Id" style="color:var(--series-1);text-decoration:none;font-weight:600;">@r.Source</a>
                     }
+                    else if (r.Kind == SupplierLedgerKind.EstatePurchase && User.Can(PermissionNames.ProjectsView))
+                    {
+                        <a href="@Url.Action("Details", "Projects", new { area = "Projects", id = r.Id })#purchase" style="color:var(--series-1);text-decoration:none;font-weight:600;">@r.Source</a>
+                    }
                     else if (r.Kind == SupplierLedgerKind.Return && User.Can(PermissionNames.PurchaseReturnsView))
                     {
                         <a asp-controller="PurchaseReturns" asp-action="Details" asp-route-id="@r.Id" style="color:var(--series-1);text-decoration:none;font-weight:600;">@r.Source</a>

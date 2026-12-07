@@ -48,6 +48,8 @@ public class RewardsController : Controller
         if (r is null) return NotFound();
         if (r.Status == PayStatus.Paid)
             return Content("<div style=\"padding:18px;color:var(--warning);text-align:center;\">لا يمكن تعديل مكافأة تم صرفها.</div>", "text/html");
+        if (r.SalarySheetId is not null)
+            return Content($"<div style=\"padding:18px;color:var(--warning);text-align:center;\">{SheetLockMessage}</div>", "text/html");
         return PartialView("_RewardForm", await FillAsync(new RewardFormModel
         {
             Id = r.Id, Date = r.Date, EmployeeId = r.EmployeeId, Amount = r.Amount, PayVia = r.PayVia, Notes = r.Notes
@@ -66,6 +68,7 @@ public class RewardsController : Controller
             var r = await _db.Rewards.FirstOrDefaultAsync(x => x.Id == model.Id, ct);
             if (r is null) return NotFound();
             if (r.Status == PayStatus.Paid) return Json(new { ok = false, error = "لا يمكن تعديل مكافأة تم صرفها." });
+            if (r.SalarySheetId is not null) return Json(new { ok = false, error = SheetLockMessage });
             r.Date = model.Date; r.EmployeeId = model.EmployeeId!.Value; r.Amount = model.Amount; r.PayVia = model.PayVia; r.Notes = model.Notes;
             await _db.SaveChangesAsync(ct);
             TempData["StatusMessage"] = $"تم تحديث المكافأة RWD-{r.Number:D4}.";
@@ -96,11 +99,14 @@ public class RewardsController : Controller
         var r = await _db.Rewards.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (r is null) return NotFound();
         if (r.Status == PayStatus.Paid) { TempData["ErrorMessage"] = "لا يمكن حذف مكافأة تم صرفها."; return RedirectToAction(nameof(Index)); }
+        if (r.SalarySheetId is not null) { TempData["ErrorMessage"] = SheetLockMessage; return RedirectToAction(nameof(Index)); }
         _db.Rewards.Remove(r);
         await _db.SaveChangesAsync(ct);
         TempData["StatusMessage"] = $"تم حذف المكافأة RWD-{r.Number:D4}.";
         return RedirectToAction(nameof(Index));
     }
+
+    private const string SheetLockMessage = "هذه المكافأة مدرجة في كشف رواتب — تُصرف معه، وتُعدَّل من صفحة الرواتب (تعديل الكشف أو حذفه).";
 
     // Mark a salary reward as paid/unpaid (no cash movement — cash rewards are paid from Expenses).
     [HttpPost]
@@ -109,6 +115,12 @@ public class RewardsController : Controller
     public async Task<IActionResult> TogglePaid(Guid id, CancellationToken ct)
     {
         var r = await _db.Rewards.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (r is not null && r.SalarySheetId is not null)
+        {
+            // Included in a month's salary sheet — paid / un-paid with it.
+            TempData["ErrorMessage"] = SheetLockMessage;
+            return RedirectToAction(nameof(Index));
+        }
         if (r is not null && r.PayVia == RewardPayVia.Salary)
         {
             r.Status = r.Status == PayStatus.Paid ? PayStatus.NotPaid : PayStatus.Paid;

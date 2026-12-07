@@ -65,7 +65,7 @@ public static class NavigationCatalog
 
     public static readonly IReadOnlyList<NavModule> Modules = new NavModule[]
     {
-        new("home",       "الرئيسية",            "لوحة التحكم ومهامي وحسابي",                          "home",      0),
+        new("home",       "التحكم والمهام",      "لوحة التحكم ومهامي وحسابي",                          "dashboard", 0),
         new("projects",   "المشاريع",            "المشاريع ووحداتها ومراحل التنفيذ",                    "building",  10),
         new("sales",      "العملاء والمبيعات",   "العقود والتحصيلات وفواتير المبيعات والعملاء",         "handshake", 20),
         new("purchasing", "المشتريات والموردون", "الموردون وأوامر التوريد وفواتير ومرتجعات المشتريات", "cart",      30),
@@ -95,7 +95,7 @@ public static class NavigationCatalog
 
     public static readonly IReadOnlyList<NavPage> Pages = new NavPage[]
     {
-        // ---- الرئيسية ----
+        // ---- التحكم والمهام ----
         new("dashboard", "لوحة التحكم", "المؤشرات والرسوم والتنبيهات", "dashboard", "home", "", "Dashboard", "Index", P(DashboardView)),
         new("my-tasks", "مهامي", "المهام المسندة إليّ ومنّي", "tasks", "home", "Tasks", "Tasks", "Mine", Everyone),
         new("tasks", "قائمة المهام", "كل المهام وإسنادها ومتابعتها", "list-checks", "home", "Tasks", "Tasks", "Index", P(TasksView)),
@@ -123,6 +123,7 @@ public static class NavigationCatalog
         new("suppliers", "الموردون", "بيانات الموردين وكشوف الحساب والسداد", "truck", "purchasing", "Suppliers", "Suppliers", "Index", P(SuppliersView)),
         new("contractors", "المقاولون", "المقاولون وكشوف حساباتهم", "hardhat", "contracting", "Contracting", "Contractors", "Index", P(ContractingView)),
         new("work-orders", "أوامر الشغل", "أوامر الشغل والتنفيذ والسداد", "clipboard", "contracting", "Contracting", "WorkOrders", "Index", P(ContractingView)),
+        new("contractor-classifications", "تصنيفات المقاولين", "تخصصات المقاولين: نجار مسلح، نقاشة …", "tag", "contracting", "Contracting", "ContractorClassifications", "Index", P(ContractingView)),
         new("purchase-orders", "أوامر التوريد", "طلبات الأصناف قبل الفوترة", "clipboard", "purchasing", "Suppliers", "Orders", "Index", P(SuppliersView)),
         new("purchase-invoices", "فواتير المشتريات", "فواتير الموردين والاستلام والسداد", "receipt", "purchasing", "Suppliers", "PurchaseInvoices", "Index", P(PurchaseInvoicesView)),
         new("purchase-returns", "مرتجعات المشتريات", "رد أصناف للموردين واسترداد النقدية", "undo", "purchasing", "Suppliers", "PurchaseReturns", "Index", P(PurchaseReturnsView)),
@@ -178,6 +179,7 @@ public static class NavigationCatalog
         new("attendance", "الحضور والانصراف", "حضور الموظفين وساعات العمل", "user-check", "hr", "Hr", "Attendance", "Index", P(HrView)),
         new("employee-report", "تقرير الموظف الشهري", "كل حركات الموظف خلال الشهر", "file", "hr", "Hr", "EmployeeReport", "Index", P(HrView)),
         new("employee-variables", "متغيرات الموظفين", "خصم، جزاء، بونص، مأمورية …", "sliders", "hr", "Hr", "EmployeeVariables", "Index", P(HrView)),
+        new("salaries", "الرواتب", "كشوف الرواتب الشهرية وصرفها", "banknote", "hr", "Hr", "Salaries", "Index", P(SalariesView)),
 
         // ---- التقارير ----
         new("daily-report", "التقرير اليومي", "حركة اليوم في كل الأقسام", "calendar", "reports", "Reports", "Reports", "Daily", P(ReportsView)),

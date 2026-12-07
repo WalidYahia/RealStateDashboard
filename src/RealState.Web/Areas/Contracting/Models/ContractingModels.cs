@@ -23,6 +23,20 @@ public class ContractorFormModel
 
     [Display(Name = "ملاحظات")]
     public string? Notes { get; set; }
+
+    [Required(ErrorMessage = "اختر تصنيف المقاول")]
+    [Display(Name = "التصنيف")]
+    public Guid? ClassificationId { get; set; }
+
+    public List<SelectListItem> Classifications { get; set; } = new();
+}
+
+/// <summary>Contractors list + its classification filter.</summary>
+public class ContractorListVm
+{
+    public List<Contractor> Contractors { get; set; } = new();
+    public Guid? ClassificationId { get; set; }
+    public List<SelectListItem> Classifications { get; set; } = new();
 }
 
 // ---------- Work order create/edit ----------

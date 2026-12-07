@@ -13,7 +13,8 @@
     var canUnits = User.Can(PermissionNames.ProjectsUnits);
     var expenses = Model.Expenses.OrderBy(e => e.Date).ToList();
     var bySource = expenses
-        .GroupBy(e => e.IsPurchaseInvoice ? "فواتير المشتريات (" + e.PaymentType!.Value.Ar() + ")" : e.Source.Ar())
+        .GroupBy(e => e.IsEstatePurchase ? "عقد شراء العقار"
+            : e.IsPurchaseInvoice ? "فواتير المشتريات (" + e.PaymentType!.Value.Ar() + ")" : e.Source.Ar())
         .Select(g => new { Label = g.Key, Count = g.Count(), Total = g.Sum(x => x.Amount) })
         .OrderByDescending(x => x.Total).ToList();
     var i = 1;
@@ -41,7 +42,7 @@
     <table class="kv">
         <tr><th>الاسم</th><td>@p.Name</td></tr>
         <tr><th>الكود</th><td>@p.Code</td></tr>
-        <tr><th>النوع</th><td>@Model.TypeName</td></tr>
+        <tr><th>النوع</th><td>@Model.TypeName@(p.IsBuySell ? " — شراء و بيع" : "")</td></tr>
         <tr><th>الموقع</th><td>@(string.IsNullOrEmpty(p.Location) ? "—" : p.Location)</td></tr>
         <tr><th>البداية (مخطط / فعلي)</th><td>@D(p.PlannedStartDate) / @D(p.ActualStartDate) @(Delayed(p.PlannedStartDate, p.ActualStartDate) ? "— تأخر البدء" : "")</td></tr>
         <tr><th>النهاية (مخطط / فعلي)</th><td>@D(p.PlannedEndDate) / @D(p.ActualEndDate) @(Delayed(p.PlannedEndDate, p.ActualEndDate) ? "— تأخر الانتهاء" : "")</td></tr>
@@ -57,6 +58,34 @@
         }
         <tr><th>ملاحظات</th><td>@(string.IsNullOrEmpty(p.Notes) ? "—" : p.Notes)</td></tr>
     </table>
+
+    @if (Model.Purchase is { } pu)
+    {
+        <h2>عقد شراء العقار</h2>
+        <table class="kv">
+            <tr><th>التفاصيل</th><td style="white-space:pre-line;">@pu.Description</td></tr>
+            <tr><th>المورد (البائع)</th><td>@(Model.PurchaseSupplierName ?? "—")</td></tr>
+            <tr><th>تاريخ الشراء</th><td>@RealState.Web.AppCulture.Day(pu.PurchaseDate)</td></tr>
+            <tr><th>سعر الشراء</th><td>@N(pu.TotalPrice) ج.م</td></tr>
+            @if (!string.IsNullOrWhiteSpace(pu.Notes)) { <tr><th>ملاحظات</th><td>@pu.Notes</td></tr> }
+        </table>
+        <h3>خطة السداد المتفق عليها (@Model.PurchaseSchedule.Count)</h3>
+        <table>
+            <thead><tr><th>#</th><th>الدفعة</th><th>تاريخ الاستحقاق</th><th>القيمة</th></tr></thead>
+            <tbody>
+            @{ i = 1; }
+            @foreach (var inst in Model.PurchaseSchedule)
+            {
+                <tr><td>@(i++)</td><td>@inst.Type.Ar() @inst.Number</td><td>@RealState.Web.AppCulture.Day(inst.DueDate)</td><td>@N(inst.Amount)</td></tr>
+            }
+            @if (Model.PurchaseSchedule.Count == 0) { <tr><td colspan="4" class="muted">لا توجد دفعات.</td></tr> }
+            </tbody>
+            @if (Model.PurchaseSchedule.Count > 0)
+            {
+                <tfoot><tr><th colspan="3" style="text-align:start;">الإجمالي</th><th>@N(Model.PurchaseSchedule.Sum(x => x.Amount))</th></tr></tfoot>
+            }
+        </table>
+    }
 
     @if (Model.DelayedStageNotes.Count > 0)
     {
@@ -142,10 +171,10 @@
             {
                 <tr>
                     <td>@(i++)</td>
-                    <td dir="ltr">@(e.IsPurchaseInvoice ? "PI-" + e.Serial : e.Serial.ToString("D4"))</td>
+                    <td dir="ltr">@(e.IsEstatePurchase ? "—" : e.IsPurchaseInvoice ? "PI-" + e.Serial : e.Serial.ToString("D4"))</td>
                     <td>@D(e.Date)</td>
                     <td>@e.Description</td>
-                    <td>@(e.IsPurchaseInvoice ? "فاتورة مشتريات — " + e.PaymentType!.Value.Ar() : e.Source.Ar())</td>
+                    <td>@(e.IsEstatePurchase ? "عقد شراء عقار" : e.IsPurchaseInvoice ? "فاتورة مشتريات — " + e.PaymentType!.Value.Ar() : e.Source.Ar())</td>
                     <td>@N(e.Amount)</td>
                 </tr>
             }

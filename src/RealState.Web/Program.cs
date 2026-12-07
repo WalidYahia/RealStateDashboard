@@ -15,6 +15,18 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Server secrets (Firebase key, Google Maps key, mobile JWT key) live in appsettings.Secrets.json: kept out of git but
+// published with the app. It goes right after appsettings.{Environment}.json, so user secrets, environment variables
+// and Azure App settings still override it.
+{
+    var sources = builder.Configuration.Sources;
+    var after = sources.Select((s, i) => (s, i))
+        .LastOrDefault(x => x.s is Microsoft.Extensions.Configuration.Json.JsonConfigurationSource j && j.Path?.StartsWith("appsettings", StringComparison.OrdinalIgnoreCase) == true).i;
+    var secrets = new Microsoft.Extensions.Configuration.Json.JsonConfigurationSource { Path = "appsettings.Secrets.json", Optional = true, ReloadOnChange = true };
+    secrets.ResolveFileProvider();
+    sources.Insert(after + 1, secrets);
+}
+
 // Serilog: console + rolling file, configured from appsettings.
 builder.Host.UseSerilog((context, services, config) => config
     .ReadFrom.Configuration(context.Configuration)
@@ -64,12 +76,20 @@ builder.Services.ConfigureApplicationCookie(options =>
     };
 });
 
+// Mobile app API (/api/mobile/…): bearer tokens alongside the web cookie — API controllers opt in to this scheme.
+var mobileJwtKey = RealState.Web.Api.Mobile.MobileAuth.LoadSigningKey(builder.Configuration, builder.Environment);
+builder.Services.AddSingleton(mobileJwtKey);
+builder.Services.AddAuthentication()
+    .AddJwtBearer(RealState.Web.Api.Mobile.MobileAuth.Scheme, o => RealState.Web.Api.Mobile.MobileAuth.Configure(o, mobileJwtKey));
+
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient(); // PlaceSearchController (Google Places)
 builder.Services.AddScoped<RealState.Web.Services.Reports.IReportTemplateService, RealState.Web.Services.Reports.ReportTemplateService>();
 builder.Services.AddScoped<RealState.Web.Services.ITxnCategoryService, RealState.Web.Services.TxnCategoryService>();
 builder.Services.AddScoped<RealState.Web.Services.IStartupPageService, RealState.Web.Services.StartupPageService>();
+builder.Services.AddScoped<RealState.Web.Areas.Tasks.TaskNotifications>();   // task assigned / status changed → in-app + push
 // Role-oriented workspace navigation (permission-driven modules/pages/actions, KPIs on module workspaces).
 builder.Services.AddScoped<RealState.Web.Navigation.INavigationService, RealState.Web.Navigation.NavigationService>();
 builder.Services.AddScoped<RealState.Web.Navigation.IWorkspaceKpiService, RealState.Web.Navigation.WorkspaceKpiService>();

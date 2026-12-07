@@ -31,19 +31,36 @@ public class ContractorsController : Controller
 
     private bool Can(string permission) => User.HasClaim("permission", permission);
 
-    public async Task<IActionResult> Index(CancellationToken ct)
-        => View(await _db.Contractors.OrderBy(c => c.Name).ToListAsync(ct));
+    public async Task<IActionResult> Index(Guid? classificationId, CancellationToken ct)
+    {
+        await ContractorClassifications.EnsureDefaultAsync(_db, ct);
+        var q = _db.Contractors.Include(c => c.Classification).AsQueryable();
+        if (classificationId is Guid cls) q = q.Where(c => c.ClassificationId == cls);
+        return View(new ContractorListVm
+        {
+            Contractors = await q.OrderBy(c => c.Name).ToListAsync(ct),
+            ClassificationId = classificationId,
+            Classifications = await ContractorClassifications.OptionsAsync(_db, classificationId, ct)
+        });
+    }
 
     [HttpGet]
     public async Task<IActionResult> Form(Guid? id, CancellationToken ct)
     {
         if (!Can(id is null ? PermissionNames.ContractingCreate : PermissionNames.ContractingEdit)) return Forbid();
-        if (id is null) return PartialView("_ContractorForm", new ContractorFormModel());
+        var general = await ContractorClassifications.EnsureDefaultAsync(_db, ct);
+        if (id is null)
+        {
+            var m = new ContractorFormModel { ClassificationId = general.Id };
+            m.Classifications = await ContractorClassifications.OptionsAsync(_db, m.ClassificationId, ct);
+            return PartialView("_ContractorForm", m);
+        }
         var c = await _db.Contractors.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (c is null) return NotFound();
         return PartialView("_ContractorForm", new ContractorFormModel
         {
-            Id = c.Id, Name = c.Name, Phone = c.Phone ?? "", Email = c.Email, Notes = c.Notes
+            Id = c.Id, Name = c.Name, Phone = c.Phone ?? "", Email = c.Email, Notes = c.Notes, ClassificationId = c.ClassificationId,
+            Classifications = await ContractorClassifications.OptionsAsync(_db, c.ClassificationId, ct)
         });
     }
 
@@ -54,15 +71,25 @@ public class ContractorsController : Controller
         if (!Can(model.Id == Guid.Empty ? PermissionNames.ContractingCreate : PermissionNames.ContractingEdit)) return Forbid();
         if (await _db.Contractors.AnyAsync(c => c.Id != model.Id && c.Phone == model.Phone, ct))
             ModelState.AddModelError(nameof(model.Phone), "رقم الهاتف مستخدم بالفعل.");
-        if (!ModelState.IsValid) return PartialView("_ContractorForm", model);
+        if (model.ClassificationId is Guid cls && !await _db.ContractorClassifications.AnyAsync(c => c.Id == cls, ct))
+            ModelState.AddModelError(nameof(model.ClassificationId), "اختر تصنيفًا صالحًا.");
+        if (!ModelState.IsValid)
+        {
+            model.Classifications = await ContractorClassifications.OptionsAsync(_db, model.ClassificationId, ct);
+            return PartialView("_ContractorForm", model);
+        }
 
         if (model.Id == Guid.Empty)
-            _db.Contractors.Add(new Contractor { Name = model.Name, Phone = model.Phone, Email = model.Email, Notes = model.Notes });
+            _db.Contractors.Add(new Contractor
+            {
+                Name = model.Name, Phone = model.Phone, Email = model.Email, Notes = model.Notes, ClassificationId = model.ClassificationId
+            });
         else
         {
             var c = await _db.Contractors.FirstOrDefaultAsync(x => x.Id == model.Id, ct);
             if (c is null) return NotFound();
             c.Name = model.Name; c.Phone = model.Phone; c.Email = model.Email; c.Notes = model.Notes;
+            c.ClassificationId = model.ClassificationId;
         }
         await _db.SaveChangesAsync(ct);
         TempData["StatusMessage"] = $"تم حفظ المقاول «{model.Name}».";

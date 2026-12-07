@@ -17,6 +17,7 @@ public static class DependencyInjection
         services.AddScoped<Accounting.IOpeningBalanceService, Accounting.OpeningBalanceService>();
         services.AddScoped<Inventory.IInventoryEngine, Inventory.InventoryEngine>();
         services.AddScoped<Activity.IActivityLogger, Activity.ActivityLogger>();
+        services.AddScoped<Notifications.IUserNotifier, Notifications.UserNotifier>();
         return services;
     }
 }

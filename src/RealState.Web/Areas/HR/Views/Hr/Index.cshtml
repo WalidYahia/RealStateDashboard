@@ -101,7 +101,7 @@
             @if (canManage) { <button type="button" class="btn-new-tenant" onclick="appOpenModal('@Url.Action("BranchForm")', 'موقع / فرع جديد')">➕ موقع / فرع</button> }
         </div>
         <table class="rs-table">
-            <thead><tr><th>الكود</th><th>الاسم</th><th>الهاتف</th><th>الموظفون</th><th></th></tr></thead>
+            <thead><tr><th>الكود</th><th>الاسم</th><th>الهاتف</th><th>الموقع الجغرافي</th><th>الموظفون</th><th></th></tr></thead>
             <tbody>
             @foreach (var b in Model.Branches)
             {
@@ -109,6 +109,14 @@
                     <td dir="ltr" style="text-align:right;">@b.Code</td>
                     <td>@b.Name @if (b.IsDefault) { <span class="badge-state state-on" style="font-size:11px;">افتراضي</span> }</td>
                     <td dir="ltr" style="text-align:right;">@(string.IsNullOrEmpty(b.Phone) ? "—" : b.Phone)</td>
+                    <td dir="ltr" style="text-align:right;">
+                        @if (b.Latitude is double bLat && b.Longitude is double bLng)
+                        {
+                            var inv = System.Globalization.CultureInfo.InvariantCulture;
+                            <a href="https://www.google.com/maps?q=@(bLat.ToString(inv)),@(bLng.ToString(inv))" target="_blank" rel="noopener" style="color:var(--series-1);text-decoration:none;">@bLat.ToString("0.######", inv), @bLng.ToString("0.######", inv) ↗</a>
+                        }
+                        else { <span style="color:var(--muted);">غير محدد</span> }
+                    </td>
                     <td>@Model.BranchEmployees.GetValueOrDefault(b.Id)</td>
                     <td style="white-space:nowrap;">
                         @if (canManage)
@@ -122,7 +130,7 @@
                     </td>
                 </tr>
             }
-            @if (Model.Branches.Count == 0) { <tr><td colspan="5" style="color:var(--muted)">لا توجد مواقع.</td></tr> }
+            @if (Model.Branches.Count == 0) { <tr><td colspan="6" style="color:var(--muted)">لا توجد مواقع.</td></tr> }
             </tbody>
         </table>
     </div>
@@ -259,4 +267,7 @@
             showHrTab((location.hash || '').replace('#', ''));
         });
     </script>
+    <link rel="stylesheet" href="~/lib/leaflet/leaflet.css" />
+    <script src="~/lib/leaflet/leaflet.js"></script>
+    <script src="~/js/geo-zone.js" asp-append-version="true"></script>
 }

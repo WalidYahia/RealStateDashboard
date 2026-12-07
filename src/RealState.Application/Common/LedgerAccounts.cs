@@ -28,6 +28,9 @@ public static class LedgerAccounts
     /// <summary>Goods Received Not Invoiced — the liability credited when stock is received before the supplier invoice.</summary>
     public const string GoodsReceivedNotInvoiced = "2300";
 
+    /// <summary>رواتب مستحقة الدفع — credited when a month's salary sheet is saved (accrued), cleared when it's paid.</summary>
+    public const string SalariesPayable = "2400";
+
     // --- group parents that user-defined categories (بنود) hang under ---
     public const string RevenueGroup = "4000";
     public const string ExpensesGroup = "5000";
@@ -78,6 +81,7 @@ public static class LedgerAccounts
         new(AccountsPayable, "الموردون (ذمم دائنة)", AccountType.Liability, "2000", false),
         new(ContractorsPayable, "المقاولون (ذمم دائنة)", AccountType.Liability, "2000", false),
         new(GoodsReceivedNotInvoiced, "بضاعة واردة لم تُفوتر", AccountType.Liability, "2000", true),
+        new(SalariesPayable, "رواتب مستحقة الدفع", AccountType.Liability, "2000", true),
 
         // Equity
         new("3000", "حقوق الملكية", AccountType.Equity, null, false),

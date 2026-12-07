@@ -274,6 +274,7 @@ public static class ArabicLabels
         TxnSource.SupplierAccount => "حساب مورد",
         TxnSource.ContractorAccount => "حساب مقاول",
         TxnSource.ContractCancelRefund => "رد مستحقات عقد مفسوخ",
+        TxnSource.SalaryPayment => "صرف رواتب",
         _ => s.ToString()
     };
 
@@ -424,7 +425,12 @@ public static class ArabicLabels
     public static List<SelectListItem> HrVariableEffectOptions(HrVariableEffect? s = null) => Options<HrVariableEffect>(Ar, s);
 
     public static string Ar(this AttendanceDirection d) => d == AttendanceDirection.Out ? "انصراف" : "حضور";
-    public static string Ar(this AttendanceSource s) => s == AttendanceSource.Sheet ? "من الشيت" : "يدوي";
+    public static string Ar(this AttendanceSource s) => s switch
+    {
+        AttendanceSource.Sheet => "من الشيت",
+        AttendanceSource.Mobile => "من الموبايل",
+        _ => "يدوي"
+    };
     public static string Ar(this AttendanceTimeFormat f) => f == AttendanceTimeFormat.H12 ? "12 ساعة (5:30 PM)" : "24 ساعة (17:30)";
     public static List<SelectListItem> AttendanceTimeFormatOptions(AttendanceTimeFormat? s = null) => Options<AttendanceTimeFormat>(Ar, s);
 
@@ -459,6 +465,7 @@ public static class ArabicLabels
         AccountingEntryKind.General => "عام",
         AccountingEntryKind.Advance => "سلفة",
         AccountingEntryKind.Reward => "مكافأة",
+        AccountingEntryKind.Salary => "رواتب",
         _ => k.ToString()
     };
 

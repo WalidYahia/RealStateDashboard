@@ -1,0 +1,46 @@
+@model List<RealState.Web.Areas.Contracting.Controllers.ContractorClassificationRow>
+@{
+    ViewData["Title"] = "تصنيفات المقاولين";
+    var canCreate = User.Can(PermissionNames.ContractingCreate);
+    var canEdit = User.Can(PermissionNames.ContractingEdit);
+    var canDelete = User.Can(PermissionNames.ContractingDelete);
+}
+<div class="page-head">
+    <h1>تصنيفات المقاولين</h1>
+    @if (canCreate)
+    {
+        <button type="button" class="btn-new-tenant" onclick="appOpenModal('@Url.Action("Form")', 'تصنيف جديد')">➕ تصنيف جديد</button>
+    }
+</div>
+
+@if (TempData["StatusMessage"] is string status) { <div class="status-message">@status</div> }
+@if (TempData["ErrorMessage"] is string err) { <div class="status-message" style="background:rgba(208,59,59,.12);border-color:var(--critical);color:var(--critical);">@err</div> }
+
+<div class="card-tile">
+    <p style="color:var(--muted);font-size:12px;margin:0 0 10px;">تخصصات المقاولين (نجار مسلح، نقاشة، سباكة …). يُختار تصنيف لكل مقاول عند إضافته، ويمكن تصفية قائمة المقاولين به.</p>
+    <div class="list-search-bar"><input class="form-control list-search" data-target="#clsTable" placeholder="🔍 بحث في القائمة..." /></div>
+    <table class="rs-table" id="clsTable">
+        <thead><tr><th>التصنيف</th><th>عدد المقاولين</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var c in Model)
+        {
+            <tr>
+                <td style="font-weight:600;">@c.Name</td>
+                <td><a asp-controller="Contractors" asp-action="Index" asp-route-classificationId="@c.Id" style="color:var(--series-1);text-decoration:none;">@c.Contractors</a></td>
+                <td style="white-space:nowrap;">
+                    @if (canEdit)
+                    {
+                        <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("Form", new { id = c.Id })', 'تعديل التصنيف')">✏️ تعديل</button>
+                    }
+                    @if (canDelete)
+                    {
+                        <form asp-action="Delete" asp-route-id="@c.Id" method="post" style="display:inline;" data-confirm="حذف التصنيف «@c.Name»؟" data-danger>@Html.AntiForgeryToken()<button type="submit" class="btn-sm btn-danger">🗑 حذف</button></form>
+                    }
+                </td>
+            </tr>
+        }
+        @if (Model.Count == 0) { <tr data-skip-search><td colspan="3" style="color:var(--muted)">لا توجد تصنيفات بعد.</td></tr> }
+        <tr data-no-results data-skip-search style="display:none;"><td colspan="3" style="color:var(--muted)">لا توجد نتائج مطابقة.</td></tr>
+        </tbody>
+    </table>
+</div>

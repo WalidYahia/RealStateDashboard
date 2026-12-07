@@ -24,6 +24,16 @@ public class Branch : AuditableEntity, ITenantEntity
     public string? Phone { get; set; }
     public bool IsDefault { get; set; }
 
+    /// <summary>
+    /// Geographic location (WGS-84 decimal degrees) — the centre of the mobile check-in / check-out circle for the
+    /// branch's employees who have geofencing on (each employee sets the allowed radius). Null = not set.
+    /// </summary>
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public bool HasLocation => Latitude.HasValue && Longitude.HasValue;
+
     /// <summary>The branch code, e.g. BR-001.</summary>
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public string Code => $"BR-{Number:D3}";
@@ -108,6 +118,16 @@ public class Employee : AuditableEntity, ITenantEntity
     public decimal BasicSalary { get; set; }
     public decimal IncentivesCommissions { get; set; }
 
+    // --- Mobile attendance (التقييد الجغرافي) ---
+    /// <summary>
+    /// When on, the mobile app may record a check-in / check-out only within <see cref="GeoRadiusMeters"/> of the
+    /// location of the employee's <see cref="Branch"/>. Off = the mobile punch is accepted anywhere (its location is
+    /// still recorded).
+    /// </summary>
+    public bool GeoFenceEnabled { get; set; }
+    /// <summary>Allowed distance from the branch location, in metres (used when <see cref="GeoFenceEnabled"/>).</summary>
+    public int GeoRadiusMeters { get; set; } = 100;
+
     public ICollection<EmployeeAttachment> Attachments { get; set; } = new List<EmployeeAttachment>();
 }
 
@@ -187,6 +207,8 @@ public class AdvanceRepayment : AuditableEntity, ITenantEntity
     public PayStatus Status { get; set; } = PayStatus.NotPaid;
     public DateTime? PaidDate { get; set; }
     public Guid? IncomeTxnId { get; set; }        // for cash repayment (income)
+    /// <summary>The salary sheet that deducted this installment (marked paid with it; released when the sheet is edited / deleted).</summary>
+    public Guid? SalarySheetId { get; set; }
 }
 
 /// <summary>An employee reward / bonus (مكافأة). Paid once via salary or cash.</summary>
@@ -205,6 +227,8 @@ public class Reward : AuditableEntity, ITenantEntity
 
     public PayStatus Status { get; set; } = PayStatus.NotPaid;
     public Guid? ExpenseTxnId { get; set; }       // the payout expense transaction (cash)
+    /// <summary>A «مع الراتب» reward: the salary sheet that includes it (paid when that sheet is paid).</summary>
+    public Guid? SalarySheetId { get; set; }
 }
 
 /// <summary>
@@ -276,4 +300,80 @@ public class AttendanceRecord : AuditableEntity, ITenantEntity
     /// <summary>Time of day of the punch.</summary>
     public TimeSpan Time { get; set; }
     public AttendanceSource Source { get; set; } = AttendanceSource.Manual;
+
+    // --- Mobile punches (Source = Mobile): where the phone was when it was recorded ---
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    /// <summary>GPS accuracy reported by the phone, in metres.</summary>
+    public double? AccuracyMeters { get; set; }
+    /// <summary>The branch whose location the punch was checked against (null when the branch had no location).</summary>
+    public Guid? GeoBranchId { get; set; }
+    /// <summary>Distance from that branch location, in metres.</summary>
+    public double? DistanceMeters { get; set; }
+}
+
+/// <summary>
+/// كشف رواتب شهر — one per salary month (<see cref="Year"/> / <see cref="Month"/>; the period follows إعدادات الرواتب → يوم
+/// بداية الشهر). Saved as «لم يُصرف»: posted as an accrual (Dr الرواتب والمكافآت / Cr رواتب مستحقة الدفع + Cr سلف الموظفين for
+/// the advance installments it deducts). Paid from the Expenses page (البند: رواتب) → «تم الصرف» (Dr رواتب مستحقة / Cr الخزنة).
+/// </summary>
+public class SalarySheet : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public int Year { get; set; }
+    public int Month { get; set; }
+    /// <summary>The salary month's days (inclusive), from the settings when the sheet was built.</summary>
+    public DateTime PeriodFrom { get; set; }
+    public DateTime PeriodTo { get; set; }
+    /// <summary>Sum of the lines' «الراتب المستحق» — what the payment takes out of the safe.</summary>
+    public decimal Total { get; set; }
+    public DisbursementStatus Status { get; set; } = DisbursementStatus.NotDisbursed;
+    /// <summary>The expense movement that paid it (Expenses page, البند: رواتب).</summary>
+    public Guid? PaymentTxnId { get; set; }
+    public DateTime? PaidAt { get; set; }
+    public ICollection<SalarySheetLine> Lines { get; set; } = new List<SalarySheetLine>();
+}
+
+/// <summary>One employee on a salary sheet — a snapshot taken when the sheet was saved (read-only).</summary>
+public class SalarySheetLine : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public Guid SheetId { get; set; }
+    public SalarySheet? Sheet { get; set; }
+    public Guid EmployeeId { get; set; }
+    public string EmployeeCode { get; set; } = string.Empty;
+    public string EmployeeName { get; set; } = string.Empty;
+    public string? Department { get; set; }
+    /// <summary>The employee's الموقع / الفرع when the sheet was saved (prints / Excel can group by it).</summary>
+    public string? Branch { get; set; }
+    /// <summary>الراتب = الراتب الأساسي + الحوافز والعمولات (both kept for the details).</summary>
+    public decimal BasicSalary { get; set; }
+    public decimal Incentives { get; set; }
+    public decimal Salary { get; set; }
+    /// <summary>Hours worked in the period (from attendance) — for information.</summary>
+    public decimal WorkingHours { get; set; }
+    public int WorkingDays { get; set; }
+    /// <summary>متغيرات (+): addition variables + «مع الراتب» rewards.</summary>
+    public decimal Additions { get; set; }
+    /// <summary>متغيرات (−): deduction variables.</summary>
+    public decimal Deductions { get; set; }
+    /// <summary>سداد سلفة: «خصم من الراتب» installments due by the period's end.</summary>
+    public decimal AdvanceRepayment { get; set; }
+    /// <summary>الراتب المستحق = الراتب + الإضافات − الخصومات − سداد السلف.</summary>
+    public decimal NetSalary { get; set; }
+    public ICollection<SalarySheetItem> Items { get; set; } = new List<SalarySheetItem>();
+}
+
+/// <summary>One component behind a line's totals (a variable, a reward, an advance installment) — for the details popup / print.</summary>
+public class SalarySheetItem : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public Guid LineId { get; set; }
+    public SalarySheetLine? Line { get; set; }
+    public SalaryItemKind Kind { get; set; }
+    public DateTime? Date { get; set; }
+    public string Label { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    /// <summary>The source record (employee variable / reward / advance repayment).</summary>
+    public Guid? RefId { get; set; }
 }

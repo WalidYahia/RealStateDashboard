@@ -114,3 +114,51 @@ public class ProjectUnitAttachment : AuditableEntity, ITenantEntity
     public long Size { get; set; }
     public byte[] Data { get; set; } = Array.Empty<byte>();
 }
+
+/// <summary>
+/// «عقد شراء العقار» of a «شراء و بيع» project (<see cref="Project.IsBuySell"/>): the building bought from a supplier to resell
+/// its units. One per project. Posted as Dr المشتريات (the project — a project expense, like a purchase invoice) / Cr the
+/// supplier for the full price. <see cref="Installments"/> is the agreed payment plan (due dates); the supplier is paid from
+/// their account (سند صرف on the supplier page), like any purchase invoice.
+/// </summary>
+public class RealEstatePurchase : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+
+    public Guid ProjectId { get; set; }
+    public Project? Project { get; set; }
+
+    public Guid SupplierId { get; set; }
+    public Supplier? Supplier { get; set; }
+
+    public DateTime PurchaseDate { get; set; }
+    /// <summary>التفاصيل — what was bought (e.g. «عمارة 5 أدوار — شارع …»). Mandatory.</summary>
+    public string Description { get; set; } = string.Empty;
+    public decimal TotalPrice { get; set; }
+
+    /// <summary>«تلقائي للمتبقي» settings the schedule was generated from (kept to re-open the form).</summary>
+    public int InstallmentsCount { get; set; }
+    public InstallmentStep Step { get; set; }
+    public DateTime? FirstInstallmentDate { get; set; }
+
+    public string? Notes { get; set; }
+
+    public ICollection<RealEstatePurchaseInstallment> Installments { get; set; } = new List<RealEstatePurchaseInstallment>();
+}
+
+/// <summary>One scheduled payment (مقدم / قسط) of a <see cref="RealEstatePurchase"/>'s payment plan.</summary>
+public class RealEstatePurchaseInstallment : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+
+    public Guid PurchaseId { get; set; }
+    public RealEstatePurchase? Purchase { get; set; }
+
+    /// <summary>Sequence within its <see cref="Type"/> (مقدم 1..m, قسط 1..n).</summary>
+    public int Number { get; set; }
+    public InstallmentType Type { get; set; }
+    /// <summary>Generated from «تلقائي للمتبقي» rather than entered by hand.</summary>
+    public bool IsAuto { get; set; }
+    public DateTime DueDate { get; set; }
+    public decimal Amount { get; set; }
+}

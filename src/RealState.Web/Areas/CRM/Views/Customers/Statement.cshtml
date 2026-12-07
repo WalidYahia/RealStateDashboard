@@ -126,6 +126,10 @@ else
                         {
                             <a asp-area="Suppliers" asp-controller="Orders" asp-action="Details" asp-route-id="@sr.Id" style="@LinkStyle">@r.Source</a>
                         }
+                        else if (sr.Kind == SupplierLedgerKind.EstatePurchase && User.Can(PermissionNames.ProjectsView))
+                        {
+                            <a href="@Url.Action("Details", "Projects", new { area = "Projects", id = sr.Id })#purchase" style="@LinkStyle">@r.Source</a>
+                        }
                         else if (sr.Kind == SupplierLedgerKind.Return && User.Can(PermissionNames.PurchaseReturnsView))
                         {
                             <a asp-area="Suppliers" asp-controller="PurchaseReturns" asp-action="Details" asp-route-id="@sr.Id" style="@LinkStyle">@r.Source</a>

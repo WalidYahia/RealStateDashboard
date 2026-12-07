@@ -250,6 +250,8 @@ public class UsersController : Controller
             l.ByUserId = null;
         foreach (var n in await _db.Notifications.IgnoreQueryFilters().Where(n => n.UserId == uid).ToListAsync(ct))
             n.UserId = null;
+        // Signed-in mobile devices go with the account (no more refresh / push).
+        _db.MobileSessions.RemoveRange(await _db.MobileSessions.IgnoreQueryFilters().Where(s => s.UserId == uid).ToListAsync(ct));
         _db.ActivityLogs.RemoveRange(await _db.ActivityLogs.IgnoreQueryFilters().Where(a => a.UserId == uid).ToListAsync(ct));
         await _db.SaveChangesAsync(ct);
 

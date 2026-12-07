@@ -22,6 +22,10 @@
                 <option value="">— اختر النوع —</option>
             </select>
             <span asp-validation-for="ProjectTypeId" class="field-validation-error"></span>
+            <label class="form-check" style="margin-top:8px;" title="العقار يُشترى من مورد (بجدول سداد) بغرض بيع وحداته — يُسجَّل مخزونًا عقاريًا وليس أصلًا ثابتًا">
+                <input asp-for="IsBuySell" type="checkbox" /> شراء و بيع (سمسرة)
+            </label>
+            <span asp-validation-for="IsBuySell" class="field-validation-error"></span>
         </div>
         <div>
             <label asp-for="Location" class="form-label"></label>

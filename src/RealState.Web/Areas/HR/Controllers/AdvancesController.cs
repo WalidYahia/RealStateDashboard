@@ -181,6 +181,13 @@ public class AdvancesController : Controller
     public async Task<IActionResult> ToggleRepayment(Guid id, Guid advanceId, CancellationToken ct)
     {
         var r = await _db.AdvanceRepayments.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (r is not null && r.SalarySheetId is not null)
+        {
+            // Deducted by a month's salary sheet — it follows that sheet (re-calculate / delete it from the salaries page).
+            TempData["ErrorMessage"] = "هذا القسط مخصوم ضمن كشف رواتب — يُعدَّل من صفحة الرواتب (تعديل الكشف أو حذفه).";
+            HttpContext.Items[RealState.Web.Filters.ActivityLogFilter.SkipItem] = true;
+            return RedirectToAction(nameof(Details), new { id = advanceId });
+        }
         if (r is not null && r.IncomeTxnId is null) // cash repayments (with income link) are managed from Incomes
         {
             // Only an advance that was actually paid out can be repaid from the salary.

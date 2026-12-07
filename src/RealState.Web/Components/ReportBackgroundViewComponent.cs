@@ -7,6 +7,8 @@ public class ReportBackgroundVm
 {
     public bool Show { get; set; }
     public string Part { get; set; } = "open";   // "open" (before content) or "close" (after content)
+    /// <summary>Header / footer bands of the letterhead, measured from the template.</summary>
+    public ReportSafeArea SafeArea { get; set; } = ReportSafeArea.Default;
 }
 
 /// <summary>
@@ -23,10 +25,12 @@ public class ReportBackgroundViewComponent : ViewComponent
 
     public async Task<IViewComponentResult> InvokeAsync(string part = "open")
     {
+        var show = await _svc.HasActiveAsync();
         return View(new ReportBackgroundVm
         {
-            Show = await _svc.HasActiveAsync(),
-            Part = part == "close" ? "close" : "open"
+            Show = show,
+            Part = part == "close" ? "close" : "open",
+            SafeArea = show && part != "close" ? await _svc.GetSafeAreaAsync() : ReportSafeArea.Default
         });
     }
 }

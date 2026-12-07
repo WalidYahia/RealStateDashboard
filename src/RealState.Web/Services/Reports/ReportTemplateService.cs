@@ -52,6 +52,53 @@ public class ReportTemplateService : IReportTemplateService
         return bytes;
     }
 
+    /// <summary>
+    /// How much of the page the letterhead's header and footer take, measured on the rendered template: the lowest ink
+    /// in the top part of the page and the highest ink in the bottom part (a watermark in the middle is ignored), plus
+    /// a gap. Cached with the background.
+    /// </summary>
+    public async Task<ReportSafeArea> GetSafeAreaAsync(CancellationToken ct = default)
+    {
+        var key = CacheKey(_currentUser.TenantId) + "_safe";
+        if (_cache.TryGetValue(key, out ReportSafeArea? cached) && cached is not null) return cached;
+        var png = await GetActiveBackgroundAsync(ct);
+        var area = png is null ? ReportSafeArea.Default : Measure(png);
+        _cache.Set(key, area, TimeSpan.FromMinutes(30));
+        return area;
+    }
+
+    internal static ReportSafeArea Measure(byte[] png)
+    {
+        const double PageMm = 297, GapMm = 6, MinMm = 12, MaxMm = 95;
+        try
+        {
+            using var bmp = SKBitmap.Decode(png);
+            if (bmp is null || bmp.Height == 0) return ReportSafeArea.Default;
+            int h = bmp.Height, w = bmp.Width, step = Math.Max(1, w / 400);
+            bool Ink(int y)
+            {
+                for (var x = 0; x < w; x += step)
+                {
+                    var c = bmp.GetPixel(x, y);
+                    if (c.Alpha > 40 && (c.Red < 225 || c.Green < 225 || c.Blue < 225)) return true;
+                }
+                return false;
+            }
+            int zone = (int)(h * 0.35);
+            int headerEnd = 0, footerStart = h;
+            for (var y = zone; y >= 0; y--) if (Ink(y)) { headerEnd = y + 1; break; }
+            for (var y = h - zone; y < h; y++) if (Ink(y)) { footerStart = y; break; }
+            double mmPerPx = PageMm / h;
+            double top = headerEnd == 0 ? MinMm : headerEnd * mmPerPx + GapMm;
+            double bottom = footerStart >= h ? MinMm : (h - footerStart) * mmPerPx + GapMm;
+            return new ReportSafeArea(Math.Clamp(Math.Round(top, 1), MinMm, MaxMm), Math.Clamp(Math.Round(bottom, 1), MinMm, MaxMm));
+        }
+        catch
+        {
+            return ReportSafeArea.Default;
+        }
+    }
+
     public async Task<(bool Ok, string? Error)> UploadAsync(IFormFile? file, CancellationToken ct = default)
     {
         // 1) A file was selected + 2) size.
@@ -111,6 +158,7 @@ public class ReportTemplateService : IReportTemplateService
         await _db.SaveChangesAsync(ct);
 
         _cache.Remove(CacheKey(_currentUser.TenantId));   // invalidate cached background
+        _cache.Remove(CacheKey(_currentUser.TenantId) + "_safe");
         return (true, null);
     }
 

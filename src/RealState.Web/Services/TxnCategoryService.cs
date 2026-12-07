@@ -25,6 +25,7 @@ public class TxnCategoryService : ITxnCategoryService
         (TxnType.Expense, AccountingEntryKind.General, "عام", 0),
         (TxnType.Expense, AccountingEntryKind.Advance, "سلفة", 1),
         (TxnType.Expense, AccountingEntryKind.Reward,  "مكافأة", 2),
+        (TxnType.Expense, AccountingEntryKind.Salary,  "رواتب", 3),   // pays a month's salary sheet
         (TxnType.Income,  AccountingEntryKind.General, "عام", 0),
         (TxnType.Income,  AccountingEntryKind.Advance, "سلفة", 1),
     };

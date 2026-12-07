@@ -54,3 +54,6 @@ App_Data/
 
 # Publish output (build artifacts — deployed, not versioned)
 /Publish/
+
+# Server secrets (Firebase / Google Maps / JWT keys) — never commit; published with the app from the working folder.
+src/RealState.Web/appsettings.Secrets.json

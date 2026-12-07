@@ -1,0 +1,53 @@
+@model SalarySheetDetailsVm
+@{
+    Layout = null;
+    var s = Model.Sheet;
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+    var i = 1;
+}
+@* طباعة: code, name, department, net salary (+ a signature column) — ordered by department / code, optionally grouped. *@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>رواتب شهر @Model.Label</title>
+    <partial name="_SalaryPrintStyles" />
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <h1>كشف رواتب شهر @Model.Label</h1>
+    <div class="sub">
+        الفترة @AppCulture.Day(s.PeriodFrom) — @AppCulture.Day(s.PeriodTo) · @Model.Lines.Count موظف ·
+        @(Model.IsGrouped ? (Model.Grouping == SalaryGrouping.Branch ? "مجمّع حسب المواقع والفروع · " : "مجمّع حسب القسم · ") : "")مرتب حسب @SalaryDepartments.SortLabel(Model.Sort) ·@ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
+    </div>
+    <table>
+        <thead><tr><th>#</th><th>الكود</th><th>الاسم</th><th>القسم</th><th>الموقع</th><th>الراتب المستحق</th><th style="width:130px;">التوقيع</th></tr></thead>
+        <tbody>
+        @if (Model.IsGrouped)
+        {
+            foreach (var g in Model.Groups)
+            {
+                var ls = g.ToList();
+                <tr class="grp"><td colspan="7">@Model.GroupWord: @g.Key (@ls.Count)</td></tr>
+                foreach (var l in ls)
+                {
+                    <tr><td>@(i++)</td><td dir="ltr">@l.EmployeeCode</td><td>@l.EmployeeName</td><td>@(l.Department ?? "—")</td><td>@(l.Branch ?? "—")</td><td class="net">@N(l.NetSalary)</td><td></td></tr>
+                }
+                <tr class="grp-total"><td colspan="5">إجمالي @Model.GroupWord @g.Key</td><td>@N(ls.Sum(l => l.NetSalary))</td><td></td></tr>
+            }
+        }
+        else
+        {
+            foreach (var l in Model.Lines)
+            {
+                <tr><td>@(i++)</td><td dir="ltr">@l.EmployeeCode</td><td>@l.EmployeeName</td><td>@(l.Department ?? "—")</td><td>@(l.Branch ?? "—")</td><td class="net">@N(l.NetSalary)</td><td></td></tr>
+            }
+        }
+        </tbody>
+        <tbody class="sum"><tr><td colspan="5">الإجمالي</td><td>@N(s.Total)</td><td></td></tr></tbody>
+    </table>
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>
