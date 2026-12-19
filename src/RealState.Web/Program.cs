@@ -1,3 +1,4 @@
+using RealState.Web.Api.Mobile;
 using System.Globalization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
@@ -90,6 +91,7 @@ builder.Services.AddScoped<RealState.Web.Services.Reports.IReportTemplateService
 builder.Services.AddScoped<RealState.Web.Services.ITxnCategoryService, RealState.Web.Services.TxnCategoryService>();
 builder.Services.AddScoped<RealState.Web.Services.IStartupPageService, RealState.Web.Services.StartupPageService>();
 builder.Services.AddScoped<RealState.Web.Areas.Tasks.TaskNotifications>();   // task assigned / status changed → in-app + push
+builder.Services.AddScoped<RealState.Web.Areas.Hr.HrRequestWorkflow>();      // vacations / leave requests / missions approval flow
 // Role-oriented workspace navigation (permission-driven modules/pages/actions, KPIs on module workspaces).
 builder.Services.AddScoped<RealState.Web.Navigation.INavigationService, RealState.Web.Navigation.NavigationService>();
 builder.Services.AddScoped<RealState.Web.Navigation.IWorkspaceKpiService, RealState.Web.Navigation.WorkspaceKpiService>();
@@ -167,12 +169,16 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseMobileWebApp();   // the app's web build under /app/ (iPhone home-screen app)
 app.UseStaticFiles();
 app.UseRequestLocalization();
 app.UseRouting();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapMobileWebApp();   // /firebase-messaging-sw.js + /api/mobile/push/web-config
+app.MapMobileAppDownloads();   // /mobile-app/android (the APK in {publish}/Android)
 
 app.MapControllerRoute(
     name: "areas",

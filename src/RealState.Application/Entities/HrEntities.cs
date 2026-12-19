@@ -47,6 +47,11 @@ public class JobRole : AuditableEntity, ITenantEntity
     public bool IsActive { get; set; } = true;
     /// <summary>Employees in this role are salespersons (the only employees assignable to customers).</summary>
     public bool IsSalesperson { get; set; }
+    /// <summary>
+    /// The built-in «رئيس قسم» role (one per tenant, can't be edited or deleted). An active employee in this role
+    /// approves / refuses the requests (vacations, leave requests, missions) of the employees of his department.
+    /// </summary>
+    public bool IsDepartmentHead { get; set; }
 }
 
 /// <summary>Per-tenant attendance settings (single row). Daily hours = TimeOut − TimeIn.</summary>
@@ -145,8 +150,22 @@ public class EmployeeAttachment : AuditableEntity, ITenantEntity
     public byte[] Data { get; set; } = Array.Empty<byte>();
 }
 
+/// <summary>
+/// An employee request that goes through the approval flow: «مقدَّم» → «مقبول» / «مرفوض», decided by the head of the
+/// employee's department or by a user holding <c>HR.Requests.ApproveAll</c>. Once <see cref="LockAt"/> has come the
+/// request is frozen (no edit, delete or status change). Every change is kept in <see cref="HrRequestLog"/>.
+/// </summary>
+public interface IHrRequest
+{
+    Guid Id { get; }
+    Guid EmployeeId { get; }
+    HrRequestStatus Status { get; set; }
+    /// <summary>The moment the request starts — from then on it can't be edited, deleted or decided.</summary>
+    DateTime LockAt { get; }
+}
+
 /// <summary>An employee vacation request.</summary>
-public class Vacation : AuditableEntity, ITenantEntity
+public class Vacation : AuditableEntity, ITenantEntity, IHrRequest
 {
     public Guid TenantId { get; set; }
     public DateTime ApplyDate { get; set; } = DateTime.Today;
@@ -157,11 +176,18 @@ public class Vacation : AuditableEntity, ITenantEntity
     public DateTime FromDate { get; set; }
     public DateTime ToDate { get; set; }
 
+    public string? Notes { get; set; }
+    public HrRequestStatus Status { get; set; } = HrRequestStatus.Requested;
+
     public int Days => (ToDate.Date - FromDate.Date).Days + 1;
+
+    /// <summary>Frozen from the start date on.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public DateTime LockAt => FromDate.Date;
 }
 
 /// <summary>An hourly permission/leave request (طلب إذن) — a late arrival, early leave, or personal permission.</summary>
-public class LeaveRequest : AuditableEntity, ITenantEntity
+public class LeaveRequest : AuditableEntity, ITenantEntity, IHrRequest
 {
     public Guid TenantId { get; set; }
     public Guid EmployeeId { get; set; }
@@ -170,6 +196,53 @@ public class LeaveRequest : AuditableEntity, ITenantEntity
     public LeaveRequestType Type { get; set; }
     public DateTime Date { get; set; } = DateTime.Today;
     public decimal Hours { get; set; }
+    public string? Notes { get; set; }
+    public HrRequestStatus Status { get; set; } = HrRequestStatus.Requested;
+
+    /// <summary>
+    /// A late / early-leave permission is usually asked for on the day itself, so it stays open until the day ends.
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public DateTime LockAt => Date.Date.AddDays(1);
+}
+
+/// <summary>An official errand / business trip (مأمورية) of an employee — numbered MSN-{year}{4-digit seq}.</summary>
+public class Mission : AuditableEntity, ITenantEntity, IHrRequest
+{
+    public Guid TenantId { get; set; }
+    public int Number { get; set; }
+    public DateTime ApplyDate { get; set; }
+    public Guid EmployeeId { get; set; }
+    public Employee? Employee { get; set; }
+
+    /// <summary>Start / end date and time (user's local time, stored in UTC like every moment).</summary>
+    public DateTime StartAt { get; set; }
+    public DateTime EndAt { get; set; }
+    /// <summary>الغرض من المأمورية.</summary>
+    public string Purpose { get; set; } = string.Empty;
+    public HrRequestStatus Status { get; set; } = HrRequestStatus.Requested;
+
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string Code => "MSN-" + Number;
+
+    /// <summary>Frozen from its start time on.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public DateTime LockAt => StartAt;
+}
+
+/// <summary>One line of a request's status log (سجل الحالة): when, which status, by whom.</summary>
+public class HrRequestLog : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public HrRequestKind Kind { get; set; }
+    public Guid RequestId { get; set; }
+    public DateTime At { get; set; }
+    public HrRequestStatus Status { get; set; }
+    /// <summary>What happened — «تقديم الطلب», «تعديل الطلب», «قبول», «رفض».</summary>
+    public string Action { get; set; } = string.Empty;
+    public Guid? ByUserId { get; set; }
+    public string? ByName { get; set; }
+    public string? Note { get; set; }
 }
 
 /// <summary>An employee salary advance (سلفة).</summary>

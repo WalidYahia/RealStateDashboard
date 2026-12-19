@@ -202,10 +202,11 @@ public class EmployeesController : Controller
         var e = await _db.Employees.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return NotFound();
         if (await _db.Advances.AnyAsync(a => a.EmployeeId == id, ct) || await _db.Rewards.AnyAsync(r => r.EmployeeId == id, ct)
-            || await _db.Vacations.AnyAsync(v => v.EmployeeId == id, ct)
+            || await _db.Vacations.AnyAsync(v => v.EmployeeId == id, ct) || await _db.LeaveRequests.AnyAsync(v => v.EmployeeId == id, ct)
+            || await _db.Missions.AnyAsync(m => m.EmployeeId == id, ct)
             || await _db.MaterialCustodies.AnyAsync(c => c.EmployeeId == id, ct) || await _db.FinancialCustodies.AnyAsync(c => c.EmployeeId == id, ct))
         {
-            TempData["ErrorMessage"] = "لا يمكن حذف موظف لديه إجازات أو سلف أو مكافآت أو عُهد.";
+            TempData["ErrorMessage"] = "لا يمكن حذف موظف لديه إجازات أو أذونات أو مأموريات أو سلف أو مكافآت أو عُهد.";
             return RedirectToAction(nameof(Index));
         }
         var atts = await _db.EmployeeAttachments.Where(a => a.EmployeeId == id).ToListAsync(ct);
@@ -437,6 +438,7 @@ public class EmployeesController : Controller
             .Select(b => new SelectListItem { Value = b.Id.ToString(), Text = b.Name }).ToListAsync(ct);
         m.Departments = await _db.Departments.Where(d => d.IsActive).OrderBy(d => d.Name)
             .Select(d => new SelectListItem { Value = d.Id.ToString(), Text = d.Name }).ToListAsync(ct);
+        await HrJobRoles.EnsureHeadAsync(_db, ct);   // «رئيس قسم» is always offered
         m.Roles = await _db.JobRoles.Where(r => r.IsActive).OrderBy(r => r.Name)
             .Select(r => new SelectListItem { Value = r.Id.ToString(), Text = r.Name }).ToListAsync(ct);
         return m;

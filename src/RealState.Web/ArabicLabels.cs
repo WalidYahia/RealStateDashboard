@@ -372,6 +372,30 @@ public static class ArabicLabels
     };
     public static List<SelectListItem> LeaveRequestTypeOptions(LeaveRequestType? s = null) => Options<LeaveRequestType>(Ar, s);
 
+    public static string Ar(this HrRequestStatus s) => s switch
+    {
+        HrRequestStatus.Requested => "مقدَّم",
+        HrRequestStatus.Accepted => "مقبول",
+        HrRequestStatus.Refused => "مرفوض",
+        _ => s.ToString()
+    };
+    /// <summary>CSS class of the status badge (badge-state …).</summary>
+    public static string Css(this HrRequestStatus s) => s switch
+    {
+        HrRequestStatus.Accepted => "state-on",
+        HrRequestStatus.Refused => "state-off",
+        _ => "state-warn"
+    };
+    public static List<SelectListItem> HrRequestStatusOptions(HrRequestStatus? s = null) => Options<HrRequestStatus>(Ar, s);
+
+    public static string Ar(this HrRequestKind k) => k switch
+    {
+        HrRequestKind.Vacation => "إجازة",
+        HrRequestKind.LeaveRequest => "إذن تأخير / انصراف",
+        HrRequestKind.Mission => "مأمورية",
+        _ => k.ToString()
+    };
+
     public static string Ar(this LateBracket b) => b switch
     {
         LateBracket.Upto15 => "حتى 15 دقيقة",

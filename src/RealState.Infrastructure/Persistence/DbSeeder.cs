@@ -307,7 +307,7 @@ public static class DbSeeder
         // Roles are global capability sets; tenant isolation is enforced on users + data filters.
         var superAdmin = await EnsureRoleWithPermissionsAsync(
             db, roleManager, AppConstants.SuperAdminRole,
-            "وصول كامل لكل الوحدات والصلاحيات.", PermissionNames.All);
+            "وصول كامل لكل الوحدات والصلاحيات.", PermissionNames.ForSuperAdmin);
 
         await EnsureRoleWithPermissionsAsync(
             db, roleManager, AppConstants.TenantAdminRole,

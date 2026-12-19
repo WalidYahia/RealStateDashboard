@@ -99,6 +99,7 @@ public static class NavigationCatalog
         new("dashboard", "لوحة التحكم", "المؤشرات والرسوم والتنبيهات", "dashboard", "home", "", "Dashboard", "Index", P(DashboardView)),
         new("my-tasks", "مهامي", "المهام المسندة إليّ ومنّي", "tasks", "home", "Tasks", "Tasks", "Mine", Everyone),
         new("tasks", "قائمة المهام", "كل المهام وإسنادها ومتابعتها", "list-checks", "home", "Tasks", "Tasks", "Index", P(TasksView)),
+        new("notifications", "سجل الإشعارات", "إشعاراتي وإحصاءاتها", "bell", "home", "Admin", "Notifications", "Index", Everyone),
         new("change-password", "تغيير كلمة المرور", "تحديث كلمة مرور حسابك", "key", "home", "", "Account", "ChangePassword", Everyone),
 
         // ---- المشاريع ----
@@ -172,8 +173,10 @@ public static class NavigationCatalog
         // ---- الموارد البشرية ----
         new("hr-settings", "إعدادات الموارد البشرية", "الأقسام والوظائف والمتغيرات", "settings", "hr", "Hr", "Hr", "Index", P(HrView)),
         new("employees", "الموظفون", "بيانات الموظفين", "users", "hr", "Hr", "Employees", "Index", P(HrView)),
-        new("vacations", "الإجازات", "طلبات الإجازات", "calendar", "hr", "Hr", "Vacations", "Index", P(HrView)),
-        new("leave-requests", "إذن تأخير / انصراف", "الأذونات اليومية", "clock", "hr", "Hr", "LeaveRequests", "Index", P(HrView)),
+        // Employee requests: open to every signed-in user (an employee requests for himself, a head approves his department).
+        new("vacations", "الإجازات", "طلب الإجازات والموافقة عليها", "calendar", "hr", "Hr", "Vacations", "Index", P()),
+        new("leave-requests", "إذن تأخير / انصراف", "طلب الأذونات اليومية والموافقة عليها", "clock", "hr", "Hr", "LeaveRequests", "Index", P()),
+        new("missions", "المأموريات", "طلب المأموريات والموافقة عليها", "briefcase", "hr", "Hr", "Missions", "Index", P()),
         new("advances", "السلف", "سلف الموظفين وسدادها", "banknote", "hr", "Hr", "Advances", "Index", P(HrView)),
         new("rewards", "المكافآت", "مكافآت الموظفين", "gift", "hr", "Hr", "Rewards", "Index", P(HrView)),
         new("attendance", "الحضور والانصراف", "حضور الموظفين وساعات العمل", "user-check", "hr", "Hr", "Attendance", "Index", P(HrView)),

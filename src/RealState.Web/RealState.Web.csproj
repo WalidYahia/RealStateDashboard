@@ -15,6 +15,11 @@
     <PackageReference Include="PDFtoImage" Version="5.4.0" />
   </ItemGroup>
 
+  <!-- The Android app: drop the APK in {publish}/Android (served by /mobile-app/android). The folder ships with its README. -->
+  <ItemGroup>
+    <Content Include="Android\**" CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>

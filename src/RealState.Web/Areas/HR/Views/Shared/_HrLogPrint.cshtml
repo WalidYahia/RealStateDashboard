@@ -1,0 +1,11 @@
+@model List<HrRequestLog>
+@* The status log inside a print (compact). *@
+@if (Model.Count > 0)
+{
+    <div class="log-lines">
+        @foreach (var l in Model)
+        {
+            <div>@l.At.ToString("yyyy/MM/dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) — @l.Status.Ar() — @l.Action — @(l.ByName ?? "—")@(l.Note is null ? "" : " (" + l.Note + ")")</div>
+        }
+    </div>
+}

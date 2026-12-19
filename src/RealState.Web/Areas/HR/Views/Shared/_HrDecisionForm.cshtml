@@ -1,0 +1,19 @@
+@model HrDecisionFormModel
+<form id="appModalForm" asp-area="Hr" asp-controller="@Model.Controller" asp-action="Decide" method="post">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="Id" />
+    <div class="hr-decide-head">
+        <div style="font-weight:700;">@Model.Title</div>
+        <div class="muted" style="font-size:13px;">@Model.Summary</div>
+        <div style="margin-top:6px;">الحالة الحالية: <partial name="_HrRequestStatus" model="Model.Current" /></div>
+    </div>
+    <div class="hr-decide-choice">
+        <label class="hr-choice hr-choice-ok"><input type="radio" asp-for="Status" value="@((int)HrRequestStatus.Accepted)" /> ✅ قبول</label>
+        <label class="hr-choice hr-choice-no"><input type="radio" asp-for="Status" value="@((int)HrRequestStatus.Refused)" /> ⛔ رفض</label>
+    </div>
+    <div style="margin-top:10px;">
+        <label asp-for="Note" class="form-label"></label>
+        <textarea asp-for="Note" class="form-control" rows="2" maxlength="1000"></textarea>
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ القرار</button>
+</form>

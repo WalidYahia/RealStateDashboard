@@ -176,10 +176,14 @@
                 @foreach (var r in Model.Roles)
                 {
                     <tr>
-                        <td>@r.Name</td>
+                        <td>@r.Name @if (r.IsDepartmentHead) { <span class="badge-role" title="وظيفة أساسية: رئيس القسم يقبل / يرفض طلبات موظفي قسمه">🔒 أساسية</span> }</td>
                         <td>@(r.IsSalesperson ? "نعم" : "—")</td>
                         <td style="white-space:nowrap;">
-                            @if (canManage)
+                            @if (r.IsDepartmentHead)
+                            {
+                                <span class="muted" style="font-size:12px;">يعتمد طلبات قسمه</span>
+                            }
+                            else if (canManage)
                             {
                                 <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("RoleForm", new { id = r.Id })', 'تعديل الوظيفة')">✏️ تعديل</button>
                                 <form asp-action="RoleDelete" asp-route-id="@r.Id" method="post" style="display:inline;" data-confirm="حذف الوظيفة؟" data-danger>@Html.AntiForgeryToken()<button type="submit" class="btn-sm btn-danger">حذف</button></form>

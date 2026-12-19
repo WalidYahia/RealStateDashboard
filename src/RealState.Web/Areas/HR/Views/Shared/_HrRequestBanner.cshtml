@@ -1,0 +1,14 @@
+@model HrRequestListVm
+@* Messages above a request list: not an employee / requesting blocked (no approver) / requests waiting for my decision. *@
+@if (Model.NoEmployee)
+{
+    <div class="status-message hr-msg-info">ℹ️ حسابك غير مرتبط بسجل موظف — لا توجد طلبات لعرضها. تواصل مع إدارة الموارد البشرية لربط حسابك.</div>
+}
+else if (Model.BlockReason is string block)
+{
+    <div class="status-message hr-msg-info">ℹ️ @block</div>
+}
+@if (Model.IsApprover && Model.PendingForMe > 0)
+{
+    <div class="status-message hr-msg-pending">⏳ لديك <b>@Model.PendingForMe</b> طلب بانتظار قرارك (قبول / رفض).</div>
+}

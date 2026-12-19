@@ -144,7 +144,7 @@
             {
                 <tr>
                     <td>@(d.DeviceName ?? d.DeviceId)</td>
-                    <td>@(d.Platform == MobilePlatform.Ios ? "iOS" : "Android")</td>
+                    <td>@(d.Platform switch { MobilePlatform.Ios => "iOS", MobilePlatform.Web => "iPhone / متصفح (ويب)", _ => "Android" })</td>
                     <td dir="ltr" style="text-align:right;">@(d.AppVersion ?? "—")</td>
                     <td dir="ltr" style="text-align:right;">@D(d.LastSeenAt)</td>
                     <td><span class="badge-state @(d.PushToken is null ? "state-off" : "state-on")">@(d.PushToken is null ? "غير مفعّلة" : "مفعّلة")</span></td>

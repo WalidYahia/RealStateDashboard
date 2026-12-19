@@ -1,5 +1,7 @@
 @using RealState.Application.Common
 @inject INavigationService NavService
+@inject IWebHostEnvironment Env
+@inject IConfiguration Config
 @*
     The app header, two tiers:
       • bar  — start: workspace home, the host's tenant switcher · centre: global search (Ctrl+K)
@@ -39,6 +41,23 @@
     var isHost = User.IsHost();
     var canTenants = User.Can(PermissionNames.TenantsManage);
     var tenantName = User.TenantName();
+
+    // «Get the app»: Android APK ({publish}/Android) + iPhone home-screen app (/app/) — see MobileAppDownloads.
+    var mobileApp = RealState.Web.Api.Mobile.MobileAppDownloads.Get(Env, Config);
+    var appVersion = mobileApp.Version is null ? "" : "v" + mobileApp.Version;
+    var apkVersion = mobileApp.AndroidVersion is null ? "" : "v" + mobileApp.AndroidVersion;
+    var iosUrl = $"{Context.Request.Scheme}://{Context.Request.Host}{RealState.Web.Api.Mobile.MobileWebApp.BasePath}/";
+    var appData = System.Text.Json.JsonSerializer.Serialize(new
+    {
+        version = mobileApp.Version,
+        apkVersion = mobileApp.AndroidVersion,
+        apkUrl = mobileApp.Apk is null ? null : RealState.Web.Api.Mobile.MobileAppDownloads.AndroidUrl,
+        apkSize = mobileApp.ApkSize,
+        iosUrl,
+    });
+    // Gradient id differs per copy: the bar's copy is display:none on phones, and a hidden gradient paints nothing.
+    const string playIcon = "<svg viewBox='0 0 24 24' width='19' height='19' aria-hidden='true'><defs><linearGradient id='tbPlayG' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#00d7fe'/><stop offset='.45' stop-color='#00f076'/><stop offset='.7' stop-color='#ffd400'/><stop offset='1' stop-color='#ff3a44'/></linearGradient></defs><path fill='url(#tbPlayG)' d='M22.018 13.298l-3.919 2.218-3.515-3.493 3.543-3.521 3.891 2.202a1.49 1.49 0 0 1 0 2.594zM1.337.924a1.486 1.486 0 0 0-.112.568v21.017c0 .217.045.419.124.6l11.155-11.087L1.337.924zm12.207 10.065l3.258-3.238L3.45.195a1.466 1.466 0 0 0-.946-.179l11.04 10.973zm0 2.067l-11 10.933c.298.036.612-.016.906-.183l13.324-7.54-3.23-3.21z'/></svg>";
+    const string appleIcon = "<svg viewBox='0 0 24 24' width='19' height='19' aria-hidden='true'><path fill='currentColor' d='M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701'/></svg>";
 
     // Pages + actions for the command palette (searched in the browser) — the user's authorized ones only.
     var paletteData = System.Text.Json.JsonSerializer.Serialize(new
@@ -93,6 +112,14 @@
         @NavIcons.Svg("search", 17)<span>ابحث عن صفحة أو عميل أو صنف أو فاتورة…</span><kbd>Ctrl K</kbd>
     </button>
 
+    @* Get the mobile app: Android (confirm → APK) · iPhone (install steps). Behaviour: wwwroot/js/mobile-apps.js. *@
+    <div class="tb-apps" role="group" aria-label="تطبيق الموبايل">
+        <button type="button" class="tb-app" data-app-android title="تحميل تطبيق أندرويد @apkVersion" aria-label="تطبيق أندرويد">@Html.Raw(playIcon)</button>
+        <span class="tb-app-sep" aria-hidden="true"></span>
+        <button type="button" class="tb-app tb-app-apple" data-app-ios title="تثبيت التطبيق على iPhone @appVersion" aria-label="تطبيق iPhone">@Html.Raw(appleIcon)</button>
+        @if (appVersion.Length > 0) { <span class="tb-app-ver" dir="ltr" title="أحدث إصدار للتطبيق">@appVersion</span> }
+    </div>
+
     <div class="tb-end">
         @if (nav.Actions.Count > 0)
         {
@@ -131,8 +158,11 @@
                 </div>
                 <a role="menuitem" asp-area="" asp-controller="Account" asp-action="ChangePassword"><span class="tb-pop-ico">@NavIcons.Svg("key", 16)</span><span>تغيير كلمة المرور</span></a>
                 <a role="menuitem" asp-area="Tasks" asp-controller="Tasks" asp-action="Mine"><span class="tb-pop-ico">@NavIcons.Svg("tasks", 16)</span><span>مهامي</span></a>
+                <a role="menuitem" asp-area="Admin" asp-controller="Notifications" asp-action="Index"><span class="tb-pop-ico">@NavIcons.Svg("bell", 16)</span><span>سجل الإشعارات</span></a>
                 @* Phones: the bar has no room for these two — they move here. *@
                 <a role="menuitem" class="tb-pop-phone" href="@Url.Action("Index", "Workspace", new { area = "" })"><span class="tb-pop-ico">@NavIcons.Svg("star", 16)</span><span>المفضلة</span></a>
+                <button type="button" role="menuitem" class="tb-pop-phone" data-app-android><span class="tb-pop-ico">@Html.Raw(playIcon.Replace("tbPlayG", "tbPlayGm"))</span><span>تطبيق أندرويد <small dir="ltr">@apkVersion</small></span></button>
+                <button type="button" role="menuitem" class="tb-pop-phone" data-app-ios><span class="tb-pop-ico">@Html.Raw(appleIcon)</span><span>تطبيق iPhone <small dir="ltr">@appVersion</small></span></button>
                 <button type="button" role="menuitem" class="tb-pop-phone" onclick="appToggleTheme(this)"><span class="tb-pop-ico">@NavIcons.Svg("moon", 16)</span><span>تبديل المظهر</span></button>
                 <div class="tb-pop-sep"></div>
                 <form asp-area="" asp-controller="Account" asp-action="Logout" method="post">
@@ -173,3 +203,4 @@
     </div>
 }
 <script type="application/json" id="navData">@Html.Raw(paletteData)</script>
+<script type="application/json" id="mobileAppData">@Html.Raw(appData)</script>

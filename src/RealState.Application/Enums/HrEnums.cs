@@ -151,3 +151,22 @@ public enum AttendanceSource
     Sheet = 2,    // من شيت الحضور
     Mobile = 3,   // من تطبيق الموبايل
 }
+
+/// <summary>
+/// Approval status of an employee request (إجازة / إذن تأخير-انصراف / مأمورية). A new request is «مقدَّم»; the head of the
+/// employee's department (or a user with «قبول / رفض الطلبات لكل الأقسام») accepts or refuses it until it starts.
+/// </summary>
+public enum HrRequestStatus
+{
+    Requested = 0,   // مقدَّم (بانتظار الموافقة)
+    Accepted = 1,    // مقبول
+    Refused = 2,     // مرفوض
+}
+
+/// <summary>Which kind of employee request a status-log row / notification is about.</summary>
+public enum HrRequestKind
+{
+    Vacation = 1,      // إجازة
+    LeaveRequest = 2,  // إذن تأخير / انصراف
+    Mission = 3,       // مأمورية
+}

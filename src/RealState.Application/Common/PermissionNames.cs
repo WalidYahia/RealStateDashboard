@@ -24,6 +24,7 @@ public static class PermissionNames
     public const string UsersResetPassword = "Users.ResetPassword";   // set another user's password (own password: always)
 
     public const string ActivityLogView = "ActivityLog.View";
+    public const string NotificationsViewAll = "Notifications.ViewAll";   // سجل الإشعارات: every user's, not just mine
 
     // ----- Projects (projects + units + stages) -----
     public const string ProjectsView = "Projects.View";
@@ -147,6 +148,9 @@ public static class PermissionNames
     // a case-insensitive unique-index collision on the Permissions table)
     public const string HrView = "HR.View";     // view HR pages (employees, vacations, advances, rewards, settings)
     public const string HrManage = "HR.Manage"; // create/edit/delete + manage settings
+    // Accept / refuse employee requests (vacations, late/out permissions, missions) of every department — like the
+    // head («رئيس قسم») of each department. Granted explicitly (never by the admin roles) so it names a real approver.
+    public const string HrRequestsApproveAll = "HR.Requests.ApproveAll";
     // كشوف الرواتب — one permission per action (paying a sheet is done from the Expenses page with its add permission)
     public const string SalariesView = "Salaries.View";       // the list, a sheet's details and its prints
     public const string SalariesCreate = "Salaries.Create";   // build + save a month's sheet
@@ -409,6 +413,7 @@ public static class PermissionNames
 
         new PermissionInfo(HrView,   "عرض الموارد البشرية (الموظفون، الإجازات، السلف، المكافآت)", GHr),
         new PermissionInfo(HrManage, "إدارة الموارد البشرية والإعدادات",                        GHr),
+        new PermissionInfo(HrRequestsApproveAll, "قبول / رفض الإجازات والأذونات والمأموريات لكل الأقسام", GHr),
         new PermissionInfo(SalariesView,   "عرض كشوف الرواتب وطباعتها", GHr),
         new PermissionInfo(SalariesCreate, "إضافة كشف رواتب شهر",       GHr),
         new PermissionInfo(SalariesEdit,   "تعديل (إعادة احتساب) كشف رواتب لم يُصرف", GHr),
@@ -426,6 +431,7 @@ public static class PermissionNames
         new PermissionInfo(UsersResetPassword, "تغيير كلمة مرور المستخدمين الآخرين", GUsers),
 
         new PermissionInfo(ActivityLogView, "عرض سجل نشاط المستخدمين", GAdmin),
+        new PermissionInfo(NotificationsViewAll, "عرض إشعارات كل المستخدمين (سجل الإشعارات)", GAdmin),
         new PermissionInfo(SettingsManage,  "إدارة الإعدادات وبيانات المؤسسة", GAdmin),
         new PermissionInfo(TenantsManage,  "إدارة المؤسسات (مدير عام)",       GAdmin),
     };
@@ -439,6 +445,7 @@ public static class PermissionNames
     /// </summary>
     public static IReadOnlyDictionary<string, string> InheritedFrom { get; } = new Dictionary<string, string>
     {
+        [NotificationsViewAll] = ActivityLogView,   // سجل الإشعارات (كل المستخدمين): whoever reads the activity log
         [PurchaseInvoicesView] = SuppliersView,
         [SalariesView] = HrView,          // الرواتب: whoever reached HR keeps reaching its new salaries page
         [SalariesCreate] = HrManage,
@@ -499,5 +506,11 @@ public static class PermissionNames
 
     /// <summary>Permissions granted to a TenantAdmin: everything except cross-tenant management.</summary>
     public static IReadOnlyList<string> ForTenantAdmin { get; } =
-        All.Where(p => p != TenantsManage).ToArray();
+        All.Where(p => p != TenantsManage && p != HrRequestsApproveAll).ToArray();
+
+    // The built-in admin roles don't get HrRequestsApproveAll automatically: holding it makes the user an approver of
+    // every department's requests (and lifts the «no approver» block), so it's granted to a person on purpose.
+    /// <summary>Permissions granted to the SuperAdmin role (see the note above: not <see cref="HrRequestsApproveAll"/>).</summary>
+    public static IReadOnlyList<string> ForSuperAdmin { get; } =
+        All.Where(p => p != HrRequestsApproveAll).ToArray();
 }

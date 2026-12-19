@@ -45,6 +45,8 @@ public enum MobilePlatform
 {
     Android = 1,
     Ios = 2,
+    /// <summary>The web build of the app (iPhone home-screen app, served under /app/); push = FCM web push.</summary>
+    Web = 3,
 }
 
 public enum NotificationLevel

@@ -57,3 +57,6 @@ App_Data/
 
 # Server secrets (Firebase / Google Maps / JWT keys) — never commit; published with the app from the working folder.
 src/RealState.Web/appsettings.Secrets.json
+
+# Android APKs are copied into the published site, not committed
+src/RealState.Web/Android/*.apk

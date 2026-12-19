@@ -170,6 +170,12 @@ public static class NotificationKinds
     public const string TaskStatusChanged = "task.status_changed";
     public const string TaskLogAdded = "task.log_added";
     public const string TaskUpdated = "task.updated";
+
+    // Employee requests (إجازة / إذن / مأمورية) — the push payload also carries requestKind = vacation | leave | mission.
+    public const string HrRequestCreated = "hr_request.created";          // → the approvers
+    public const string HrRequestUpdated = "hr_request.updated";          // → the approvers (back to «مقدَّم»)
+    public const string HrRequestDeleted = "hr_request.deleted";          // → the approvers / the employee
+    public const string HrRequestStatusChanged = "hr_request.status_changed"; // accepted / refused → the employee
 }
 
 /// <summary>

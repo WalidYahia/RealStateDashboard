@@ -79,7 +79,18 @@ public sealed class FcmPushSender : IPushSender
                     Color = "#0E7FB8"
                 }
             },
-            Apns = new ApnsConfig { Aps = new Aps { Sound = "default" } }
+            Apns = new ApnsConfig { Aps = new Aps { Sound = "default" } },
+            // Web build (iPhone home-screen app): the browser shows it; the service worker routes the tap.
+            Webpush = new WebpushConfig
+            {
+                Notification = new WebpushNotification
+                {
+                    Title = push.Title, Body = push.Body,
+                    Icon = "/app/icons/Icon-192.png",
+                    Tag = push.Data.TryGetValue("notificationId", out var nid) ? nid : null
+                },
+                Headers = new Dictionary<string, string> { ["Urgency"] = "high" }
+            }
         };
         try
         {

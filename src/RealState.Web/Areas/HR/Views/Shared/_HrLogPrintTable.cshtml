@@ -1,0 +1,13 @@
+@model List<HrRequestLog>
+<h2>سجل الحالة</h2>
+<table>
+    <thead><tr><th>التاريخ</th><th>الحالة</th><th>الإجراء</th><th>بواسطة</th><th>ملاحظة</th></tr></thead>
+    <tbody>
+    @foreach (var l in Model)
+    {
+        <tr><td dir="ltr" style="text-align:right;">@l.At.ToString("yyyy/MM/dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)</td><td>@l.Status.Ar()</td><td>@l.Action</td><td>@(l.ByName ?? "—")</td><td>@(l.Note ?? "—")</td></tr>
+    }
+    @if (Model.Count == 0) { <tr><td colspan="5">لا يوجد سجل.</td></tr> }
+    </tbody>
+</table>
+<div class="sign"><div>الموظف</div><div>رئيس القسم</div><div>الموارد البشرية</div></div>

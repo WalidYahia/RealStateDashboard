@@ -1,0 +1,59 @@
+@model MissionListVm
+@{
+    ViewData["Title"] = "المأموريات";
+    ViewData["EditTitle"] = "تعديل طلب المأمورية";
+    string T(DateTime d) => d.ToString("yyyy/MM/dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    string? F(DateTime? d) => d?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    int? S = Model.Status is null ? null : (int)Model.Status;
+}
+<div class="page-head">
+    <h1>المأموريات</h1>
+    <div style="display:flex;gap:8px;">
+        <a class="btn-sm" asp-action="PrintList" asp-route-from="@F(Model.From)" asp-route-to="@F(Model.To)" asp-route-q="@Model.Q" asp-route-status="@S" target="_blank">🖨 طباعة القائمة</a>
+        @if (Model.CanCreate)
+        {
+            if (Model.BlockReason is string block)
+            {
+                <button type="button" class="btn-new-tenant" onclick="appAlertInfo(this.dataset.msg, 'لا يمكن تقديم الطلب')" data-msg="@block">➕ طلب مأمورية</button>
+            }
+            else
+            {
+                <button type="button" class="btn-new-tenant" onclick="appOpenModal('@Url.Action("Form")', 'طلب مأمورية')">➕ طلب مأمورية</button>
+            }
+        }
+    </div>
+</div>
+
+@if (TempData["StatusMessage"] is string status) { <div class="status-message">@status</div> }
+<partial name="_HrRequestBanner" model="Model" />
+
+@{
+    var filter = FilterBarVm.For(Url.Action("Index"))
+        .DateRange(F(Model.From), F(Model.To), "تاريخ التقديم")
+        .Select("status", "الحالة", RealState.Web.ArabicLabels.HrRequestStatusOptions(Model.Status), S, searchable: false)
+        .Text("q", "بحث", Model.Q, "الموظف، الغرض أو الرقم");
+}
+<partial name="_FilterBar" model="filter" />
+
+<div class="card-tile">
+    <table class="rs-table hr-req-table">
+        <thead><tr><th>الرقم</th><th>الموظف</th><th>تاريخ التقديم</th><th>البداية</th><th>النهاية</th><th>المدة</th><th>الغرض</th><th>الحالة</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr class="@(r.CanDecide && r.Status == HrRequestStatus.Requested ? "hr-req-mine" : "")">
+                <td data-label="الرقم" dir="ltr">@r.Code</td>
+                <td data-label="الموظف"><b>@r.Employee</b>@if (r.Department is not null) { <span class="muted hr-dept"> · @r.Department</span> }</td>
+                <td data-label="تاريخ التقديم" dir="ltr">@r.ApplyDate.ToString("yyyy/MM/dd", System.Globalization.CultureInfo.InvariantCulture)</td>
+                <td data-label="البداية" dir="ltr">@T(r.StartAt)</td>
+                <td data-label="النهاية" dir="ltr">@T(r.EndAt)</td>
+                <td data-label="المدة">@r.Duration</td>
+                <td data-label="الغرض" class="hr-purpose">@r.Purpose</td>
+                <td data-label="الحالة"><partial name="_HrRequestStatus" model="r.Status" /></td>
+                <td class="hr-actions-cell"><partial name="_HrRequestActions" model="r" /></td>
+            </tr>
+        }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="9" style="color:var(--muted)">لا توجد مأموريات في هذه الفترة.</td></tr> }
+        </tbody>
+    </table>
+</div>

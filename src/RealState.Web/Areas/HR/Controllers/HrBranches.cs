@@ -36,3 +36,22 @@ internal static class HrBranches
     public static async Task<int> NextNumberAsync(IApplicationDbContext db, CancellationToken ct) =>
         (await db.Branches.MaxAsync(b => (int?)b.Number, ct) ?? 0) + 1;
 }
+
+/// <summary>The built-in job role «رئيس قسم» (<see cref="JobRole.IsDepartmentHead"/>): one per tenant, read-only.</summary>
+internal static class HrJobRoles
+{
+    public const string HeadName = "رئيس قسم";
+
+    /// <summary>The tenant's «رئيس قسم» role, created when missing (an existing role with that name is adopted).</summary>
+    public static async Task<JobRole> EnsureHeadAsync(IApplicationDbContext db, CancellationToken ct)
+    {
+        var head = await db.JobRoles.FirstOrDefaultAsync(r => r.IsDepartmentHead, ct);
+        if (head is not null) return head;
+        head = await db.JobRoles.FirstOrDefaultAsync(r => r.Name == HeadName, ct);
+        if (head is null) { head = new JobRole { Name = HeadName }; db.JobRoles.Add(head); }
+        head.IsDepartmentHead = true;
+        head.IsActive = true;
+        await db.SaveChangesAsync(ct);
+        return head;
+    }
+}

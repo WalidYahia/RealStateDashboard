@@ -1,0 +1,29 @@
+@model HrRequestRights
+@* Row actions of a request (vacation / leave / mission): log, accept / refuse, edit, delete, print — by the user's rights. *@
+@{
+    var formTitle = ViewData["EditTitle"] as string ?? "تعديل الطلب";
+}
+<div class="hr-req-actions">
+    <button type="button" class="btn-sm" title="سجل الحالة" onclick="appOpenModal('@Url.Action("Log", new { id = Model.Id })', 'سجل الحالة')">📜 السجل</button>
+    @if (Model.CanDecide)
+    {
+        @if (Model.Status != HrRequestStatus.Accepted)
+        {
+            <button type="button" class="btn-sm hr-accept" onclick="appOpenModal('@Url.Action("Decide", new { id = Model.Id, status = (int)HrRequestStatus.Accepted })', 'قبول / رفض الطلب')">✅ قبول</button>
+        }
+        @if (Model.Status != HrRequestStatus.Refused)
+        {
+            <button type="button" class="btn-sm btn-danger" onclick="appOpenModal('@Url.Action("Decide", new { id = Model.Id, status = (int)HrRequestStatus.Refused })', 'قبول / رفض الطلب')">⛔ رفض</button>
+        }
+    }
+    @if (Model.CanModify)
+    {
+        <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("Form", new { id = Model.Id })', '@formTitle')">✏️ تعديل</button>
+        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" style="display:inline;" data-confirm="حذف الطلب؟" data-danger>@Html.AntiForgeryToken()<button type="submit" class="btn-sm btn-danger">🗑 حذف</button></form>
+    }
+    <a class="btn-sm" asp-action="PrintOne" asp-route-id="@Model.Id" target="_blank" title="طباعة">🖨</a>
+    @if (Model.Locked)
+    {
+        <span class="hr-req-lock" title="بدأ الطلب — لا يمكن تعديله أو حذفه أو تغيير حالته">🔒</span>
+    }
+</div>

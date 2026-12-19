@@ -1,0 +1,73 @@
+@using System.Globalization
+@model NotificationLogVm
+@{
+    Layout = null;
+    string D(DateTime d) => d.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
+    string T(DateTime d) => d.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture);
+    var i = 1;
+    var who = Model.SeesAll ? (Model.UserId.HasValue ? Model.Users.FirstOrDefault(u => u.Selected)?.Text : "كل المستخدمين") : null;
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>سجل الإشعارات</title>
+    <style>
+        body { font-family: "Segoe UI", Tahoma, sans-serif; padding: 24px; color: #111; }
+        h1 { font-size: 19px; text-align: center; margin: 4px 0; }
+        .sub { text-align: center; color: #666; font-size: 12px; margin-bottom: 14px; }
+        .cards { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 14px; }
+        .cards div { border: 1px solid #ccc; border-radius: 6px; padding: 6px 12px; font-size: 12px; text-align: center; min-width: 90px; }
+        .cards strong { display: block; font-size: 16px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { border: 1px solid #ccc; padding: 5px 6px; text-align: start; unicode-bidi: plaintext; vertical-align: top; }
+        th { background: #f2f2f2; }
+        tr.unread td { font-weight: 600; }
+        .msg { color: #555; font-size: 11px; font-weight: 400; }
+        .no-print { margin-bottom: 12px; } @@media print { .no-print { display: none; } }
+        @@media (max-width: 600px) { body { padding: 10px; } }
+    </style>
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <h1>سجل الإشعارات</h1>
+    <div class="sub">
+        @if (Model.From.HasValue || Model.To.HasValue) { <text>الفترة @(Model.From is DateTime f ? D(f) : "…") — @(Model.To is DateTime t ? D(t) : "…") · </text> }
+        @if (who is not null) { <text>المستلم: @who · </text> }
+        العدد: @Model.Rows.Count · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
+    </div>
+    <div class="cards">
+        <div>الإجمالي<strong>@Model.Total</strong></div>
+        <div>غير مقروءة<strong>@Model.Unread</strong></div>
+        <div>المهام<strong>@Model.Tasks</strong></div>
+        <div>طلبات الموظفين<strong>@Model.Requests</strong></div>
+        <div>عاجلة<strong>@Model.Urgent</strong></div>
+    </div>
+    <table>
+        <thead>
+            <tr><th>#</th><th>التاريخ/الوقت</th>@if (Model.SeesAll) { <th>المستلم</th> }<th>من</th><th>النوع</th><th>الإشعار</th><th>الأهمية</th><th>الحالة</th></tr>
+        </thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr class="@(r.IsRead ? "" : "unread")">
+                <td>@i</td>
+                <td dir="ltr" style="text-align:right;white-space:nowrap;">@T(r.At)</td>
+                @if (Model.SeesAll) { <td>@r.Recipient</td> }
+                <td>@r.Sender</td>
+                <td>@NotificationLabels.CategoryAr(r.Category) — @r.KindText@(r.RequestType is null ? "" : $" ({r.RequestType})")</td>
+                <td>@r.Title@if (!string.IsNullOrWhiteSpace(r.Message)) { <div class="msg">@r.Message</div> }</td>
+                <td>@NotificationLabels.LevelAr(r.Level)</td>
+                <td>@(r.IsRead ? "مقروء" : "غير مقروء")</td>
+            </tr>
+            i++;
+        }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="@(Model.SeesAll ? 8 : 7)">لا توجد إشعارات.</td></tr> }
+        </tbody>
+    </table>
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>

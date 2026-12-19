@@ -1,0 +1,156 @@
+@using System.Globalization
+@using RealState.Application.Enums
+@model NotificationLogVm
+@{
+    ViewData["Title"] = "سجل الإشعارات";
+    string DT(DateTime d) => d.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture);
+    string? F(DateTime? d) => d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    object Q() => new
+    {
+        from = F(Model.From), to = F(Model.To), userId = Model.UserId, category = Model.Category, kind = Model.Kind,
+        level = (int?)Model.Level, read = Model.Read, q = Model.Q
+    };
+    int Pct(int part, int whole) => whole == 0 ? 0 : (int)Math.Round(part * 100.0 / whole);
+}
+
+<div class="page-head">
+    <h1>سجل الإشعارات</h1>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        @if (Model.MyUnread > 0)
+        {
+            <form asp-action="MarkAllRead" method="post" style="margin:0;">
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                <button type="submit" class="btn-sm">✔ تعليم إشعاراتي كمقروءة (@Model.MyUnread)</button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (TempData["StatusMessage"] is string msg)
+{
+    <div class="status-message">@msg</div>
+}
+
+<div class="kpi-grid notif-kpis">
+    <div class="kpi k-tasks"><div class="kpi-label">إجمالي الإشعارات</div><div class="kpi-value">@Model.Total</div><div class="kpi-foot">@(Model.SeesAll && !Model.UserId.HasValue ? "لكل المستخدمين" : "لي") خلال الفترة</div></div>
+    <div class="kpi k-alerts"><div class="kpi-label">غير مقروءة</div><div class="kpi-value">@Model.Unread</div><div class="kpi-foot">المقروء @Model.ReadPercent٪</div></div>
+    <div class="kpi k-sales"><div class="kpi-label">المهام</div><div class="kpi-value">@Model.Tasks</div><div class="kpi-foot">@Pct(Model.Tasks, Model.Total)٪ من الإجمالي</div></div>
+    <div class="kpi k-reserve"><div class="kpi-label">طلبات الموظفين</div><div class="kpi-value">@Model.Requests</div><div class="kpi-foot">إجازات · أذونات · مأموريات</div></div>
+    <div class="kpi k-collect"><div class="kpi-label">عاجلة</div><div class="kpi-value">@Model.Urgent</div><div class="kpi-foot">اليوم: @Model.Today إشعار</div></div>
+    @if (Model.SeesAll)
+    {
+        <div class="kpi k-leads"><div class="kpi-label">المستلمون</div><div class="kpi-value">@Model.Recipients</div><div class="kpi-foot">مستخدم استلم إشعارًا</div></div>
+    }
+    else
+    {
+        <div class="kpi k-leads"><div class="kpi-label">كل غير المقروء</div><div class="kpi-value">@Model.MyUnread</div><div class="kpi-foot">بدون تقيد بالفترة</div></div>
+    }
+</div>
+
+@if (Model.ByKind.Count > 0)
+{
+    <div class="notif-breakdown @(Model.SeesAll && Model.ByUser.Count > 0 ? "two" : "")">
+        <div class="card-tile">
+            <div class="card-head"><h3>حسب النوع</h3><span class="pill">الفترة المحددة</span></div>
+            @foreach (var k in Model.ByKind)
+            {
+                <div class="notif-bar">
+                    <div class="notif-bar-top"><span>@k.Label</span><span><strong>@k.Total</strong>@if (k.Unread > 0) { <small> · @k.Unread غير مقروء</small> }</span></div>
+                    <div class="notif-bar-track"><span style="width:@(Pct(k.Total, Model.Total))%"></span></div>
+                </div>
+            }
+        </div>
+        @if (Model.SeesAll && Model.ByUser.Count > 0)
+        {
+            <div class="card-tile">
+                <div class="card-head"><h3>الأكثر استلامًا</h3><span class="pill">أعلى 10</span></div>
+                @foreach (var u in Model.ByUser)
+                {
+                    <div class="notif-bar">
+                        <div class="notif-bar-top"><span>@u.Label</span><span><strong>@u.Total</strong>@if (u.Unread > 0) { <small> · @u.Unread غير مقروء</small> }</span></div>
+                        <div class="notif-bar-track"><span style="width:@(Pct(u.Total, Model.Total))%"></span></div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@{
+    var filter = FilterBarVm.For(Url.Action("Index"))
+        .DateRange(F(Model.From), F(Model.To));
+    if (Model.SeesAll)
+    {
+        filter.Select("userId", "المستلم", Model.Users, Model.UserId);
+    }
+    filter.Select("category", "التصنيف", NotificationLabels.CategoryOptions(), Model.Category, searchable: false)
+        .Select("kind", "النوع", NotificationLabels.KindOptions(), Model.Kind, searchable: false)
+        .Select("level", "الأهمية", NotificationLabels.LevelOptions(), (int?)Model.Level, searchable: false)
+        .Select("read", "الحالة", NotificationLabels.ReadOptions(), Model.Read, searchable: false)
+        .Text("q", "بحث", Model.Q, "العنوان / نص الإشعار")
+        .Print(Url.Action("PrintList", Q()))
+        .Excel(Url.Action("Excel", Q()))
+        .WithSummary(new Microsoft.AspNetCore.Html.HtmlString($"النتائج: <strong>{Model.Rows.Count}</strong>"));
+}
+<partial name="_FilterBar" model="filter" />
+
+@if (Model.Truncated)
+{
+    <div class="status-message" style="background:rgba(250,178,25,.12);border-color:var(--warning);color:var(--warning);">
+        تُعرض أحدث 1000 إشعار فقط — ضيّق الفترة أو الفلاتر لرؤية الباقي.
+    </div>
+}
+
+<div class="card-tile">
+    <table class="rs-table notif-table">
+        <thead>
+            <tr>
+                <th>التاريخ/الوقت</th>
+                @if (Model.SeesAll) { <th>المستلم</th> }
+                <th>من</th>
+                <th>التصنيف</th>
+                <th>النوع</th>
+                <th>الإشعار</th>
+                <th>الأهمية</th>
+                <th>الحالة</th>
+                <th data-no-sort></th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr class="@(r.IsRead ? "" : "notif-unread")">
+                <td data-label="التاريخ/الوقت" dir="ltr" style="text-align:right;white-space:nowrap;" data-sort="@r.At.ToString("yyyy/MM/dd HH:mm:ss", CultureInfo.InvariantCulture)">@DT(r.At)</td>
+                @if (Model.SeesAll) { <td data-label="المستلم">@r.Recipient@if (r.IsMine) { <small class="notif-me"> (أنا)</small> }</td> }
+                <td data-label="من">@r.Sender</td>
+                <td data-label="التصنيف">@NotificationLabels.CategoryAr(r.Category)</td>
+                <td data-label="النوع">@r.KindText@if (r.RequestType is not null) { <small class="notif-sub"> · @r.RequestType</small> }</td>
+                <td data-label="الإشعار" class="notif-text">
+                    <div class="notif-title">@r.Title</div>
+                    @if (!string.IsNullOrWhiteSpace(r.Message)) { <div class="notif-msg">@r.Message</div> }
+                </td>
+                <td data-label="الأهمية"><span class="badge-state @NotificationLabels.LevelCss(r.Level)">@NotificationLabels.LevelAr(r.Level)</span></td>
+                <td data-label="الحالة"><span class="badge-state @(r.IsRead ? "state-on" : "state-warn")">@(r.IsRead ? "مقروء" : "غير مقروء")</span></td>
+                <td class="notif-actions">
+                    @if (r.CanOpen)
+                    {
+                        <a class="btn-sm" asp-action="Open" asp-route-id="@r.Id" title="فتح العنصر المرتبط">↗ فتح</a>
+                    }
+                    @if (r.IsMine && !r.IsRead)
+                    {
+                        <form asp-action="MarkRead" asp-route-id="@r.Id" method="post">
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn-sm" title="تعليم كمقروء">✔</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        @if (Model.Rows.Count == 0)
+        {
+            <tr><td colspan="@(Model.SeesAll ? 9 : 8)" style="color:var(--muted)">لا توجد إشعارات مطابقة.</td></tr>
+        }
+        </tbody>
+    </table>
+</div>

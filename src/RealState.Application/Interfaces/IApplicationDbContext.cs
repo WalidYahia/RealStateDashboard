@@ -64,6 +64,8 @@ public interface IApplicationDbContext
     DbSet<EmployeeAttachment> EmployeeAttachments { get; }
     DbSet<Vacation> Vacations { get; }
     DbSet<LeaveRequest> LeaveRequests { get; }
+    DbSet<Mission> Missions { get; }
+    DbSet<HrRequestLog> HrRequestLogs { get; }
     DbSet<Advance> Advances { get; }
     DbSet<AdvanceRepayment> AdvanceRepayments { get; }
     DbSet<Reward> Rewards { get; }

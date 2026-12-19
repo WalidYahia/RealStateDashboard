@@ -24,6 +24,7 @@ public class HrController : Controller
         var attendance = await EnsureAttendanceAsync(ct);
         await EnsureLateRulesAsync(ct);
         await HrBranches.EnsureDefaultAsync(_db, ct);
+        await HrJobRoles.EnsureHeadAsync(_db, ct);
         var salary = await HrSalary.EnsureSettingsAsync(_db, ct);
         var vm = new HrSettingsVm
         {
@@ -38,7 +39,7 @@ public class HrController : Controller
             BranchEmployees = await _db.Employees.Where(e => e.BranchId != null).GroupBy(e => e.BranchId!.Value)
                 .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct),
             Departments = await _db.Departments.OrderBy(d => d.Name).ToListAsync(ct),
-            Roles = await _db.JobRoles.OrderBy(r => r.Name).ToListAsync(ct),
+            Roles = await _db.JobRoles.OrderByDescending(r => r.IsDepartmentHead).ThenBy(r => r.Name).ToListAsync(ct),
             Attendance = new AttendanceFormModel
             {
                 TimeIn = attendance.TimeIn, TimeOut = attendance.TimeOut,
@@ -176,6 +177,7 @@ public class HrController : Controller
         if (id is null) return PartialView("_NameForm", new NameFormModel { });
         var r = await _db.JobRoles.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (r is null) return NotFound();
+        if (r.IsDepartmentHead) return BadRequest("وظيفة «رئيس قسم» أساسية في النظام ولا يمكن تعديلها.");
         return PartialView("_NameForm", new NameFormModel { Id = r.Id, Name = r.Name, IsActive = r.IsActive, IsSalesperson = r.IsSalesperson });
     }
 
@@ -185,6 +187,10 @@ public class HrController : Controller
     {
         if (!CanManage()) return Forbid();
         ViewData["FormAction"] = "RoleForm";
+        if (model.Id != Guid.Empty && await _db.JobRoles.AnyAsync(r => r.Id == model.Id && r.IsDepartmentHead, ct))
+            ModelState.AddModelError(string.Empty, "وظيفة «رئيس قسم» أساسية في النظام ولا يمكن تعديلها.");
+        if (string.Equals(model.Name?.Trim(), HrJobRoles.HeadName, StringComparison.Ordinal))
+            ModelState.AddModelError(nameof(model.Name), "«رئيس قسم» وظيفة أساسية موجودة بالفعل — اختر اسمًا آخر.");
         if (!ModelState.IsValid) return PartialView("_NameForm", model);
         if (model.Id == Guid.Empty) _db.JobRoles.Add(new JobRole { Name = model.Name, IsActive = model.IsActive, IsSalesperson = model.IsSalesperson });
         else { var r = await _db.JobRoles.FirstOrDefaultAsync(x => x.Id == model.Id, ct); if (r is null) return NotFound(); r.Name = model.Name; r.IsActive = model.IsActive; r.IsSalesperson = model.IsSalesperson; }
@@ -198,6 +204,11 @@ public class HrController : Controller
     public async Task<IActionResult> RoleDelete(Guid id, CancellationToken ct)
     {
         var r = await _db.JobRoles.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (r is { IsDepartmentHead: true })
+        {
+            TempData["ErrorMessage"] = "وظيفة «رئيس قسم» أساسية في النظام ولا يمكن حذفها.";
+            return RedirectToAction(nameof(Index));
+        }
         if (r is not null && !await _db.Employees.AnyAsync(e => e.JobRoleId == id, ct)) { _db.JobRoles.Remove(r); await _db.SaveChangesAsync(ct); }
         else if (r is not null) TempData["ErrorMessage"] = "لا يمكن حذف وظيفة مرتبطة بموظفين.";
         return RedirectToAction(nameof(Index));

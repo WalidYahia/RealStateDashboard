@@ -1,0 +1,28 @@
+@model HrRequestLogVm
+@{
+    string T(DateTime d) => d.ToString("yyyy/MM/dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+}
+<div class="hr-log">
+    <div style="margin-bottom:10px;">
+        <div style="font-weight:600;">@Model.Title</div>
+        <div style="margin-top:4px;">الحالة: <partial name="_HrRequestStatus" model="Model.Status" />
+            @if (Model.Locked) { <span class="muted" style="font-size:12px;"> · 🔒 بدأ الطلب — السجل مغلق</span> }
+        </div>
+    </div>
+    <table class="rs-table hr-req-table">
+        <thead><tr><th>التاريخ</th><th>الحالة</th><th>الإجراء</th><th>بواسطة</th><th>ملاحظة</th></tr></thead>
+        <tbody>
+        @foreach (var l in Model.Logs)
+        {
+            <tr>
+                <td data-label="التاريخ" dir="ltr" style="text-align:right;">@T(l.At)</td>
+                <td data-label="الحالة"><partial name="_HrRequestStatus" model="l.Status" /></td>
+                <td data-label="الإجراء">@l.Action</td>
+                <td data-label="بواسطة">@(l.ByName ?? "—")</td>
+                <td data-label="ملاحظة">@(l.Note ?? "—")</td>
+            </tr>
+        }
+        @if (Model.Logs.Count == 0) { <tr><td colspan="5" class="muted">لا يوجد سجل.</td></tr> }
+        </tbody>
+    </table>
+</div>

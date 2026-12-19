@@ -1,3 +1,4 @@
+using RealState.Application.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -60,11 +61,12 @@ public class EmployeeReportController : Controller
         var punches = await _db.AttendanceRecords.AsNoTracking().Where(a => a.EmployeeId == id && a.Date >= f && a.Date <= t).ToListAsync(ct);
         vm.Attendance = AttendanceController.ToDayRows(punches, _ => (emp.Code, emp.FullName)).OrderBy(x => x.Date).ToList();
 
-        // Vacations overlapping the period, leave permissions inside it
+        // Accepted vacations overlapping the period, accepted leave permissions inside it (requests still waiting for
+        // approval, or refused, don't count)
         vm.Vacations = await _db.Vacations.AsNoTracking()
-            .Where(v => v.EmployeeId == id && v.FromDate < tEnd && v.ToDate >= f).OrderBy(v => v.FromDate).ToListAsync(ct);
+            .Where(v => v.EmployeeId == id && v.Status == HrRequestStatus.Accepted && v.FromDate < tEnd && v.ToDate >= f).OrderBy(v => v.FromDate).ToListAsync(ct);
         vm.LeaveRequests = await _db.LeaveRequests.AsNoTracking()
-            .Where(l => l.EmployeeId == id && l.Date >= f && l.Date < tEnd).OrderBy(l => l.Date).ToListAsync(ct);
+            .Where(l => l.EmployeeId == id && l.Status == HrRequestStatus.Accepted && l.Date >= f && l.Date < tEnd).OrderBy(l => l.Date).ToListAsync(ct);
 
         // Advances taken in the period + installments due / paid in it
         vm.Advances = await _db.Advances.AsNoTracking()

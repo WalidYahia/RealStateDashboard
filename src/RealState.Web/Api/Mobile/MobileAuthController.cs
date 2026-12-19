@@ -184,6 +184,7 @@ public sealed class MobileAuthController : MobileApiController
     {
         "android" => MobilePlatform.Android,
         "ios" => MobilePlatform.Ios,
+        "web" => MobilePlatform.Web,
         _ => null
     };
 

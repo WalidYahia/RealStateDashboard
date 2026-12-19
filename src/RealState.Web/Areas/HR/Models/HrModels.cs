@@ -163,28 +163,61 @@ public class VacationFormModel
     [DataType(DataType.Date)][Display(Name = "تاريخ التقديم")] public DateTime ApplyDate { get; set; } = ClientTime.Today;
     [Required(ErrorMessage = "الموظف مطلوب")][Display(Name = "الموظف")] public Guid? EmployeeId { get; set; }
     [Display(Name = "النوع")] public VacationType Type { get; set; }
-    [Required][DataType(DataType.Date)][Display(Name = "من")] public DateTime FromDate { get; set; } = ClientTime.Today;
-    [Required][DataType(DataType.Date)][Display(Name = "إلى")] public DateTime ToDate { get; set; } = ClientTime.Today;
+    [Required][DataType(DataType.Date)][Display(Name = "من")] public DateTime FromDate { get; set; } = ClientTime.Today.AddDays(1);
+    [Required][DataType(DataType.Date)][Display(Name = "إلى")] public DateTime ToDate { get; set; } = ClientTime.Today.AddDays(1);
+    [StringLength(1000)][Display(Name = "ملاحظات")] public string? Notes { get; set; }
     public List<SelectListItem> Employees { get; set; } = new();
+    /// <summary>The user files only for himself (no employee choice).</summary>
+    public bool SelfOnly { get; set; }
+    /// <summary>Requesting is blocked (no approver) — shown instead of the form.</summary>
+    public string? BlockReason { get; set; }
 }
 
-public class VacationRow
+/// <summary>What the current user may do with one request row (approval flow).</summary>
+public class HrRequestRights
 {
     public Guid Id { get; set; }
+    public HrRequestStatus Status { get; set; }
+    public bool Locked { get; set; }
+    public bool CanDecide { get; set; }
+    public bool CanModify { get; set; }
+}
+
+public class VacationRow : HrRequestRights
+{
+    public Guid EmployeeId { get; set; }
     public string Employee { get; set; } = string.Empty;
+    public string? Department { get; set; }
     public VacationType Type { get; set; }
     public DateTime ApplyDate { get; set; }
     public DateTime FromDate { get; set; }
     public DateTime ToDate { get; set; }
+    public string? Notes { get; set; }
     public int Days => (ToDate.Date - FromDate.Date).Days + 1;
+    public List<HrRequestLog> Logs { get; set; } = new();
 }
 
-public class VacationListVm
+/// <summary>Shared by the three request lists (vacations, leave requests, missions).</summary>
+public class HrRequestListVm
 {
-    public List<VacationRow> Rows { get; set; } = new();
     public DateTime? From { get; set; }
     public DateTime? To { get; set; }
     public string? Q { get; set; }
+    public HrRequestStatus? Status { get; set; }
+    /// <summary>The user can file a request (for himself or, for HR, anyone).</summary>
+    public bool CanCreate { get; set; }
+    /// <summary>Why the user can't file his own request now (no approver), shown as an info message.</summary>
+    public string? BlockReason { get; set; }
+    /// <summary>The user decides some requests (head / all-departments approver) — shows the «بانتظار قرارك» count.</summary>
+    public bool IsApprover { get; set; }
+    public int PendingForMe { get; set; }
+    /// <summary>Not HR and not linked to an employee: nothing to show.</summary>
+    public bool NoEmployee { get; set; }
+}
+
+public class VacationListVm : HrRequestListVm
+{
+    public List<VacationRow> Rows { get; set; } = new();
 }
 
 // ---------- Leave / permission requests (إذن تأخير/إنصراف) ----------
@@ -195,24 +228,95 @@ public class LeaveRequestFormModel
     [Display(Name = "نوع الإذن")] public LeaveRequestType Type { get; set; }
     [DataType(DataType.Date)][Display(Name = "التاريخ")] public DateTime Date { get; set; } = ClientTime.Today;
     [Range(0.01, 24, ErrorMessage = "عدد الساعات بين 0 و 24")][Display(Name = "عدد الساعات")] public decimal Hours { get; set; }
+    [StringLength(1000)][Display(Name = "ملاحظات")] public string? Notes { get; set; }
     public List<SelectListItem> Employees { get; set; } = new();
+    public bool SelfOnly { get; set; }
+    public string? BlockReason { get; set; }
 }
 
-public class LeaveRequestRow
+public class LeaveRequestRow : HrRequestRights
 {
-    public Guid Id { get; set; }
+    public Guid EmployeeId { get; set; }
     public string Employee { get; set; } = string.Empty;
+    public string? Department { get; set; }
     public LeaveRequestType Type { get; set; }
     public DateTime Date { get; set; }
     public decimal Hours { get; set; }
+    public string? Notes { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public List<HrRequestLog> Logs { get; set; } = new();
 }
 
-public class LeaveRequestListVm
+public class LeaveRequestListVm : HrRequestListVm
 {
     public List<LeaveRequestRow> Rows { get; set; } = new();
-    public DateTime? From { get; set; }
-    public DateTime? To { get; set; }
-    public string? Q { get; set; }
+}
+
+// ---------- Missions (مأموريات) ----------
+public class MissionFormModel
+{
+    public Guid Id { get; set; }
+    [Required(ErrorMessage = "الموظف مطلوب")][Display(Name = "الموظف")] public Guid? EmployeeId { get; set; }
+    [Required(ErrorMessage = "وقت البداية مطلوب")][Display(Name = "البداية (التاريخ والوقت)")] public DateTime? StartAt { get; set; }
+    [Required(ErrorMessage = "وقت النهاية مطلوب")][Display(Name = "النهاية (التاريخ والوقت)")] public DateTime? EndAt { get; set; }
+    [Required(ErrorMessage = "الغرض مطلوب")][StringLength(1000)][Display(Name = "الغرض من المأمورية")] public string Purpose { get; set; } = string.Empty;
+    public List<SelectListItem> Employees { get; set; } = new();
+    public bool SelfOnly { get; set; }
+    public string? BlockReason { get; set; }
+}
+
+public class MissionRow : HrRequestRights
+{
+    public int Number { get; set; }
+    public string Code => "MSN-" + Number;
+    public Guid EmployeeId { get; set; }
+    public string Employee { get; set; } = string.Empty;
+    public string? Department { get; set; }
+    public DateTime ApplyDate { get; set; }
+    public DateTime StartAt { get; set; }
+    public DateTime EndAt { get; set; }
+    public string Purpose { get; set; } = string.Empty;
+    /// <summary>Length as «يوم / ساعة / دقيقة».</summary>
+    public string Duration
+    {
+        get
+        {
+            var d = EndAt - StartAt;
+            if (d <= TimeSpan.Zero) return "—";
+            var parts = new List<string>();
+            if (d.Days > 0) parts.Add($"{d.Days} يوم");
+            if (d.Hours > 0) parts.Add($"{d.Hours} ساعة");
+            if (d.Minutes > 0) parts.Add($"{d.Minutes} دقيقة");
+            return string.Join(" و", parts);
+        }
+    }
+    public List<HrRequestLog> Logs { get; set; } = new();
+}
+
+public class MissionListVm : HrRequestListVm
+{
+    public List<MissionRow> Rows { get; set; } = new();
+}
+
+/// <summary>The accept / refuse popup.</summary>
+public class HrDecisionFormModel
+{
+    public Guid Id { get; set; }
+    public string Controller { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Summary { get; set; } = string.Empty;
+    public HrRequestStatus Current { get; set; }
+    [Display(Name = "القرار")] public HrRequestStatus Status { get; set; } = HrRequestStatus.Accepted;
+    [StringLength(1000)][Display(Name = "ملاحظة (اختياري)")] public string? Note { get; set; }
+}
+
+/// <summary>The status-log popup.</summary>
+public class HrRequestLogVm
+{
+    public string Title { get; set; } = string.Empty;
+    public HrRequestStatus Status { get; set; }
+    public bool Locked { get; set; }
+    public List<HrRequestLog> Logs { get; set; } = new();
 }
 
 // ---------- Advances ----------
