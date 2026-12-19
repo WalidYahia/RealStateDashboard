@@ -46,6 +46,13 @@
     var mobileApp = RealState.Web.Api.Mobile.MobileAppDownloads.Get(Env, Config);
     var appVersion = mobileApp.Version is null ? "" : "v" + mobileApp.Version;
     var apkVersion = mobileApp.AndroidVersion is null ? "" : "v" + mobileApp.AndroidVersion;
+    // The bar's badge shows the newest of the two builds (the APK and the iPhone web build can be released apart).
+    Version.TryParse(mobileApp.AndroidVersion, out var apkVer);
+    Version.TryParse(mobileApp.Version, out var webVer);
+    var newestVersion = apkVer is null ? mobileApp.Version ?? mobileApp.AndroidVersion
+        : webVer is null || apkVer >= webVer ? mobileApp.AndroidVersion
+        : mobileApp.Version;
+    var badgeVersion = newestVersion is null ? "" : "v" + newestVersion;
     var iosUrl = $"{Context.Request.Scheme}://{Context.Request.Host}{RealState.Web.Api.Mobile.MobileWebApp.BasePath}/";
     var appData = System.Text.Json.JsonSerializer.Serialize(new
     {
@@ -117,7 +124,7 @@
         <button type="button" class="tb-app" data-app-android title="تحميل تطبيق أندرويد @apkVersion" aria-label="تطبيق أندرويد">@Html.Raw(playIcon)</button>
         <span class="tb-app-sep" aria-hidden="true"></span>
         <button type="button" class="tb-app tb-app-apple" data-app-ios title="تثبيت التطبيق على iPhone @appVersion" aria-label="تطبيق iPhone">@Html.Raw(appleIcon)</button>
-        @if (appVersion.Length > 0) { <span class="tb-app-ver" dir="ltr" title="أحدث إصدار للتطبيق">@appVersion</span> }
+        @if (badgeVersion.Length > 0) { <span class="tb-app-ver" dir="ltr" title="أحدث إصدار للتطبيق">@badgeVersion</span> }
     </div>
 
     <div class="tb-end">
