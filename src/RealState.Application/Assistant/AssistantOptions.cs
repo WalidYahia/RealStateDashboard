@@ -30,6 +30,10 @@ public sealed class AssistantOptions
     /// <summary>A profile to answer with when the active one is busy or out of quota (optional).</summary>
     public string? FallbackProfile { get; set; }
 
+    /// <summary>The profile that prepares a reply for reading aloud (adds full tashkeel, spells out numbers). Empty = the active
+    /// profile. A fast, cheap model is enough.</summary>
+    public string? SpeechProfile { get; set; }
+
     public Dictionary<string, ChatModelProfile> Profiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Most tool round-trips in one answer (guards against a model looping on tools).</summary>

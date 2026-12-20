@@ -135,6 +135,36 @@ public sealed class AssistantService
         }
     }
 
+    /// <summary>
+    /// Rewrites a reply for the device's text-to-speech voice: full Arabic diacritics (تشكيل) so words are pronounced right,
+    /// numbers and symbols spelled out, links / Markdown / emoji removed. Same words and meaning; one model call, no tools.
+    /// </summary>
+    public async Task<string> PrepareSpeechAsync(string text, CancellationToken ct = default)
+    {
+        var name = _options.CurrentValue.SpeechProfile;
+        var profile = _router.Profile(string.IsNullOrWhiteSpace(name) ? null : name);
+        var provider = _router.ProviderFor(profile);
+        var request = new ChatModelRequest { SystemInstruction = SpeechPrompt, Messages = new[] { ChatMessage.User(text) } };
+        var (res, _, _) = await WithFallbackAsync(profile, provider, request, 0, ct);
+        var spoken = res.Message.Text.Trim();
+        return spoken.Length == 0 ? text : spoken;
+    }
+
+    private const string SpeechPrompt = """
+        You prepare Arabic text to be read aloud by a text-to-speech voice. Return ONLY the prepared text, nothing else.
+        - Add FULL Arabic diacritics (تشكيل كامل: فتحة، ضمة، كسرة، سكون، شدة، تنوين) to every Arabic word, with correct grammar
+          (إعراب), so the voice pronounces each word correctly.
+        - Keep the same words, order and meaning. Do not add, drop, explain, translate or summarize anything.
+          If a word is Egyptian colloquial, keep it and vocalize it as it is pronounced.
+        - Write numbers, dates, amounts and percentages as Arabic words (15 → خَمْسَةَ عَشَرَ، 3 ميجابايت → ثَلَاثَةُ مِيجَابَايْت).
+        - List markers: turn "1." "2." into أَوَّلًا، ثَانِيًا… and bullets into a short pause (a comma).
+        - Write English words, codes and abbreviations as they are said, in Arabic letters (PDF → بِي دِي إِف، Excel → إِكْسِل،
+          SKU → إِس كِي يُو، GPS → جِي بِي إِس).
+        - Remove links, URLs, Markdown marks (asterisks, hashes, backticks, pipes), emoji and symbols such as ← → • ✓, and the
+          quote marks « ».
+        - Use normal punctuation (، . ؟) so the voice pauses naturally. Plain text only, no Markdown.
+        """;
+
     /// <summary>When web search was refused (quota): skip it until then. Shared by all requests.</summary>
     private static DateTime _searchPausedUntil = DateTime.MinValue;
 

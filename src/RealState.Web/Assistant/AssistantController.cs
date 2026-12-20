@@ -105,6 +105,32 @@ public sealed class AssistantController : ControllerBase
         }
     }
 
+    public sealed record SpeechRequestDto(string? Text);
+
+    /// <summary>
+    /// The reply prepared for reading aloud: <c>POST /api/assistant/speech { "text": "…" } → { "text": "…مُشَكَّل…" }</c>.
+    /// The client speaks it with the device's own voice; on any error it can read the plain reply instead.
+    /// </summary>
+    [HttpPost("speech")]
+    public async Task<IActionResult> Speech([FromBody] SpeechRequestDto body, CancellationToken ct)
+    {
+        var o = _options.CurrentValue;
+        if (!o.Enabled) return Error(503, "disabled", "المساعد غير مفعّل حاليًا.");
+        var text = body.Text?.Trim();
+        if (string.IsNullOrEmpty(text)) return Error(400, "bad_request", "أرسل النص المطلوب قراءته.");
+        if (text.Length > o.MaxMessageLength) return Error(400, "too_long", $"النص أطول من {o.MaxMessageLength} حرف.");
+        if (!TakeQuota()) return Error(429, "rate_limited", "أرسلت طلبات كثيرة في وقت قصير. انتظر دقيقة ثم حاول مرة أخرى.");
+        try
+        {
+            return Ok(new { text = await _assistant.PrepareSpeechAsync(text, ct) });
+        }
+        catch (ChatModelException ex)
+        {
+            _log.LogWarning("Assistant speech failed: {Kind} {Message}", ex.Kind, ex.Message);
+            return Error(ex.Kind == ChatModelErrorKind.RateLimited ? 429 : 503, "unavailable", "تعذّر تجهيز النص للقراءة.");
+        }
+    }
+
     /// <summary>A small per-user budget so one user can't run up the model bill.</summary>
     private bool TakeQuota()
     {
