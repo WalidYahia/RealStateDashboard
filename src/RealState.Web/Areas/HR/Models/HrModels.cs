@@ -64,6 +64,8 @@ public class HrSettingsVm
     /// <summary>Employees per branch.</summary>
     public Dictionary<Guid, int> BranchEmployees { get; set; } = new();
     public List<Department> Departments { get; set; } = new();
+    /// <summary>The heads («رئيس قسم») of each department — an employee may head several.</summary>
+    public Dictionary<Guid, List<string>> DepartmentHeads { get; set; } = new();
     public List<JobRole> Roles { get; set; } = new();
     public AttendanceFormModel Attendance { get; set; } = new();
     public List<LateDeductionRule> LateRules { get; set; } = new();
@@ -130,6 +132,10 @@ public class EmployeeFormModel
     public List<SelectListItem> Branches { get; set; } = new();
     public List<SelectListItem> Departments { get; set; } = new();
     public List<SelectListItem> Roles { get; set; } = new();
+    /// <summary>«يرأس الأقسام»: the departments this employee heads (only kept while his job role is «رئيس قسم»).</summary>
+    public List<Guid> HeadOfDepartmentIds { get; set; } = new();
+    /// <summary>The tenant's «رئيس قسم» role id (the form shows the departments list only for it).</summary>
+    public Guid? HeadRoleId { get; set; }
 }
 
 /// <summary>An allowed mobile check-in / check-out location of an employee.</summary>

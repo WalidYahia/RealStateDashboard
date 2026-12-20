@@ -151,6 +151,9 @@ public static class PermissionNames
     // Accept / refuse employee requests (vacations, late/out permissions, missions) of every department — like the
     // head («رئيس قسم») of each department. Granted explicitly (never by the admin roles) so it names a real approver.
     public const string HrRequestsApproveAll = "HR.Requests.ApproveAll";
+    // Accept / refuse one's OWN requests (as a department head or an all-departments approver). Without it nobody decides
+    // his own request. Granted explicitly, like HrRequestsApproveAll (not given to the admin roles).
+    public const string HrRequestsDecideOwn = "HR.Requests.DecideOwn";
     // كشوف الرواتب — one permission per action (paying a sheet is done from the Expenses page with its add permission)
     public const string SalariesView = "Salaries.View";       // the list, a sheet's details and its prints
     public const string SalariesCreate = "Salaries.Create";   // build + save a month's sheet
@@ -414,6 +417,7 @@ public static class PermissionNames
         new PermissionInfo(HrView,   "عرض الموارد البشرية (الموظفون، الإجازات، السلف، المكافآت)", GHr),
         new PermissionInfo(HrManage, "إدارة الموارد البشرية والإعدادات",                        GHr),
         new PermissionInfo(HrRequestsApproveAll, "قبول / رفض الإجازات والأذونات والمأموريات لكل الأقسام", GHr),
+        new PermissionInfo(HrRequestsDecideOwn, "قبول / رفض طلباتي (الإجازات والأذونات والمأموريات) بنفسي", GHr),
         new PermissionInfo(SalariesView,   "عرض كشوف الرواتب وطباعتها", GHr),
         new PermissionInfo(SalariesCreate, "إضافة كشف رواتب شهر",       GHr),
         new PermissionInfo(SalariesEdit,   "تعديل (إعادة احتساب) كشف رواتب لم يُصرف", GHr),
@@ -506,11 +510,11 @@ public static class PermissionNames
 
     /// <summary>Permissions granted to a TenantAdmin: everything except cross-tenant management.</summary>
     public static IReadOnlyList<string> ForTenantAdmin { get; } =
-        All.Where(p => p != TenantsManage && p != HrRequestsApproveAll).ToArray();
+        All.Where(p => p != TenantsManage && p != HrRequestsApproveAll && p != HrRequestsDecideOwn).ToArray();
 
     // The built-in admin roles don't get HrRequestsApproveAll automatically: holding it makes the user an approver of
     // every department's requests (and lifts the «no approver» block), so it's granted to a person on purpose.
-    /// <summary>Permissions granted to the SuperAdmin role (see the note above: not <see cref="HrRequestsApproveAll"/>).</summary>
+    /// <summary>Permissions granted to the SuperAdmin role (see the note above: not <see cref="HrRequestsApproveAll"/> nor <see cref="HrRequestsDecideOwn"/>).</summary>
     public static IReadOnlyList<string> ForSuperAdmin { get; } =
-        All.Where(p => p != HrRequestsApproveAll).ToArray();
+        All.Where(p => p != HrRequestsApproveAll && p != HrRequestsDecideOwn).ToArray();
 }

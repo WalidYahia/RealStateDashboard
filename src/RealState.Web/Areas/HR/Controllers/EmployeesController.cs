@@ -83,7 +83,8 @@ public class EmployeesController : Controller
             CurrentLocation = e.CurrentLocation, Email = e.Email, BranchId = e.BranchId, DepartmentId = e.DepartmentId, JobRoleId = e.JobRoleId,
             HireDate = e.HireDate, EmploymentType = e.EmploymentType, SocialInsurance = e.SocialInsurance,
             MedicalInsurance = e.MedicalInsurance, BasicSalary = e.BasicSalary, IncentivesCommissions = e.IncentivesCommissions,
-            HasLogin = linked is not null, LinkedUserLabel = linkedLabel, CreateLogin = false
+            HasLogin = linked is not null, LinkedUserLabel = linkedLabel, CreateLogin = false,
+            HeadOfDepartmentIds = await _db.DepartmentHeads.Where(h => h.EmployeeId == e.Id).Select(h => h.DepartmentId).ToListAsync(ct)
         }, ct));
     }
 
@@ -102,9 +103,11 @@ public class EmployeesController : Controller
 
         // Only employees in a salesperson-flagged role are salespersons (assignable to customers).
         var isSales = model.JobRoleId.HasValue && await _db.JobRoles.AnyAsync(r => r.Id == model.JobRoleId && r.IsSalesperson, ct);
+        var isHead = model.JobRoleId.HasValue && await _db.JobRoles.AnyAsync(r => r.Id == model.JobRoleId && r.IsDepartmentHead, ct);
+        Employee saved;
         if (model.Id == Guid.Empty)
         {
-            var e = Apply(new Employee(), model);
+            var e = saved = Apply(new Employee(), model);
             e.Type = isSales ? EmployeeType.Salesperson : EmployeeType.Other;
             if (model.CreateLogin)
             {
@@ -118,7 +121,7 @@ public class EmployeesController : Controller
         {
             var e = await _db.Employees.FirstOrDefaultAsync(x => x.Id == model.Id, ct);
             if (e is null) return NotFound();
-            Apply(e, model);
+            saved = Apply(e, model);
             e.Type = isSales ? EmployeeType.Salesperson : EmployeeType.Other;
             // Only create/link a login on edit when the employee has none yet and it was requested.
             if (e.UserId is null && model.CreateLogin)
@@ -128,6 +131,11 @@ public class EmployeesController : Controller
                 e.UserId = userId;
             }
         }
+        // «يرأس الأقسام»: kept only for the «رئيس قسم» role; none ticked = his own department.
+        var heads = !isHead ? new List<Guid>()
+            : model.HeadOfDepartmentIds.Count > 0 ? model.HeadOfDepartmentIds
+            : model.DepartmentId is Guid own ? new List<Guid> { own } : new List<Guid>();
+        await DepartmentHeadsSync.SetAsync(_db, saved.Id, heads, ct);
         await _db.SaveChangesAsync(ct);
         TempData["StatusMessage"] = $"تم حفظ الموظف «{model.FullName}».";
         return Json(new { ok = true });
@@ -211,6 +219,7 @@ public class EmployeesController : Controller
         }
         var atts = await _db.EmployeeAttachments.Where(a => a.EmployeeId == id).ToListAsync(ct);
         foreach (var a in atts) _db.EmployeeAttachments.Remove(a);
+        await DepartmentHeadsSync.RemoveAsync(_db, e.Id, null, ct);
         _db.Employees.Remove(e);
         await _db.SaveChangesAsync(ct);
 
@@ -233,6 +242,7 @@ public class EmployeesController : Controller
         e.Branch = e.BranchId.HasValue ? await _db.Branches.FirstOrDefaultAsync(b => b.Id == e.BranchId, ct) : null;
         e.Department = e.DepartmentId.HasValue ? await _db.Departments.FirstOrDefaultAsync(d => d.Id == e.DepartmentId, ct) : null;
         e.JobRole = e.JobRoleId.HasValue ? await _db.JobRoles.FirstOrDefaultAsync(r => r.Id == e.JobRoleId, ct) : null;
+        ViewBag.HeadOf = await _db.DepartmentHeads.Where(h => h.EmployeeId == id && h.Department != null).OrderBy(h => h.Department!.Name).Select(h => h.Department!.Name).ToListAsync(ct);
         ViewBag.Attachments = await _db.EmployeeAttachments.Where(a => a.EmployeeId == id).OrderBy(a => a.Kind).ToListAsync(ct);
         ViewBag.LinkedUser = e.UserId is not null ? await _userManager.FindByIdAsync(e.UserId.Value.ToString()) : null;
         // Signed-in mobile devices of the linked account (push goes to these).
@@ -438,7 +448,7 @@ public class EmployeesController : Controller
             .Select(b => new SelectListItem { Value = b.Id.ToString(), Text = b.Name }).ToListAsync(ct);
         m.Departments = await _db.Departments.Where(d => d.IsActive).OrderBy(d => d.Name)
             .Select(d => new SelectListItem { Value = d.Id.ToString(), Text = d.Name }).ToListAsync(ct);
-        await HrJobRoles.EnsureHeadAsync(_db, ct);   // «رئيس قسم» is always offered
+        m.HeadRoleId = (await HrJobRoles.EnsureHeadAsync(_db, ct)).Id;   // «رئيس قسم» is always offered
         m.Roles = await _db.JobRoles.Where(r => r.IsActive).OrderBy(r => r.Name)
             .Select(r => new SelectListItem { Value = r.Id.ToString(), Text = r.Name }).ToListAsync(ct);
         return m;

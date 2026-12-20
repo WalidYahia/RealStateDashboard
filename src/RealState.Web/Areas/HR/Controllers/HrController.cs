@@ -39,6 +39,7 @@ public class HrController : Controller
             BranchEmployees = await _db.Employees.Where(e => e.BranchId != null).GroupBy(e => e.BranchId!.Value)
                 .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct),
             Departments = await _db.Departments.OrderBy(d => d.Name).ToListAsync(ct),
+            DepartmentHeads = await DepartmentHeadsSync.HeadNamesAsync(_db, ct),
             Roles = await _db.JobRoles.OrderByDescending(r => r.IsDepartmentHead).ThenBy(r => r.Name).ToListAsync(ct),
             Attendance = new AttendanceFormModel
             {
@@ -163,7 +164,7 @@ public class HrController : Controller
     public async Task<IActionResult> DepartmentDelete(Guid id, CancellationToken ct)
     {
         var d = await _db.Departments.FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (d is not null && !await _db.Employees.AnyAsync(e => e.DepartmentId == id, ct)) { _db.Departments.Remove(d); await _db.SaveChangesAsync(ct); }
+        if (d is not null && !await _db.Employees.AnyAsync(e => e.DepartmentId == id, ct)) { await DepartmentHeadsSync.RemoveAsync(_db, null, d.Id, ct); _db.Departments.Remove(d); await _db.SaveChangesAsync(ct); }
         else if (d is not null) TempData["ErrorMessage"] = "لا يمكن حذف قسم مرتبط بموظفين.";
         return RedirectToAction(nameof(Index));
     }

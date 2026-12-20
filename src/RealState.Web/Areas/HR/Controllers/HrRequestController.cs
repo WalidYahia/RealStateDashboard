@@ -120,7 +120,7 @@ public abstract class HrRequestController : Controller
         if (x is null) return NotFound();
         var me = await ActorAsync(ct);
         if (!_flow.CanDecide(me, x.Value.Emp, x.Value.R))
-            return Content(_flow.IsLocked(x.Value.R) ? "بدأ الطلب — لا يمكن تغيير حالته." : "ليست لديك صلاحية قبول / رفض هذا الطلب.");
+            return Content(_flow.IsDecisionLocked(x.Value.R) ? "بدأ الطلب — لا يمكن تغيير حالته." : "ليست لديك صلاحية قبول / رفض هذا الطلب.");
         return PartialView("_HrDecisionForm", new HrDecisionFormModel
         {
             Id = id, Controller = ControllerContext.ActionDescriptor.ControllerName, Title = $"{Kind.Ar()} — {x.Value.Emp.FullName}",
@@ -138,7 +138,7 @@ public abstract class HrRequestController : Controller
         if (x is null) return NotFound();
         var (r, emp) = x.Value;
         var me = await ActorAsync(ct);
-        if (_flow.IsLocked(r)) return Fail("بدأ الطلب — لا يمكن تغيير حالته.");
+        if (_flow.IsDecisionLocked(r)) return Fail("بدأ الطلب — لا يمكن تغيير حالته.");
         if (!_flow.CanDecide(me, emp, r)) return Fail("ليست لديك صلاحية قبول / رفض هذا الطلب.");
         if (model.Status is not (HrRequestStatus.Accepted or HrRequestStatus.Refused)) return Fail("اختر قبول أو رفض.");
         if (model.Status == r.Status) return Fail($"الطلب {r.Status.Ar()} بالفعل.");

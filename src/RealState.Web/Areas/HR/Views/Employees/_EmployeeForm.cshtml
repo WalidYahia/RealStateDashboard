@@ -32,7 +32,18 @@
             <div class="form-grid">
                 <div class="full"><label asp-for="BranchId" class="form-label req"></label><select asp-for="BranchId" class="form-control" asp-items="Model.Branches"><option value="">—</option></select><span asp-validation-for="BranchId" class="field-validation-error"></span></div>
                 <div><label asp-for="DepartmentId" class="form-label req"></label><select asp-for="DepartmentId" class="form-control" asp-items="Model.Departments"><option value="">—</option></select><span asp-validation-for="DepartmentId" class="field-validation-error"></span></div>
-                <div><label asp-for="JobRoleId" class="form-label req"></label><select asp-for="JobRoleId" class="form-control" asp-items="Model.Roles"><option value="">—</option></select><span asp-validation-for="JobRoleId" class="field-validation-error"></span></div>
+                <div><label asp-for="JobRoleId" class="form-label req"></label><select asp-for="JobRoleId" class="form-control" asp-items="Model.Roles" onchange="var h=document.getElementById('empHeadDeps');if(h)h.hidden=this.value.toLowerCase()!=='@Model.HeadRoleId';"><option value="">—</option></select><span asp-validation-for="JobRoleId" class="field-validation-error"></span></div>
+                <div class="full" id="empHeadDeps" hidden="@(Model.HeadRoleId is null || Model.JobRoleId != Model.HeadRoleId)">
+                    <label class="form-label">🏢 يرأس الأقسام</label>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px 14px;">
+                        @foreach (var d in Model.Departments)
+                        {
+                            var on = Guid.TryParse(d.Value, out var did) && Model.HeadOfDepartmentIds.Contains(did);
+                            <label class="form-check" style="cursor:pointer;display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" class="form-check-input" name="HeadOfDepartmentIds" value="@d.Value" checked="@on" /> @d.Text</label>
+                        }
+                    </div>
+                    <p style="color:var(--muted);font-size:12px;margin:6px 0 0;">رئيس القسم يقبل / يرفض طلبات موظفي كل الأقسام المحددة. إذا لم تحدد أي قسم يُعتبر رئيسًا لقسمه.</p>
+                </div>
                 <div><label asp-for="HireDate" class="form-label req"></label><input asp-for="HireDate" class="form-control" type="date" dir="ltr" /><span asp-validation-for="HireDate" class="field-validation-error"></span></div>
                 <div><label asp-for="EmploymentType" class="form-label"></label><select asp-for="EmploymentType" class="form-control" asp-items="RealState.Web.ArabicLabels.EmploymentTypeOptions(Model.EmploymentType)"></select></div>
                 <div><label asp-for="BasicSalary" class="form-label req"></label><input asp-for="BasicSalary" class="form-control" type="number" step="any" min="0" dir="ltr" /><span asp-validation-for="BasicSalary" class="field-validation-error"></span></div>

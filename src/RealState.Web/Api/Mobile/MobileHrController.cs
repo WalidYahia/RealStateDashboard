@@ -20,7 +20,7 @@ public sealed record EmployeeVariableListDto(
     IReadOnlyList<EmployeeVariableDto> Items, decimal TotalAdditions, decimal TotalDeductions, bool CanManage);
 public sealed record EmployeeVariableOptionsDto(IReadOnlyList<HrEmployeeOptionDto> Employees, IReadOnlyList<HrVariableDto> Variables);
 
-public sealed record HrDepartmentDto(Guid Id, string Name, int Employees);
+public sealed record HrDepartmentDto(Guid Id, string Name, int Employees, IReadOnlyList<string> Heads);
 public sealed record HrRoleDto(Guid Id, string Name, bool IsSalesperson, bool IsDepartmentHead, int Employees);
 public sealed record HrBranchDto(Guid Id, string Code, string Name, string? Phone, double? Latitude, double? Longitude, bool IsDefault, int Employees);
 /// <param name="SheetTimeFormat">"h24" | "h12".</param>
@@ -243,8 +243,9 @@ public sealed class MobileHrController : MobileApiController
         var usage = await _db.EmployeeVariables.GroupBy(v => v.HrVariableId)
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
 
+        var heads = await DepartmentHeadsSync.HeadNamesAsync(_db, ct);
         var departments = (await _db.Departments.AsNoTracking().OrderBy(d => d.Name).ToListAsync(ct))
-            .Select(d => new HrDepartmentDto(d.Id, d.Name, byDept.GetValueOrDefault(d.Id))).ToList();
+            .Select(d => new HrDepartmentDto(d.Id, d.Name, byDept.GetValueOrDefault(d.Id), heads.GetValueOrDefault(d.Id) ?? new List<string>())).ToList();
         var roles = (await _db.JobRoles.AsNoTracking().OrderByDescending(r => r.IsDepartmentHead).ThenBy(r => r.Name).ToListAsync(ct))
             .Select(r => new HrRoleDto(r.Id, r.Name, r.IsSalesperson, r.IsDepartmentHead, byRole.GetValueOrDefault(r.Id))).ToList();
         var branches = (await _db.Branches.AsNoTracking().OrderBy(b => b.Number).ToListAsync(ct))
@@ -287,6 +288,7 @@ public sealed class MobileHrController : MobileApiController
         var d = await _db.Departments.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (d is null) return NotFoundError();
         if (await _db.Employees.AnyAsync(e => e.DepartmentId == id, ct)) return Invalid("لا يمكن حذف قسم مرتبط بموظفين.");
+        await DepartmentHeadsSync.RemoveAsync(_db, null, d.Id, ct);
         _db.Departments.Remove(d);
         await _db.SaveChangesAsync(ct);
         return Ok(new { message = $"تم حذف القسم «{d.Name}»." });

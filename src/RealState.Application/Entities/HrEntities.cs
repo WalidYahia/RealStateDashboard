@@ -49,9 +49,24 @@ public class JobRole : AuditableEntity, ITenantEntity
     public bool IsSalesperson { get; set; }
     /// <summary>
     /// The built-in «رئيس قسم» role (one per tenant, can't be edited or deleted). An active employee in this role
-    /// approves / refuses the requests (vacations, leave requests, missions) of the employees of his department.
+    /// approves / refuses the requests (vacations, leave requests, missions) of the employees of the departments he
+    /// heads (<see cref="DepartmentHead"/>: one or more).
     /// </summary>
     public bool IsDepartmentHead { get; set; }
+}
+
+/// <summary>
+/// «يرأس قسم»: an employee heading a department. Many-to-many: an employee may head several departments and a
+/// department may have several heads. Counts only while the employee is active and in the «رئيس قسم» job role.
+/// Existing heads (role «رئيس قسم» + his own department) were carried over by the DepartmentHeadsManyToMany migration.
+/// </summary>
+public class DepartmentHead : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public Guid EmployeeId { get; set; }
+    public Employee? Employee { get; set; }
+    public Guid DepartmentId { get; set; }
+    public Department? Department { get; set; }
 }
 
 /// <summary>Per-tenant attendance settings (single row). Daily hours = TimeOut − TimeIn.</summary>
@@ -134,6 +149,8 @@ public class Employee : AuditableEntity, ITenantEntity
     public int GeoRadiusMeters { get; set; } = 100;
 
     public ICollection<EmployeeAttachment> Attachments { get; set; } = new List<EmployeeAttachment>();
+    /// <summary>The departments this employee heads (used while he is in the «رئيس قسم» role).</summary>
+    public ICollection<DepartmentHead> HeadOf { get; set; } = new List<DepartmentHead>();
 }
 
 /// <summary>A document attached to an employee (stored in DB).</summary>

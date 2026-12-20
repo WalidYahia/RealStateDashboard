@@ -24,6 +24,6 @@
     <a class="btn-sm" asp-action="PrintOne" asp-route-id="@Model.Id" target="_blank" title="طباعة">🖨</a>
     @if (Model.Locked)
     {
-        <span class="hr-req-lock" title="بدأ الطلب — لا يمكن تعديله أو حذفه أو تغيير حالته">🔒</span>
+        <span class="hr-req-lock" title="@(Model.CanDecide ? "بدأ الطلب — لا يمكن تعديله أو حذفه" : "بدأ الطلب — لا يمكن تعديله أو حذفه أو تغيير حالته")">🔒</span>
     }
 </div>

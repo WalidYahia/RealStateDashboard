@@ -138,7 +138,7 @@ public sealed class MobileRequestsController : MobileApiController
         var rows = (await LoadRowsAsync(k, me, ct)).Select(x => x.Dto);
         rows = (scope ?? "mine").ToLowerInvariant() switch
         {
-            "approvals" => me.IsApprover ? rows.Where(r => !r.IsMine) : Enumerable.Empty<RequestDto>(),
+            "approvals" => me.IsApprover ? rows.Where(r => !r.IsMine || r.CanDecide) : Enumerable.Empty<RequestDto>(),
             "all" => rows,
             _ => rows.Where(r => r.IsMine)
         };
@@ -310,7 +310,7 @@ public sealed class MobileRequestsController : MobileApiController
         var x = await LoadOneAsync(k, id, me, ct);
         if (x is null) return Error(404, "not_found", "الطلب غير موجود.");
         var (r, emp) = x.Value;
-        if (_flow.IsLocked(r)) return Error(409, "locked", "بدأ الطلب — لا يمكن تغيير حالته.");
+        if (_flow.IsDecisionLocked(r)) return Error(409, "locked", "بدأ الطلب — لا يمكن تغيير حالته.");
         if (!_flow.CanDecide(me, emp, r)) return Error(403, "forbidden", "ليست لديك صلاحية قبول / رفض هذا الطلب.");
         if (r.Status == status) return Error(409, "same_status", $"الطلب {status.Value.Ar()} بالفعل.");
 
@@ -330,8 +330,7 @@ public sealed class MobileRequestsController : MobileApiController
         {
             visible = new HashSet<Guid>();
             if (me.EmployeeId is Guid mine) visible.Add(mine);
-            if (me.HeadOfDepartmentId is Guid dept)
-                visible.UnionWith(await _db.Employees.Where(e => e.DepartmentId == dept).Select(e => e.Id).ToListAsync(ct));
+            visible.UnionWith(await _flow.DepartmentEmployeeIdsAsync(me, ct));
         }
         var emps = await _db.Employees.AsNoTracking().ToDictionaryAsync(e => e.Id, ct);
         var depts = await _db.Departments.AsNoTracking().ToDictionaryAsync(d => d.Id, d => d.Name, ct);

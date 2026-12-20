@@ -55,3 +55,35 @@ internal static class HrJobRoles
         return head;
     }
 }
+
+/// <summary>«يرأس الأقسام» (<see cref="DepartmentHead"/>): writes / clears an employee's or a department's head links.</summary>
+internal static class DepartmentHeadsSync
+{
+    /// <summary>Makes the employee head exactly these departments (unknown ids are ignored). Saved by the caller.</summary>
+    public static async Task SetAsync(IApplicationDbContext db, Guid employeeId, IEnumerable<Guid> departmentIds, CancellationToken ct)
+    {
+        var wanted = departmentIds.Distinct().ToList();
+        if (wanted.Count > 0)
+            wanted = await db.Departments.Where(d => wanted.Contains(d.Id)).Select(d => d.Id).ToListAsync(ct);
+        var current = await db.DepartmentHeads.Where(h => h.EmployeeId == employeeId).ToListAsync(ct);
+        foreach (var h in current.Where(h => !wanted.Contains(h.DepartmentId))) db.DepartmentHeads.Remove(h);
+        foreach (var d in wanted.Where(d => current.All(h => h.DepartmentId != d)))
+            db.DepartmentHeads.Add(new DepartmentHead { EmployeeId = employeeId, DepartmentId = d });
+    }
+
+    /// <summary>Drops the head links of a deleted employee / department. Saved by the caller.</summary>
+    public static async Task RemoveAsync(IApplicationDbContext db, Guid? employeeId, Guid? departmentId, CancellationToken ct)
+    {
+        foreach (var h in await db.DepartmentHeads
+                     .Where(h => (employeeId != null && h.EmployeeId == employeeId) || (departmentId != null && h.DepartmentId == departmentId))
+                     .ToListAsync(ct))
+            db.DepartmentHeads.Remove(h);
+    }
+
+    /// <summary>The names of each department's heads (active employees in the «رئيس قسم» role).</summary>
+    public static async Task<Dictionary<Guid, List<string>>> HeadNamesAsync(IApplicationDbContext db, CancellationToken ct) =>
+        (await db.DepartmentHeads
+            .Where(h => h.Employee != null && h.Employee.IsActive && h.Employee.JobRole != null && h.Employee.JobRole.IsDepartmentHead)
+            .Select(h => new { h.DepartmentId, h.Employee!.FullName }).ToListAsync(ct))
+        .GroupBy(x => x.DepartmentId).ToDictionary(g => g.Key, g => g.Select(x => x.FullName).OrderBy(n => n).ToList());
+}

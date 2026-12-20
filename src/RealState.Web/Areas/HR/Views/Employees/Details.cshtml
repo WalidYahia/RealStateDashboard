@@ -46,6 +46,10 @@
             <tr><th style="width:170px;">الموقع / الفرع</th><td>@(Model.Branch?.Name ?? "—")</td></tr>
             <tr><th>القسم</th><td>@(Model.Department?.Name ?? "—")</td></tr>
             <tr><th>الوظيفة</th><td>@(Model.JobRole?.Name ?? "—")</td></tr>
+            @if (Model.JobRole?.IsDepartmentHead == true && ViewBag.HeadOf is List<string> headOf && headOf.Count > 0)
+            {
+                <tr><th>يرأس الأقسام</th><td>@string.Join("، ", headOf)</td></tr>
+            }
             <tr><th>تاريخ بدء العمل</th><td>@D(Model.HireDate)</td></tr>
             <tr><th>نوع التعاقد</th><td>@Model.EmploymentType.Ar()</td></tr>
             <tr><th>تأمين اجتماعي</th><td>@YN(Model.SocialInsurance)</td></tr>

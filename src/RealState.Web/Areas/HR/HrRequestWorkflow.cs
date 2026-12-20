@@ -14,11 +14,13 @@ namespace RealState.Web.Areas.Hr;
 /// and missions (مأموريات) — on the web pages and in the mobile API:
 /// <list type="bullet">
 /// <item>An employee requests (status «مقدَّم»); HR (<c>HR.Manage</c>) may also request on an employee's behalf.</item>
-/// <item>The head of the employee's department (an active employee in the built-in «رئيس قسم» job role, with a login) or a
+/// <item>A head of the employee's department (an active employee in the built-in «رئيس قسم» job role, with a login,
+/// linked to that department through <see cref="DepartmentHead"/>: an employee may head several departments) or a
 /// user holding <see cref="PermissionNames.HrRequestsApproveAll"/> accepts («مقبول») or refuses («مرفوض») it. Nobody
-/// decides his own request.</item>
+/// decides his own request unless he also holds <see cref="PermissionNames.HrRequestsDecideOwn"/>.</item>
 /// <item>Requesting is blocked while the employee has no such approver.</item>
-/// <item>Once the request starts (<see cref="IHrRequest.LockAt"/>) it is frozen: no edit, delete or status change.</item>
+/// <item>Once the request starts (<see cref="IHrRequest.LockAt"/>) it is frozen: no edit, delete or status change —
+/// except that a mission may still be accepted / refused after its time (<see cref="IsDecisionLocked"/>).</item>
 /// <item>Every step is written to the status log (<see cref="HrRequestLog"/>) and notified (in-app + push) to the
 /// people concerned — never to the person who did it.</item>
 /// </list>
@@ -43,16 +45,23 @@ public sealed class HrRequestWorkflow
 
     /// <summary>Who is acting and what the flow lets him do.</summary>
     /// <param name="EmployeeId">The employee record linked to the user's login (null = not an employee).</param>
-    /// <param name="HeadOfDepartmentId">Set when the user is the active head («رئيس قسم») of that department.</param>
+    /// <param name="HeadOfDepartmentIds">The departments the user actively heads («رئيس قسم») — empty when none.</param>
+    /// <param name="DecideOwn">Holds <see cref="PermissionNames.HrRequestsDecideOwn"/>: may accept / refuse his own requests.</param>
     public sealed record Actor(
-        Guid? UserId, string Name, Guid? EmployeeId, Guid? HeadOfDepartmentId,
-        bool ApproveAll, bool HrView, bool HrManage)
+        Guid? UserId, string Name, Guid? EmployeeId, IReadOnlyCollection<Guid> HeadOfDepartmentIds,
+        bool ApproveAll, bool HrView, bool HrManage, bool DecideOwn)
     {
-        /// <summary>Sees every request (HR) — otherwise his own and, for a head, his department's.</summary>
+        /// <summary>Sees every request (HR) — otherwise his own and, for a head, his departments'.</summary>
         public bool SeesAll => HrView || ApproveAll;
         /// <summary>Can decide some requests (a head or an all-departments approver).</summary>
-        public bool IsApprover => ApproveAll || HeadOfDepartmentId is not null;
+        public bool IsApprover => ApproveAll || HeadOfDepartmentIds.Count > 0;
+        public bool Heads(Guid? departmentId) => departmentId is Guid d && HeadOfDepartmentIds.Contains(d);
     }
+
+    /// <summary>The active heads' departments: employee in the «رئيس قسم» role, active, with the department linked.</summary>
+    private IQueryable<DepartmentHead> ActiveHeads() =>
+        _db.DepartmentHeads.Where(h => h.Employee != null && h.Employee.IsActive
+                                       && h.Employee.JobRole != null && h.Employee.JobRole.IsDepartmentHead);
 
     public async Task<Actor> ActorAsync(ClaimsPrincipal user, CancellationToken ct)
     {
@@ -61,15 +70,18 @@ public sealed class HrRequestWorkflow
         var emp = uid is Guid u
             ? await _db.Employees.AsNoTracking().Where(e => e.UserId == u)
                 .OrderByDescending(e => e.IsActive)
-                .Select(e => new { e.Id, e.IsActive, e.DepartmentId, IsHead = e.JobRole != null && e.JobRole.IsDepartmentHead })
+                .Select(e => new { e.Id })
                 .FirstOrDefaultAsync(ct)
             : null;
+        var heads = emp is null
+            ? new List<Guid>()
+            : await ActiveHeads().Where(h => h.EmployeeId == emp.Id).Select(h => h.DepartmentId).Distinct().ToListAsync(ct);
         return new Actor(
-            uid, name, emp?.Id,
-            emp is { IsActive: true, IsHead: true, DepartmentId: Guid d } ? d : null,
+            uid, name, emp?.Id, heads,
             user.HasClaim("permission", PermissionNames.HrRequestsApproveAll),
             user.HasClaim("permission", PermissionNames.HrView),
-            user.HasClaim("permission", PermissionNames.HrManage));
+            user.HasClaim("permission", PermissionNames.HrManage),
+            user.HasClaim("permission", PermissionNames.HrRequestsDecideOwn));
     }
 
     // ------------------------------------------------------------------ visibility / rights
@@ -80,9 +92,17 @@ public sealed class HrRequestWorkflow
         if (a.SeesAll) return null;
         var ids = new HashSet<Guid>();
         if (a.EmployeeId is Guid me) ids.Add(me);
-        if (a.HeadOfDepartmentId is Guid dept)
-            ids.UnionWith(await _db.Employees.Where(e => e.DepartmentId == dept).Select(e => e.Id).ToListAsync(ct));
+        ids.UnionWith(await DepartmentEmployeeIdsAsync(a, ct));
         return ids;
+    }
+
+    /// <summary>The employees of the departments the actor heads.</summary>
+    public async Task<List<Guid>> DepartmentEmployeeIdsAsync(Actor a, CancellationToken ct)
+    {
+        if (a.HeadOfDepartmentIds.Count == 0) return new();
+        var depts = a.HeadOfDepartmentIds.ToList();
+        return await _db.Employees.Where(e => e.DepartmentId != null && depts.Contains(e.DepartmentId.Value))
+            .Select(e => e.Id).ToListAsync(ct);
     }
 
     /// <summary>The employees the actor may file a request for: anyone active for HR, otherwise only himself.</summary>
@@ -95,14 +115,27 @@ public sealed class HrRequestWorkflow
 
     public bool CanRequestFor(Actor a, Guid employeeId) => a.HrManage || a.EmployeeId == employeeId;
 
-    /// <summary>The request has started — it can't be edited, deleted or decided any more.</summary>
+    /// <summary>The request has started — it can't be edited or deleted any more (nor decided, see <see cref="IsDecisionLocked"/>).</summary>
     public bool IsLocked(IHrRequest r) => _clock.Now >= r.LockAt;
 
-    /// <summary>Accept / refuse: the employee's department head or an all-departments approver — never his own request.</summary>
+    /// <summary>
+    /// Accept / refuse is closed once the request has started — except for missions (المأموريات), which may still be
+    /// accepted / refused after their time has passed.
+    /// </summary>
+    public bool IsDecisionLocked(IHrRequest r) => r is not Mission && IsLocked(r);
+
+    /// <summary>The employee is the actor himself.</summary>
+    public static bool IsOwn(Actor a, Employee emp) =>
+        emp.Id == a.EmployeeId || (emp.UserId is not null && emp.UserId == a.UserId);
+
+    /// <summary>
+    /// Accept / refuse: a head of the employee's department or an all-departments approver. His own request only with
+    /// <see cref="PermissionNames.HrRequestsDecideOwn"/> (and still only as its head / an all-departments approver).
+    /// </summary>
     public bool CanDecide(Actor a, Employee emp, IHrRequest r) =>
-        !IsLocked(r)
-        && emp.Id != a.EmployeeId && (emp.UserId is null || emp.UserId != a.UserId)
-        && (a.ApproveAll || (a.HeadOfDepartmentId is Guid d && emp.DepartmentId == d));
+        !IsDecisionLocked(r)
+        && (!IsOwn(a, emp) || a.DecideOwn)
+        && (a.ApproveAll || a.Heads(emp.DepartmentId));
 
     /// <summary>Edit / delete: the employee himself or HR, until the request starts.</summary>
     public bool CanModify(Actor a, IHrRequest r) =>
@@ -113,32 +146,40 @@ public sealed class HrRequestWorkflow
     /// <summary>
     /// The login users who may accept / refuse this employee's requests: the active head(s) of his department and every
     /// active user holding <see cref="PermissionNames.HrRequestsApproveAll"/> (directly or through a role) — minus the
-    /// employee himself.
+    /// employee himself, unless he holds <see cref="PermissionNames.HrRequestsDecideOwn"/>.
     /// </summary>
     public async Task<List<Guid>> ApproverUserIdsAsync(Employee emp, CancellationToken ct)
     {
         var ids = new HashSet<Guid>();
         if (emp.DepartmentId is Guid dept)
         {
-            ids.UnionWith(await _db.Employees.Where(e => e.IsActive && e.UserId != null && e.DepartmentId == dept
-                                                        && e.JobRole != null && e.JobRole.IsDepartmentHead)
-                .Select(e => e.UserId!.Value).ToListAsync(ct));
+            ids.UnionWith(await ActiveHeads().Where(h => h.DepartmentId == dept && h.Employee!.UserId != null)
+                .Select(h => h.Employee!.UserId!.Value).ToListAsync(ct));
         }
-        ids.UnionWith(await _db.UserClaims
-            .Where(c => c.ClaimType == "permission" && c.ClaimValue == PermissionNames.HrRequestsApproveAll)
-            .Select(c => c.UserId).ToListAsync(ct));
-        ids.UnionWith(await (
-            from ur in _db.UserRoles
-            join rp in _db.RolePermissions on ur.RoleId equals rp.RoleId
-            join p in _db.Permissions on rp.PermissionId equals p.Id
-            where p.Name == PermissionNames.HrRequestsApproveAll
-            select ur.UserId).ToListAsync(ct));
-        if (emp.UserId is Guid self) ids.Remove(self);
+        ids.UnionWith(await UsersWithPermissionAsync(PermissionNames.HrRequestsApproveAll, ct));
+        if (emp.UserId is Guid self && ids.Contains(self)
+            && !(await UsersWithPermissionAsync(PermissionNames.HrRequestsDecideOwn, ct)).Contains(self))
+            ids.Remove(self);
         if (ids.Count == 0) return new();
 
         var tenant = _currentUser.TenantId;
         return await _db.Users.Where(u => ids.Contains(u.Id) && u.IsActive && u.TenantId == tenant)
             .Select(u => u.Id).ToListAsync(ct);
+    }
+
+    /// <summary>Users holding a permission directly or through a role.</summary>
+    private async Task<HashSet<Guid>> UsersWithPermissionAsync(string permission, CancellationToken ct)
+    {
+        var ids = new HashSet<Guid>(await _db.UserClaims
+            .Where(c => c.ClaimType == "permission" && c.ClaimValue == permission)
+            .Select(c => c.UserId).ToListAsync(ct));
+        ids.UnionWith(await (
+            from ur in _db.UserRoles
+            join rp in _db.RolePermissions on ur.RoleId equals rp.RoleId
+            join p in _db.Permissions on rp.PermissionId equals p.Id
+            where p.Name == permission
+            select ur.UserId).ToListAsync(ct));
+        return ids;
     }
 
     /// <summary>Why this employee can't file a request now (null = he can): nobody would be able to approve it.</summary>

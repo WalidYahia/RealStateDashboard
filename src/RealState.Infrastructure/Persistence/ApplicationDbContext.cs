@@ -75,6 +75,7 @@ public class ApplicationDbContext
     public DbSet<CampaignUpdate> CampaignUpdates => Set<CampaignUpdate>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<Department> Departments => Set<Department>();
+    public DbSet<DepartmentHead> DepartmentHeads => Set<DepartmentHead>();
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<JobRole> JobRoles => Set<JobRole>();
     public DbSet<AttendanceSetting> AttendanceSettings => Set<AttendanceSetting>();
@@ -408,6 +409,9 @@ public class ApplicationDbContext
         // Employee code — unique per tenant among live employees (defaults to the Id when left empty).
         builder.Entity<Employee>().Property(e => e.Code).HasMaxLength(50).IsRequired();
         builder.Entity<Employee>().HasIndex(e => new { e.TenantId, e.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<DepartmentHead>().HasOne(h => h.Employee).WithMany(e => e.HeadOf).HasForeignKey(h => h.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<DepartmentHead>().HasOne(h => h.Department).WithMany().HasForeignKey(h => h.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<DepartmentHead>().HasIndex(h => new { h.TenantId, h.EmployeeId, h.DepartmentId }).IsUnique().HasFilter("[IsDeleted] = 0");
         builder.Entity<EmployeeAttachment>().HasOne(a => a.Employee).WithMany(e => e.Attachments).HasForeignKey(a => a.EmployeeId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<Vacation>().HasOne(v => v.Employee).WithMany().HasForeignKey(v => v.EmployeeId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<LeaveRequest>().HasOne(l => l.Employee).WithMany().HasForeignKey(l => l.EmployeeId).OnDelete(DeleteBehavior.Restrict);

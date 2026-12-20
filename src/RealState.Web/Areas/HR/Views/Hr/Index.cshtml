@@ -145,12 +145,13 @@
                 @if (canManage) { <button type="button" class="btn-new-tenant" onclick="appOpenModal('@Url.Action("DepartmentForm")', 'قسم جديد')">➕ قسم</button> }
             </div>
             <table class="rs-table">
-                <thead><tr><th>الاسم</th><th></th></tr></thead>
+                <thead><tr><th>الاسم</th><th>رئيس القسم</th><th></th></tr></thead>
                 <tbody>
                 @foreach (var d in Model.Departments)
                 {
                     <tr>
                         <td>@d.Name</td>
+                        <td>@(Model.DepartmentHeads.TryGetValue(d.Id, out var hs) ? string.Join("، ", hs) : "—")</td>
                         <td style="white-space:nowrap;">
                             @if (canManage)
                             {
@@ -160,7 +161,7 @@
                         </td>
                     </tr>
                 }
-                @if (Model.Departments.Count == 0) { <tr><td colspan="2" style="color:var(--muted)">لا توجد أقسام.</td></tr> }
+                @if (Model.Departments.Count == 0) { <tr><td colspan="3" style="color:var(--muted)">لا توجد أقسام.</td></tr> }
                 </tbody>
             </table>
         </div>
@@ -176,7 +177,7 @@
                 @foreach (var r in Model.Roles)
                 {
                     <tr>
-                        <td>@r.Name @if (r.IsDepartmentHead) { <span class="badge-role" title="وظيفة أساسية: رئيس القسم يقبل / يرفض طلبات موظفي قسمه">🔒 أساسية</span> }</td>
+                        <td>@r.Name @if (r.IsDepartmentHead) { <span class="badge-role" title="وظيفة أساسية: رئيس القسم يقبل / يرفض طلبات موظفي الأقسام التي يرأسها (تُحدَّد من بيانات الموظف)">🔒 أساسية</span> }</td>
                         <td>@(r.IsSalesperson ? "نعم" : "—")</td>
                         <td style="white-space:nowrap;">
                             @if (r.IsDepartmentHead)
