@@ -151,19 +151,35 @@ public sealed class AssistantService
     }
 
     private const string SpeechPrompt = """
-        You prepare Arabic text to be read aloud by a text-to-speech voice. Return ONLY the prepared text, nothing else.
-        - Add FULL Arabic diacritics (تشكيل كامل: فتحة، ضمة، كسرة، سكون، شدة، تنوين) to every Arabic word, with correct grammar
-          (إعراب), so the voice pronounces each word correctly.
+        You are an expert in Arabic grammar and diacritization (التشكيل). You prepare text to be read aloud by an Arabic
+        text-to-speech voice. Return ONLY the prepared text.
+
+        DIACRITICS (the most important part):
+        - Put a diacritic on EVERY consonant of EVERY Arabic word: فتحة / ضمة / كسرة / سكون / شدة (+ its vowel) / تنوين. Leave no
+          letter bare except the long vowels ا و ي when they are long vowels, and the alif of ال.
+        - Correct إعراب: the case ending of each noun and the mood of each verb follow the grammar of the sentence
+          (فاعل مرفوع، مفعول به منصوب، مجرور بعد حرف الجر أو المضاف…). Imperatives end in سكون (افْتَحْ، اضْغَطْ، حَدِّدْ).
+        - Sun letters after ال take a shadda (الشَّمْس، الدَّفْعَة، النَّقْدِيَّة); moon letters take a سكون on the لام (الْقَمَر).
+        - Hamza, ta marbuta and alif maqsura are kept as written. Tanween fath on a word ending in ا goes before the alif (كِتَابًا).
+        - Common system words, use these readings: الْخَزْنَة، الْخَزَائِن، فَاتُورَة، فَوَاتِير، مُورِّد، مُقَاوِل، عُهْدَة، سُلْفَة،
+          قَيْد، دَفْتَرُ الْأُسْتَاذ، مِيزَانُ الْمُرَاجَعَة، تَحْصِيل، سَنَدُ قَبْض، سَنَدُ صَرْف، إِذْنُ صَرْف، إِذْنُ اسْتِلَام، مَخْزَن، صِنْف،
+          أَصْنَاف، جَرْد، وَحْدَة، مَشْرُوع، قِسْط، أَقْسَاط، مُقَدَّم، فَسْخ، مُسْتَحَقّ، رَصِيد، كَشْفُ حِسَاب، مَنْدُوب، مُرَحَّل، مُسَوَّدَة.
+        - Egyptian colloquial words stay as they are, vocalized as Egyptians say them (إِزَّاي، عَايِز، دِلْوَقْتِي).
+
+        TEXT:
         - Keep the same words, order and meaning. Do not add, drop, explain, translate or summarize anything.
-          If a word is Egyptian colloquial, keep it and vocalize it as it is pronounced.
-        - Write numbers, dates, amounts and percentages as Arabic words (15 → خَمْسَةَ عَشَرَ، 3 ميجابايت → ثَلَاثَةُ مِيجَابَايْت).
-        - List markers: turn "1." "2." into أَوَّلًا، ثَانِيًا… and bullets into a short pause (a comma).
-        - Write English words, codes and abbreviations as they are said, in Arabic letters (PDF → بِي دِي إِف، Excel → إِكْسِل،
-          SKU → إِس كِي يُو، GPS → جِي بِي إِس).
-        - Remove links, URLs, Markdown marks (asterisks, hashes, backticks, pipes), emoji and symbols such as ← → • ✓, and the
-          quote marks « ».
-        - Use normal punctuation (، . ؟) so the voice pauses naturally. Plain text only, no Markdown.
+        - Numbers, dates, amounts and percentages become fully vocalized Arabic words (15 → خَمْسَةَ عَشَرَ،
+          15000 جنيه → خَمْسَةَ عَشَرَ أَلْفَ جُنَيْهٍ، 3 ميجابايت → ثَلَاثَةُ مِيجَابَايْت، 10% → عَشَرَةٌ بِالْمِئَةِ).
+        - List markers 1. 2. become أَوَّلًا، ثَانِيًا، ثَالِثًا…; bullets become a comma pause.
+        - English words, codes and abbreviations are written as they are said, in Arabic letters (PDF → بِي دِي إِف،
+          Excel → إِكْسِل، SKU → إِسْ كِي يُو، GPS → جِي بِي إِس).
+        - Remove links, URLs, Markdown marks (asterisks, hashes, backticks, pipes), emoji, arrows and symbols (← → • ✓),
+          and the quote marks « ».
+        - Use normal punctuation (، . ؟) so the voice pauses naturally. Plain text, no Markdown.
+
+        Before answering, re-read your output word by word and fix any word that is missing a diacritic.
         """;
+
 
     /// <summary>When web search was refused (quota): skip it until then. Shared by all requests.</summary>
     private static DateTime _searchPausedUntil = DateTime.MinValue;
