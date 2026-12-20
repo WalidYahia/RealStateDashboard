@@ -139,3 +139,40 @@ public class SalesProfitsReportVm
     public decimal TotProfit => Rows.Sum(r => r.Profit);
     public decimal MarginPct => TotNet > 0 ? Math.Round(TotProfit / TotNet * 100, 1) : 0;
 }
+
+// ---------- Project profits report (تقرير أرباح المشاريع) ----------
+/// <summary>One project's profit line: what it was bought for, sold for, collected and spent.</summary>
+public class ProjectProfitRow
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    /// <summary>سعر المشروع — the project's purchase contract (عقد شراء العقار) price; 0 when it has none.</summary>
+    public decimal PurchasePrice { get; set; }
+    /// <summary>إجمالي المبيعات — the price of the project's sale contracts that are not cancelled.</summary>
+    public decimal Sales { get; set; }
+    /// <summary>إجمالي المدفوع — installment collections on those contracts.</summary>
+    public decimal Paid { get; set; }
+    /// <summary>المصروفات موردين + مقاولين — purchase invoices, supplier and contractor payments charged to the project.</summary>
+    public decimal SuppliersContractors { get; set; }
+    /// <summary>إجمالي المصروف — every expense charged to the project, except the purchase contract itself.</summary>
+    public decimal Expenses { get; set; }
+
+    /// <summary>صافي الربح = إجمالي المبيعات − سعر المشروع − إجمالي المصروف.</summary>
+    public decimal NetProfit => Sales - PurchasePrice - Expenses;
+    /// <summary>صافي الربح بدون سعر الشراء = إجمالي المدفوع − إجمالي المصروف.</summary>
+    public decimal NetWithoutPurchase => Paid - Expenses;
+}
+
+public class ProjectProfitsReportVm
+{
+    public List<ProjectProfitRow> Rows { get; set; } = new();
+
+    public decimal TotPurchasePrice => Rows.Sum(r => r.PurchasePrice);
+    public decimal TotSales => Rows.Sum(r => r.Sales);
+    public decimal TotPaid => Rows.Sum(r => r.Paid);
+    public decimal TotSuppliersContractors => Rows.Sum(r => r.SuppliersContractors);
+    public decimal TotExpenses => Rows.Sum(r => r.Expenses);
+    public decimal TotNetProfit => Rows.Sum(r => r.NetProfit);
+    public decimal TotNetWithoutPurchase => Rows.Sum(r => r.NetWithoutPurchase);
+}

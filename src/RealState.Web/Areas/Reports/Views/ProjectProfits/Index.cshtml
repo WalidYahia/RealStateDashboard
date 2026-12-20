@@ -1,0 +1,99 @@
+@model ProjectProfitsReportVm
+@{
+    ViewData["Title"] = "تقرير أرباح المشاريع";
+    string N(decimal v) => v.ToString("N0", RealState.Web.AppCulture.Ar);
+    string? Neg(decimal v) => v < 0 ? "tag-down" : null;
+    var canOpen = User.Can(PermissionNames.ProjectsView);
+}
+@functions {
+    // The formula of a calculated column, shown on hover / focus of a small info icon in its header.
+    static Microsoft.AspNetCore.Html.IHtmlContent Tip(string text)
+        => new Microsoft.AspNetCore.Html.HtmlString(
+            $"<span class=\"col-tip\" tabindex=\"0\" role=\"button\" aria-label=\"{System.Net.WebUtility.HtmlEncode(text)}\" data-bs-toggle=\"tooltip\" data-bs-placement=\"top\" data-bs-title=\"{System.Net.WebUtility.HtmlEncode(text)}\">i</span>");
+}
+<div class="page-head">
+    <div>
+        <h1>تقرير أرباح المشاريع</h1>
+        <p style="color:var(--muted);margin:2px 0 0;">سعر الشراء والمبيعات والمدفوع والمصروفات وصافي الربح لكل مشروع</p>
+    </div>
+    <span style="display:flex;gap:8px;">
+        <a class="btn-sm" asp-action="Print" target="_blank">🖨 طباعة (PDF)</a>
+        <a class="btn-sm" asp-action="Excel">⬇ Excel</a>
+    </span>
+</div>
+
+<div class="kpi-grid" style="grid-template-columns: repeat(4, 1fr);">
+    <div class="kpi k-reserve"><div class="kpi-label">إجمالي المبيعات</div><div class="kpi-value">@N(Model.TotSales) <span class="kpi-unit">ج.م</span></div><div class="kpi-foot">المدفوع @N(Model.TotPaid)</div></div>
+    <div class="kpi k-alerts"><div class="kpi-label">إجمالي المصروف</div><div class="kpi-value">@N(Model.TotExpenses) <span class="kpi-unit">ج.م</span></div><div class="kpi-foot">موردين + مقاولين @N(Model.TotSuppliersContractors)</div></div>
+    <div class="kpi k-sales"><div class="kpi-label">صافي الربح</div><div class="kpi-value @Neg(Model.TotNetProfit)">@N(Model.TotNetProfit) <span class="kpi-unit">ج.م</span></div><div class="kpi-foot">بعد سعر المشاريع @N(Model.TotPurchasePrice)</div></div>
+    <div class="kpi k-collect"><div class="kpi-label">صافي الربح بدون سعر الشراء</div><div class="kpi-value @Neg(Model.TotNetWithoutPurchase)">@N(Model.TotNetWithoutPurchase) <span class="kpi-unit">ج.م</span></div><div class="kpi-foot">المدفوع − إجمالي المصروف</div></div>
+</div>
+
+<div class="card-tile">
+    <div class="list-search-bar"><input class="form-control list-search" data-target="#projProfitTable" placeholder="🔍 بحث في القائمة..." /></div>
+    <table class="rs-table" id="projProfitTable" data-live-totals>
+        <thead>
+            <tr>
+                <th>اسم المشروع</th>
+                <th>كود المشروع</th>
+                <th>سعر المشروع @Tip("قيمة عقد شراء العقار للمشروع، وصفر إذا لم يكن له عقد شراء")</th>
+                <th>إجمالي المبيعات @Tip("مجموع قيمة عقود البيع على وحدات المشروع (بدون العقود المفسوخة)")</th>
+                <th>إجمالي المدفوع @Tip("مجموع ما تم تحصيله من أقساط ومقدمات عقود البيع على المشروع (بدون العقود المفسوخة)")</th>
+                <th>المصروفات (موردين + مقاولين) @Tip("فواتير المشتريات المحمّلة على المشروع + مدفوعات الموردين + مدفوعات المقاولين على المشروع")</th>
+                <th>إجمالي المصروف @Tip("كل المصروفات المحمّلة على المشروع (موردين + مقاولين + مصروفات المراحل والمصروفات الأخرى)، بدون سعر شراء المشروع")</th>
+                <th>صافي الربح @Tip("إجمالي المبيعات − سعر المشروع − إجمالي المصروف")</th>
+                <th>صافي الربح بدون سعر الشراء @Tip("إجمالي المدفوع − إجمالي المصروف")</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td>
+                    @if (canOpen)
+                    {
+                        <a asp-area="Projects" asp-controller="Projects" asp-action="Details" asp-route-id="@r.Id">@r.Name</a>
+                    }
+                    else
+                    {
+                        @r.Name
+                    }
+                </td>
+                <td data-no-sum><span class="proj-code" dir="ltr">@r.Code</span></td>
+                <td>@N(r.PurchasePrice)</td>
+                <td>@N(r.Sales)</td>
+                <td>@N(r.Paid)</td>
+                <td>@N(r.SuppliersContractors)</td>
+                <td>@N(r.Expenses)</td>
+                <td class="@(r.NetProfit < 0 ? "tag-down" : "tag-up")" style="font-weight:700;">@N(r.NetProfit)</td>
+                <td class="@(r.NetWithoutPurchase < 0 ? "tag-down" : "tag-up")" style="font-weight:700;">@N(r.NetWithoutPurchase)</td>
+            </tr>
+        }
+        @if (Model.Rows.Count == 0)
+        {
+            <tr data-skip-search><td colspan="9" style="color:var(--muted)">لا توجد مشاريع.</td></tr>
+        }
+        <tr data-no-results data-skip-search style="display:none;"><td colspan="9" style="color:var(--muted)">لا توجد نتائج مطابقة للبحث.</td></tr>
+        </tbody>
+        <tfoot>
+            <tr>
+                <th colspan="2" data-no-sum>الإجمالي</th>
+                <th>@N(Model.TotPurchasePrice)</th>
+                <th>@N(Model.TotSales)</th>
+                <th>@N(Model.TotPaid)</th>
+                <th>@N(Model.TotSuppliersContractors)</th>
+                <th>@N(Model.TotExpenses)</th>
+                <th>@N(Model.TotNetProfit)</th>
+                <th>@N(Model.TotNetWithoutPurchase)</th>
+            </tr>
+        </tfoot>
+    </table>
+</div>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll('#projProfitTable [data-bs-toggle="tooltip"]').forEach(function (el) {
+            new bootstrap.Tooltip(el, { container: 'body' });
+        });
+    </script>
+}

@@ -348,7 +348,7 @@
                         </div>
                     </div>
                 }
-                @if (Can(PermissionNames.ReportsView) || Can(PermissionNames.ReportsProjects))
+                @if (Can(PermissionNames.ReportsView) || Can(PermissionNames.ReportsProjects) || Can(PermissionNames.ReportsProjectProfits))
                 {
                     var repArea = ViewContext.RouteData.Values["area"]?.ToString();
                     var repAction = ViewContext.RouteData.Values["action"]?.ToString();
@@ -368,6 +368,11 @@
                             {
                                 var repCtrl = ViewContext.RouteData.Values["controller"]?.ToString();
                                 <a class="subnav-link @(repOpen && repCtrl == "ProjectsReport" ? "active" : "")" asp-area="Reports" asp-controller="ProjectsReport" asp-action="Index">تقرير المشاريع</a>
+                            }
+                            @if (Can(PermissionNames.ReportsProjectProfits))
+                            {
+                                var ppCtrl = ViewContext.RouteData.Values["controller"]?.ToString();
+                                <a class="subnav-link @(repOpen && ppCtrl == "ProjectProfits" ? "active" : "")" asp-area="Reports" asp-controller="ProjectProfits" asp-action="Index">تقرير أرباح المشاريع</a>
                             }
                         </div>
                     </div>

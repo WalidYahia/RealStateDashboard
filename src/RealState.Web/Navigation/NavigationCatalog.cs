@@ -105,6 +105,7 @@ public static class NavigationCatalog
         // ---- المشاريع ----
         new("projects", "المشاريع", "المشاريع والوحدات والمراحل والمرفقات", "building", "projects", "Projects", "Projects", "Index", P(ProjectsView)),
         new("projects-report", "تقرير المشاريع", "الوحدات والمخزون والمصروفات والإيرادات", "chart", "projects", "Reports", "ProjectsReport", "Index", P(ReportsProjects), AlsoIn: new[] { "reports" }),
+        new("project-profits", "تقرير أرباح المشاريع", "سعر الشراء والمبيعات والمدفوع والمصروفات وصافي الربح", "chart", "projects", "Reports", "ProjectProfits", "Index", P(ReportsProjectProfits), AlsoIn: new[] { "reports" }),
         new("project-types", "أنواع المشاريع", "تعريف أنواع المشاريع", "layers", "projects", "Projects", "ProjectTypes", "Index", P(SettingsManage)),
         new("stage-definitions", "مراحل المشاريع", "تعريف مراحل التنفيذ", "steps", "projects", "Projects", "StageDefinitions", "Index", P(SettingsManage)),
 

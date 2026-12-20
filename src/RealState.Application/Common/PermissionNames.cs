@@ -215,6 +215,7 @@ public static class PermissionNames
     public const string ReportsView = "Reports.View";
     public const string ReportsProjects = "Reports.Projects";   // projects report (units / inventory / expenses / incomes)
     public const string ReportsSalesProfits = "Reports.SalesProfits";   // sales profits report (per sales invoice, net of returns)
+    public const string ReportsProjectProfits = "Reports.ProjectProfits";   // project profits report (purchase price, sales, collected, expenses, net profit)
 
     // ----- Accounting: expense/income categories (بنود) -----
     public const string TxnCategoriesManage = "TxnCategories.Manage";
@@ -405,6 +406,7 @@ public static class PermissionNames
         new PermissionInfo(ReportsView,     "عرض التقارير (اليومي، العملاء، الموردين)", GReports),
         new PermissionInfo(ReportsProjects, "عرض تقرير المشاريع",                       GReports),
         new PermissionInfo(ReportsSalesProfits, "عرض تقرير أرباح المبيعات (أرباح فواتير المبيعات)", GReports),
+        new PermissionInfo(ReportsProjectProfits, "عرض تقرير أرباح المشاريع", GReports),
 
         new PermissionInfo(TxnCategoriesManage, "إدارة بنود المصروفات والإيرادات", GExpenses),
 
@@ -476,6 +478,7 @@ public static class PermissionNames
         // Contract cancellation: whoever could delete contracts gets it (and its refunds).
         [SalesCancel] = SalesDelete,
         [ReportsSalesProfits] = ReportsView,   // the invoice page's profit card moved into this report
+        [ReportsProjectProfits] = ReportsProjects,   // whoever saw the projects report sees the projects' profits
         [SalesUncancel] = SalesDelete,
         [SalesRefund] = SalesDelete,
         [SalesDeleteRefund] = SalesDelete,

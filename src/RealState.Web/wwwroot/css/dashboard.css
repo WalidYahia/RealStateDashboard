@@ -747,6 +747,14 @@ select.form-control { appearance: auto; }
 .rs-table th, .rs-table td { padding: 10px 8px; text-align: start; border-bottom: 1px solid var(--border); }
 .rs-table th { color: var(--muted); font-weight: 600; }
 .rs-table td { font-variant-numeric: tabular-nums; }
+/* A small «i» in a column header whose tooltip explains how the column is calculated. */
+.col-tip {
+    display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+    width: 15px; height: 15px; margin-inline-start: 4px; border-radius: 50%;
+    border: 1px solid currentColor; font: italic 700 10px/1 Georgia, serif; color: var(--muted);
+    cursor: help; opacity: .8; user-select: none;
+}
+.col-tip:hover, .col-tip:focus-visible { color: var(--series-1); opacity: 1; outline: none; }
 
 /* Client-side table pager + grid enhancer */
 .pg-hidden, .grid-hide { display: none !important; }   /* rows paged off the current page */

@@ -1,0 +1,67 @@
+@model ProjectProfitsReportVm
+@{
+    Layout = null;
+    string N(decimal v) => v.ToString("N0", RealState.Web.AppCulture.Ar);
+    string? Neg(decimal v) => v < 0 ? "neg" : null;
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>تقرير أرباح المشاريع</title>
+    <style>
+        body { font-family: "Segoe UI", Tahoma, sans-serif; padding: 24px; color: #111; }
+        h1 { font-size: 19px; text-align: center; margin: 4px 0; }
+        .sub { text-align: center; color: #666; font-size: 12px; margin-bottom: 14px; }
+        table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+        th, td { border: 1px solid #ccc; padding: 5px 6px; text-align: start; unicode-bidi: plaintext; }
+        th { background: #f2f2f2; }
+        tfoot td { font-weight: 700; background: #fafafa; }
+        .neg { color: #c62828; }
+        .notes { margin-top: 12px; font-size: 11px; color: #555; line-height: 1.7; }
+        .no-print { margin-bottom: 12px; } @@media print { .no-print { display: none; } @@page { size: landscape; } }
+    </style>
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <h1>تقرير أرباح المشاريع</h1>
+    <div class="sub">@Model.Rows.Count مشروع · تاريخ الطباعة @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")</div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>اسم المشروع</th><th>كود المشروع</th><th>سعر المشروع</th><th>إجمالي المبيعات</th><th>إجمالي المدفوع</th>
+                <th>المصروفات (موردين + مقاولين)</th><th>إجمالي المصروف</th><th>صافي الربح</th><th>صافي الربح بدون سعر الشراء</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td>@r.Name</td><td>@r.Code</td>
+                <td>@N(r.PurchasePrice)</td><td>@N(r.Sales)</td><td>@N(r.Paid)</td>
+                <td>@N(r.SuppliersContractors)</td><td>@N(r.Expenses)</td>
+                <td class="@Neg(r.NetProfit)">@N(r.NetProfit)</td><td class="@Neg(r.NetWithoutPurchase)">@N(r.NetWithoutPurchase)</td>
+            </tr>
+        }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="9" style="color:#888;">لا توجد مشاريع.</td></tr> }
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="2">الإجمالي</td>
+                <td>@N(Model.TotPurchasePrice)</td><td>@N(Model.TotSales)</td><td>@N(Model.TotPaid)</td>
+                <td>@N(Model.TotSuppliersContractors)</td><td>@N(Model.TotExpenses)</td>
+                <td class="@Neg(Model.TotNetProfit)">@N(Model.TotNetProfit)</td><td class="@Neg(Model.TotNetWithoutPurchase)">@N(Model.TotNetWithoutPurchase)</td>
+            </tr>
+        </tfoot>
+    </table>
+
+    <div class="notes">
+        سعر المشروع: قيمة عقد شراء العقار (صفر إذا لم يوجد) · إجمالي المدفوع: المحصّل من عقود البيع ·
+        صافي الربح = إجمالي المبيعات − سعر المشروع − إجمالي المصروف · صافي الربح بدون سعر الشراء = إجمالي المدفوع − إجمالي المصروف
+    </div>
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>
