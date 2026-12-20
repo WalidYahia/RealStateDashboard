@@ -26,6 +26,9 @@ public static class PermissionNames
     public const string ActivityLogView = "ActivityLog.View";
     public const string NotificationsViewAll = "Notifications.ViewAll";   // سجل الإشعارات: every user's, not just mine
 
+    // ----- AI assistant (chatbot) — granted to a person on purpose: no role or seeded user gets it -----
+    public const string AssistantUse = "Assistant.Use";
+
     // ----- Projects (projects + units + stages) -----
     public const string ProjectsView = "Projects.View";
     public const string ProjectsCreate = "Projects.Create";
@@ -259,6 +262,7 @@ public static class PermissionNames
     private const string GMarketing = "التسويق";
     private const string GUsers = "المستخدمون والصلاحيات";
     private const string GAdmin = "إدارة النظام";
+    private const string GAssistant = "المساعد الذكي";
 
     /// <summary>Full catalog with Arabic labels and groups, in display order.</summary>
     public static IReadOnlyList<PermissionInfo> Catalog { get; } = new[]
@@ -437,6 +441,7 @@ public static class PermissionNames
         new PermissionInfo(UsersResetPassword, "تغيير كلمة مرور المستخدمين الآخرين", GUsers),
 
         new PermissionInfo(ActivityLogView, "عرض سجل نشاط المستخدمين", GAdmin),
+        new PermissionInfo(AssistantUse, "استخدام المساعد الذكي (الشات بوت) في الموقع والموبايل", GAssistant),
         new PermissionInfo(NotificationsViewAll, "عرض إشعارات كل المستخدمين (سجل الإشعارات)", GAdmin),
         new PermissionInfo(SettingsManage,  "إدارة الإعدادات وبيانات المؤسسة", GAdmin),
         new PermissionInfo(TenantsManage,  "إدارة المؤسسات (مدير عام)",       GAdmin),
@@ -513,11 +518,12 @@ public static class PermissionNames
 
     /// <summary>Permissions granted to a TenantAdmin: everything except cross-tenant management.</summary>
     public static IReadOnlyList<string> ForTenantAdmin { get; } =
-        All.Where(p => p != TenantsManage && p != HrRequestsApproveAll && p != HrRequestsDecideOwn).ToArray();
+        All.Where(p => p != TenantsManage && p != HrRequestsApproveAll && p != HrRequestsDecideOwn && p != AssistantUse).ToArray();
 
+    // Nor AssistantUse: the chatbot is switched on per user by whoever manages users (it costs model quota).
     // The built-in admin roles don't get HrRequestsApproveAll automatically: holding it makes the user an approver of
     // every department's requests (and lifts the «no approver» block), so it's granted to a person on purpose.
     /// <summary>Permissions granted to the SuperAdmin role (see the note above: not <see cref="HrRequestsApproveAll"/> nor <see cref="HrRequestsDecideOwn"/>).</summary>
     public static IReadOnlyList<string> ForSuperAdmin { get; } =
-        All.Where(p => p != HrRequestsApproveAll && p != HrRequestsDecideOwn).ToArray();
+        All.Where(p => p != HrRequestsApproveAll && p != HrRequestsDecideOwn && p != AssistantUse).ToArray();
 }

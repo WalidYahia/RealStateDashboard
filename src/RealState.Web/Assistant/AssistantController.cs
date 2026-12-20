@@ -57,6 +57,7 @@ public sealed class AssistantController : ControllerBase
     public IActionResult Status()
     {
         var o = _options.CurrentValue;
+        if (!Allowed) return Ok(new { enabled = false, allowed = false });
         try
         {
             var p = _router.Profile();
@@ -72,6 +73,7 @@ public sealed class AssistantController : ControllerBase
     [HttpPost("chat")]
     public async Task<IActionResult> Chat([FromBody] ChatRequestDto body, CancellationToken ct)
     {
+        if (!Allowed) return NoPermission();
         var o = _options.CurrentValue;
         if (!o.Enabled) return Error(503, "disabled", "المساعد غير مفعّل حاليًا.");
 
@@ -114,6 +116,7 @@ public sealed class AssistantController : ControllerBase
     [HttpPost("speech")]
     public async Task<IActionResult> Speech([FromBody] SpeechRequestDto body, CancellationToken ct)
     {
+        if (!Allowed) return NoPermission();
         var o = _options.CurrentValue;
         if (!o.Enabled) return Error(503, "disabled", "المساعد غير مفعّل حاليًا.");
         var text = body.Text?.Trim();
@@ -138,6 +141,10 @@ public sealed class AssistantController : ControllerBase
         var count = _cache.GetOrCreate(key, e => { e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2); return new int[1]; })!;
         return Interlocked.Increment(ref count[0]) <= PerMinuteLimit;
     }
+
+    /// <summary>The chatbot is per user: only users granted «استخدام المساعد الذكي».</summary>
+    private bool Allowed => User.HasClaim("permission", RealState.Application.Common.PermissionNames.AssistantUse);
+    private ObjectResult NoPermission() => Error(403, "forbidden", "ليس لديك صلاحية استخدام المساعد الذكي.");
 
     private ObjectResult Error(int status, string code, string message) => StatusCode(status, new ApiError(code, message));
 }

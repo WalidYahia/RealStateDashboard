@@ -26,7 +26,7 @@
     <title>@ViewData["Title"] — لوحة القيادة التنفيذية</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.rtl.min.css" />
     <link rel="stylesheet" href="~/css/dashboard.css" asp-append-version="true" />
-    @if (isAuth)
+    @if (isAuth && Can(PermissionNames.AssistantUse))
     {
         <link rel="stylesheet" href="~/css/assistant-widget.css" asp-append-version="true" />
     }
@@ -480,7 +480,10 @@
     {
         <script src="~/js/workspace-nav.js" asp-append-version="true"></script>
         <script src="~/js/mobile-apps.js" asp-append-version="true"></script>
-        <script src="~/js/assistant-widget.js" asp-append-version="true"></script>
+        @if (Can(PermissionNames.AssistantUse))
+        {
+            <script src="~/js/assistant-widget.js" asp-append-version="true"></script>
+        }
     }
     @if (TempData["ErrorMessage"] is string appErr)
     {
