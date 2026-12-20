@@ -111,6 +111,8 @@ builder.Services.AddScoped<RealState.Web.Navigation.INavigationService, RealStat
 builder.Services.AddScoped<RealState.Web.Navigation.IWorkspaceKpiService, RealState.Web.Navigation.WorkspaceKpiService>();
 // In-app assistant (POST /api/assistant/chat): guide-only tools; the model comes from the «Assistant» profiles (Infrastructure).
 builder.Services.AddScoped<RealState.Web.Assistant.AssistantService>();
+builder.Services.AddSingleton<RealState.Web.Assistant.AppGuide>();   // Assistant/Knowledge/*.md — the bot's user guide
+builder.Services.AddSingleton<RealState.Web.Assistant.IAssistantTool, RealState.Web.Assistant.ReadAppGuideTool>();
 builder.Services.AddSingleton<RealState.Web.Assistant.IAssistantTool, RealState.Web.Assistant.FindPagesTool>();
 builder.Services.AddSingleton<RealState.Web.Assistant.IAssistantTool, RealState.Web.Assistant.ListModulesTool>();
 builder.Services.AddSingleton<RealState.Web.Assistant.IAssistantTool, RealState.Web.Assistant.ExplainLedgerEntryTool>();

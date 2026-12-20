@@ -20,6 +20,11 @@
     <Content Include="Android\**" CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="Never" />
   </ItemGroup>
 
+  <!-- The assistant's user guide (Markdown, edited without code changes): read from the content root at run time. -->
+  <ItemGroup>
+    <Content Include="Assistant\Knowledge\**\*.md" CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>

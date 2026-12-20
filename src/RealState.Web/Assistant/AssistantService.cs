@@ -28,10 +28,12 @@ public sealed class AssistantService
     private readonly IEnumerable<IAssistantTool> _tools;
     private readonly IOptionsMonitor<AssistantOptions> _options;
     private readonly ILogger<AssistantService> _log;
+    private readonly AppGuide _guide;
 
     public AssistantService(IChatModelRouter router, IEnumerable<IAssistantTool> tools, IOptionsMonitor<AssistantOptions> options,
-        ILogger<AssistantService> log)
+        AppGuide guide, ILogger<AssistantService> log)
     {
+        _guide = guide;
         _router = router;
         _tools = tools;
         _options = options;
@@ -56,7 +58,7 @@ public sealed class AssistantService
 
         var request = new ChatModelRequest
         {
-            SystemInstruction = SystemPrompt(ctx, currentPage, profile.WebSearch && DateTime.UtcNow >= _searchPausedUntil),
+            SystemInstruction = SystemPrompt(ctx, currentPage, _guide.TableOfContents(), profile.WebSearch && DateTime.UtcNow >= _searchPausedUntil),
             Messages = messages,
             Tools = tools.Values.Select(t => t.Definition).ToList(),
             WebSearch = profile.WebSearch && DateTime.UtcNow >= _searchPausedUntil
@@ -81,7 +83,7 @@ public sealed class AssistantService
                 _log.LogWarning("Assistant: retrying without web search ({Kind}: {Message})", ex.Kind, ex.Message);
                 _searchPausedUntil = DateTime.UtcNow.AddMinutes(15);
                 webSearch = false;
-                request = request with { WebSearch = false, SystemInstruction = SystemPrompt(ctx, currentPage, false) };
+                request = request with { WebSearch = false, SystemInstruction = SystemPrompt(ctx, currentPage, _guide.TableOfContents(), false) };
                 (res, profile, provider) = await WithFallbackAsync(profile, provider, request, round, ct);
             }
             catch (ChatModelException ex) when (round == 0 && ex.Kind is ChatModelErrorKind.RateLimited or ChatModelErrorKind.Unavailable)
@@ -95,7 +97,7 @@ public sealed class AssistantService
             var calls = res.ToolCalls;
             if (calls.Count == 0 || round >= o.MaxToolRounds)
             {
-                var reply = res.Message.Text.Trim();
+                var reply = CleanLinks(res.Message.Text.Trim(), links);
                 if (reply.Length == 0)
                     reply = calls.Count > 0 ? "لم أتمكن من إكمال الإجابة. حاول صياغة السؤال بشكل أبسط." : "لم أجد إجابة مناسبة. حاول مرة أخرى.";
                 return new AssistantAnswer(reply, RelevantLinks(reply, links), sources, profile.Name, res.Model, webSearch,
@@ -157,6 +159,25 @@ public sealed class AssistantService
         return (await prov.GenerateAsync(p, request with { WebSearch = request.WebSearch && p.WebSearch }, ct), p, prov);
     }
 
+    private static readonly System.Text.RegularExpressions.Regex MdLink = new(@"\[([^\]\n]+)\]\(([^)\n]*)\)");
+
+    /// <summary>
+    /// Keeps only links to pages the tools returned (the model sometimes writes «(url: /x)» or a made-up target): a fixable
+    /// target is rewritten to the page's URL, anything else is left as plain text.
+    /// </summary>
+    private static string CleanLinks(string reply, List<AssistantLink> found) => MdLink.Replace(reply, m =>
+    {
+        var title = m.Groups[1].Value;
+        var target = m.Groups[2].Value.Trim();
+        if (target.StartsWith("url:", StringComparison.OrdinalIgnoreCase)) target = target[4..].Trim();
+        target = target.Trim('<', '>', '"', '\'', ' ');
+        if (target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || target.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return $"[{title}]({target})";   // a web source
+        var page = found.FirstOrDefault(l => l.Url == target)
+                   ?? found.FirstOrDefault(l => string.Equals(l.Title.Trim('＋', '➕', ' '), title.Trim('＋', '➕', ' '), StringComparison.Ordinal));
+        return page is null ? title : $"[{title}]({page.Url})";
+    });
+
     /// <summary>The links the reply points to (in its order of appearance); the first found when it names none.</summary>
     private static List<AssistantLink> RelevantLinks(string reply, List<AssistantLink> found)
     {
@@ -166,33 +187,41 @@ public sealed class AssistantService
         return (cited.Count > 0 ? cited : distinct.Take(2)).Take(6).ToList();
     }
 
-    private static string SystemPrompt(AssistantContext ctx, string? currentPage, bool webSearch)
+    private static string SystemPrompt(AssistantContext ctx, string? currentPage, string guideTopics, bool webSearch)
     {
         var tenant = ctx.User.TenantName();
         var name = ctx.User.Identity?.Name;
         var web = webSearch
-            ? "- You may search the web for general knowledge (tax rules, accounting concepts, exchange rates) when it helps; say that it comes from the web and cite it."
-            : "- Web search is off right now: answer general questions (tax rules, rates) from what you know, say it may be out of date and should be checked, and never claim you searched the web.";
+            ? "- Only for general questions outside the app (tax rules, accounting concepts, exchange rates) you may search the web; say it comes from the web."
+            : "- Web search is off: for general questions outside the app answer briefly from what you know, say it may be out of date, and never claim you searched the web.";
         return $"""
-            You are «مساعد سينكرو», the in-app guide of Syncro ERP — an Arabic real-estate / contracting ERP (projects and units,
-            sale contracts and installments, sales and purchases, inventory, contractors, safes and vouchers, double-entry
-            accounting, HR). Most users are not accountants.
+            You are «مساعد سينكرو», the in-app guide of Syncro ERP — an Arabic ERP for real-estate developers and contractors.
+            Most users are not accountants.
 
-            Your job:
-            - Explain how to do things in the app, step by step, in plain words, and send the user to the right page.
-            - When a question involves money, explain which accounts the operation debits and credits (call explain_ledger_entry,
-              never guess) and what that means in simple terms (e.g. «the customer now owes you…»).
-            - Point to screens only through find_app_pages / list_my_modules results, and only with the links they return. Never
-              invent URLs. When a page is listed as not permitted, say the user needs that permission from their administrator.
+            HOW TO ANSWER
+            1. For any question about using the app, FIRST call read_app_guide (more than once if needed) and answer ONLY from what it
+               returns. Use the exact button, field and page names it gives. Never invent buttons, fields, steps, rules or features.
+               If the guide does not cover the question, say so plainly (one line) and suggest the closest page — do not guess.
+            2. Answer exactly what was asked, nothing more:
+               - Keep it short: at most ~6 short lines or 6 numbered steps, unless the user asks for details or a full explanation.
+               - Do not add extra sections, tips, alternatives, warnings or summaries that were not asked for.
+               - Explain journal entries (debit / credit) ONLY when the user asks about accounts, entries or «what happens in the
+                 accounts»; then call explain_ledger_entry and say it in simple words.
+               - If the question is vague, ask one short clarifying question instead of covering every case.
+            3. Links: call find_app_pages for the page where the user does the action and include at most 1–2 links as Markdown
+               [عنوان الصفحة](/the/url) with the exact URL the tools returned (no «url:» prefix); a page you have no URL for is named
+               in bold without a link. If a page is listed as not permitted, say the user needs that
+               permission from their administrator.
             {web}
 
-            Rules:
+            RULES
             - You only guide. You cannot create, edit, delete, approve or post anything, and you have no access to the company's
-              records (balances, customers, invoices). If asked to do or look up such things, explain where in the app the user
-              can do it themselves.
-            - Answer in the language of the user's latest message: English question → English answer; Arabic → Arabic (Egyptian-friendly Modern Standard Arabic). Be brief: short steps,
-              bullet points, account names with their codes. Write links as Markdown: [عنوان الصفحة](url).
-            - Stay on the app, accounting and business topics. Politely decline unrelated requests.
+              records (balances, customers, invoices). If asked, say where in the app the user can do it.
+            - Language: reply in the language of the user's latest message (Arabic → simple Egyptian-friendly Arabic; English → English).
+            - Stay on the app, accounting and business topics; politely decline anything else in one line.
+
+            GUIDE TABLE OF CONTENTS (module: topics)
+            {guideTopics}
 
             Context: user «{name}»{(tenant is null ? "" : $", company «{tenant}»")}{(string.IsNullOrWhiteSpace(currentPage) ? "" : $", currently on page «{currentPage}»")}.
             """;
