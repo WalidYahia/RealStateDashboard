@@ -75,6 +75,20 @@ builder.Services.ConfigureApplicationCookie(options =>
             return Task.CompletedTask;
         return SecurityStampValidator.ValidatePrincipalAsync(context);
     };
+
+    // JSON endpoints (/api/…) answer 401 / 403 instead of redirecting to the login page.
+    options.Events.OnRedirectToLogin = context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api")) context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        else context.Response.Redirect(context.RedirectUri);
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api")) context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        else context.Response.Redirect(context.RedirectUri);
+        return Task.CompletedTask;
+    };
 });
 
 // Mobile app API (/api/mobile/…): bearer tokens alongside the web cookie — API controllers opt in to this scheme.
@@ -95,6 +109,11 @@ builder.Services.AddScoped<RealState.Web.Areas.Hr.HrRequestWorkflow>();      // 
 // Role-oriented workspace navigation (permission-driven modules/pages/actions, KPIs on module workspaces).
 builder.Services.AddScoped<RealState.Web.Navigation.INavigationService, RealState.Web.Navigation.NavigationService>();
 builder.Services.AddScoped<RealState.Web.Navigation.IWorkspaceKpiService, RealState.Web.Navigation.WorkspaceKpiService>();
+// In-app assistant (POST /api/assistant/chat): guide-only tools; the model comes from the «Assistant» profiles (Infrastructure).
+builder.Services.AddScoped<RealState.Web.Assistant.AssistantService>();
+builder.Services.AddSingleton<RealState.Web.Assistant.IAssistantTool, RealState.Web.Assistant.FindPagesTool>();
+builder.Services.AddSingleton<RealState.Web.Assistant.IAssistantTool, RealState.Web.Assistant.ListModulesTool>();
+builder.Services.AddSingleton<RealState.Web.Assistant.IAssistantTool, RealState.Web.Assistant.ExplainLedgerEntryTool>();
 
 // One authorization policy per permission; matched by the "permission" claim.
 builder.Services.AddAuthorization(options =>

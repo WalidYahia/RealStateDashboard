@@ -45,6 +45,13 @@ public static class DependencyInjection
         services.AddSingleton<RealState.Application.Notifications.IPushSender, Services.Push.FcmPushSender>();
         services.AddHostedService<Services.Push.PushDispatcher>();
 
+        // Assistant chat models: profiles in the «Assistant» section pick the provider + model (no code change to switch).
+        // To add a provider (Claude, OpenAI …): implement IChatModelProvider and register it here next to Gemini.
+        services.Configure<RealState.Application.Assistant.AssistantOptions>(configuration.GetSection(RealState.Application.Assistant.AssistantOptions.Section));
+        services.AddHttpClient(Assistant.GeminiChatModelProvider.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(3));
+        services.AddSingleton<RealState.Application.Assistant.IChatModelProvider, Assistant.GeminiChatModelProvider>();
+        services.AddSingleton<RealState.Application.Assistant.IChatModelRouter, RealState.Application.Assistant.ChatModelRouter>();
+
         return services;
     }
 }

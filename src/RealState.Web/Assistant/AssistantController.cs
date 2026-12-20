@@ -1,0 +1,117 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
+using RealState.Application.Assistant;
+using RealState.Web.Api.Mobile;
+using RealState.Web.Filters;
+using RealState.Web.Navigation;
+
+namespace RealState.Web.Assistant;
+
+/// <summary>
+/// The in-app assistant, one endpoint for both clients: the web app (sign-in cookie, same origin) and the mobile app
+/// (bearer token, like <c>/api/mobile/…</c>). Stateless: the client sends the conversation so far on every call.
+/// <code>
+/// POST /api/assistant/chat
+/// { "messages": [ { "role": "user", "text": "إزاي أسجل فاتورة مشتريات؟" } ], "currentPage": "فواتير المشتريات" }
+/// → { "reply": "…markdown…", "links": [ { "title", "url", "module" } ], "sources": [ { "title", "url" } ], "profile", "model" }
+/// </code>
+/// Errors: <c>{ "code": "…", "error": "…" }</c> — 400 bad_request, 429 rate_limited / model_busy, 503 not_configured /
+/// unavailable.
+/// </summary>
+[ApiController]
+[Route("api/assistant")]
+[Authorize(AuthenticationSchemes = AuthSchemes)]
+[Produces("application/json")]
+[SkipActivityLog]
+public sealed class AssistantController : ControllerBase
+{
+    public const string AuthSchemes = "Identity.Application," + MobileAuth.Scheme;
+    private const int PerMinuteLimit = 15;
+
+    private readonly AssistantService _assistant;
+    private readonly INavigationService _navigation;
+    private readonly IOptionsMonitor<AssistantOptions> _options;
+    private readonly IChatModelRouter _router;
+    private readonly IMemoryCache _cache;
+    private readonly ILogger<AssistantController> _log;
+
+    public AssistantController(AssistantService assistant, INavigationService navigation, IOptionsMonitor<AssistantOptions> options,
+        IChatModelRouter router, IMemoryCache cache, ILogger<AssistantController> log)
+    {
+        _assistant = assistant;
+        _navigation = navigation;
+        _options = options;
+        _router = router;
+        _cache = cache;
+        _log = log;
+    }
+
+    public sealed record ChatTurnDto(string? Role, string? Text);
+    public sealed record ChatRequestDto(List<ChatTurnDto>? Messages, string? CurrentPage);
+
+    /// <summary>Whether the assistant is on, and which profile / model answers (never the key).</summary>
+    [HttpGet("status")]
+    public IActionResult Status()
+    {
+        var o = _options.CurrentValue;
+        try
+        {
+            var p = _router.Profile();
+            return Ok(new { enabled = o.Enabled, profile = p.Name, provider = p.Provider, model = p.Model, webSearch = p.WebSearch,
+                configured = !string.IsNullOrWhiteSpace(p.ApiKey) });
+        }
+        catch (ChatModelException)
+        {
+            return Ok(new { enabled = o.Enabled, configured = false });
+        }
+    }
+
+    [HttpPost("chat")]
+    public async Task<IActionResult> Chat([FromBody] ChatRequestDto body, CancellationToken ct)
+    {
+        var o = _options.CurrentValue;
+        if (!o.Enabled) return Error(503, "disabled", "المساعد غير مفعّل حاليًا.");
+
+        var turns = (body.Messages ?? new()).Where(m => !string.IsNullOrWhiteSpace(m.Text)).ToList();
+        if (turns.Count == 0 || !string.Equals(turns[^1].Role ?? "user", "user", StringComparison.OrdinalIgnoreCase))
+            return Error(400, "bad_request", "أرسل رسالة المستخدم في آخر المحادثة.");
+        if (turns.Any(t => t.Text!.Length > o.MaxMessageLength))
+            return Error(400, "too_long", $"الرسالة أطول من {o.MaxMessageLength} حرف.");
+
+        if (!TakeQuota()) return Error(429, "rate_limited", "أرسلت رسائل كثيرة في وقت قصير. انتظر دقيقة ثم حاول مرة أخرى.");
+
+        var page = body.CurrentPage?.Trim();
+        if (page is { Length: > 120 }) page = page[..120];
+
+        var ctx = new AssistantContext(User, _navigation.For(User, Url));
+        try
+        {
+            var answer = await _assistant.AskAsync(turns.Select(t => new AssistantTurn(t.Role ?? "user", t.Text!.Trim())).ToList(), page, ctx, ct);
+            return Ok(answer);
+        }
+        catch (ChatModelException ex)
+        {
+            _log.LogWarning("Assistant failed: {Kind} {Message}", ex.Kind, ex.Message);
+            return ex.Kind switch
+            {
+                ChatModelErrorKind.RateLimited => Error(429, "model_busy", "المساعد مشغول الآن (تم تجاوز حد الاستخدام). حاول بعد قليل."),
+                ChatModelErrorKind.Blocked => Error(422, "blocked", "لا يمكنني الإجابة على هذا السؤال. جرّب صياغة أخرى."),
+                ChatModelErrorKind.NotConfigured or ChatModelErrorKind.Unauthorized => Error(503, "not_configured", "المساعد غير مُعدّ بعد. تواصل مع مسؤول النظام."),
+                _ => Error(503, "unavailable", "تعذّر الوصول إلى المساعد الآن. حاول مرة أخرى بعد قليل.")
+            };
+        }
+    }
+
+    /// <summary>A small per-user budget so one user can't run up the model bill.</summary>
+    private bool TakeQuota()
+    {
+        var key = $"assistant-rate:{User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? User.Identity?.Name}:{DateTime.UtcNow:yyyyMMddHHmm}";
+        var count = _cache.GetOrCreate(key, e => { e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2); return new int[1]; })!;
+        return Interlocked.Increment(ref count[0]) <= PerMinuteLimit;
+    }
+
+    private ObjectResult Error(int status, string code, string message) => StatusCode(status, new ApiError(code, message));
+}
