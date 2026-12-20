@@ -26,6 +26,10 @@
     <title>@ViewData["Title"] — لوحة القيادة التنفيذية</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.rtl.min.css" />
     <link rel="stylesheet" href="~/css/dashboard.css" asp-append-version="true" />
+    @if (isAuth)
+    {
+        <link rel="stylesheet" href="~/css/assistant-widget.css" asp-append-version="true" />
+    }
 </head>
 <body class="@(isAuth ? "app-shell" : "auth-shell")" data-visit-title="@ViewData["Title"]">
     @* System-wide preloader — driven by wwwroot/js/loader.js (every submit / save / delete). *@
@@ -476,6 +480,7 @@
     {
         <script src="~/js/workspace-nav.js" asp-append-version="true"></script>
         <script src="~/js/mobile-apps.js" asp-append-version="true"></script>
+        <script src="~/js/assistant-widget.js" asp-append-version="true"></script>
     }
     @if (TempData["ErrorMessage"] is string appErr)
     {
