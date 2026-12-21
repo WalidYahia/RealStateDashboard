@@ -50,6 +50,7 @@ public static class DependencyInjection
         services.Configure<RealState.Application.Assistant.AssistantOptions>(configuration.GetSection(RealState.Application.Assistant.AssistantOptions.Section));
         services.AddHttpClient(Assistant.GeminiChatModelProvider.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(3));
         services.AddSingleton<RealState.Application.Assistant.IChatModelProvider, Assistant.GeminiChatModelProvider>();
+        services.AddSingleton<RealState.Application.Assistant.ISpeechSynthesizer, Assistant.GeminiSpeechSynthesizer>();
         services.AddSingleton<RealState.Application.Assistant.IChatModelRouter, RealState.Application.Assistant.ChatModelRouter>();
 
         return services;

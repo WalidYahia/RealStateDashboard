@@ -30,6 +30,7 @@ public sealed class AssistantController : ControllerBase
 {
     public const string AuthSchemes = "Identity.Application," + MobileAuth.Scheme;
     private const int PerMinuteLimit = 15;
+    private const int VoicePerMinuteLimit = 40;   // one answer is read in several parts
 
     private readonly AssistantService _assistant;
     private readonly INavigationService _navigation;
@@ -62,7 +63,7 @@ public sealed class AssistantController : ControllerBase
         {
             var p = _router.Profile();
             return Ok(new { enabled = o.Enabled, profile = p.Name, provider = p.Provider, model = p.Model, webSearch = p.WebSearch,
-                configured = !string.IsNullOrWhiteSpace(p.ApiKey) });
+                configured = !string.IsNullOrWhiteSpace(p.ApiKey), voice = o.Voice.Enabled && !string.IsNullOrWhiteSpace(o.Voice.Model) });
         }
         catch (ChatModelException)
         {
@@ -134,12 +135,46 @@ public sealed class AssistantController : ControllerBase
         }
     }
 
-    /// <summary>A small per-user budget so one user can't run up the model bill.</summary>
-    private bool TakeQuota()
+    /// <summary>
+    /// Speech audio (WAV) of an already-prepared text (from <c>speech</c>) in the server's male Arabic voice. Clients send a
+    /// long answer in parts and play them in order. Same text → same audio for an hour (cached).
+    /// Errors: 503 voice_off (use the device's voice instead), 429 / 503 unavailable.
+    /// </summary>
+    [HttpPost("voice")]
+    public async Task<IActionResult> Voice([FromBody] SpeechRequestDto body, CancellationToken ct)
     {
-        var key = $"assistant-rate:{User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? User.Identity?.Name}:{DateTime.UtcNow:yyyyMMddHHmm}";
+        if (!Allowed) return NoPermission();
+        var o = _options.CurrentValue;
+        if (!o.Enabled || !o.Voice.Enabled || string.IsNullOrWhiteSpace(o.Voice.Model))
+            return Error(503, "voice_off", "الصوت غير مفعّل على الخادم.");
+        var text = body.Text?.Trim();
+        if (string.IsNullOrEmpty(text)) return Error(400, "bad_request", "أرسل النص المطلوب قراءته.");
+        if (text.Length > o.Voice.MaxChars) return Error(400, "too_long", $"النص أطول من {o.Voice.MaxChars} حرف.");
+
+        var cacheKey = "assistant-voice:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{o.Voice.Model}|{o.Voice.VoiceName}|{o.Voice.Style}|{text}")));
+        if (_cache.TryGetValue(cacheKey, out SynthesizedSpeech? cached) && cached is not null)
+            return File(cached.Audio, cached.ContentType);
+        if (!TakeQuota(VoicePerMinuteLimit, "voice")) return Error(429, "rate_limited", "طلبات صوت كثيرة في وقت قصير. انتظر دقيقة.");
+        try
+        {
+            var audio = await _assistant.SynthesizeAsync(text, ct);
+            _cache.Set(cacheKey, audio, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1), Size = null });
+            return File(audio.Audio, audio.ContentType);
+        }
+        catch (ChatModelException ex)
+        {
+            _log.LogWarning("Assistant voice failed: {Kind} {Message}", ex.Kind, ex.Message);
+            return Error(ex.Kind == ChatModelErrorKind.RateLimited ? 429 : 503, "unavailable", "تعذّر توليد الصوت.");
+        }
+    }
+
+    /// <summary>A small per-user budget so one user can't run up the model bill.</summary>
+    private bool TakeQuota(int limit = PerMinuteLimit, string bucket = "rate")
+    {
+        var key = $"assistant-{bucket}:{User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? User.Identity?.Name}:{DateTime.UtcNow:yyyyMMddHHmm}";
         var count = _cache.GetOrCreate(key, e => { e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2); return new int[1]; })!;
-        return Interlocked.Increment(ref count[0]) <= PerMinuteLimit;
+        return Interlocked.Increment(ref count[0]) <= limit;
     }
 
     /// <summary>The chatbot is per user: only users granted «استخدام المساعد الذكي».</summary>

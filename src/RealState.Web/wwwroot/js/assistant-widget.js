@@ -207,12 +207,13 @@
 
     // ── Voice out (text-to-speech) ─────────────────────────
     const tts = window.speechSynthesis;
+    // serverVoice: the server's male Arabic voice (same everywhere); the browser's own voice is only the fallback.
+    let serverVoice = false;
     let voice = null, autoSpeak = !!local.get(AUTO, 0);
     const showAuto = () => { autoBtn.innerHTML = autoSpeak ? ICON.speakOn : ICON.speakOff; autoBtn.classList.toggle('off', !autoSpeak);
         autoBtn.title = autoSpeak ? 'قراءة كل الردود صوتيًا: مفعّلة' : 'قراءة كل الردود صوتيًا: متوقفة (ردود الأسئلة الصوتية تُقرأ دائمًا)'; };
     autoBtn.addEventListener('click', () => { autoSpeak = !autoSpeak; local.set(AUTO, autoSpeak ? 1 : 0); showAuto(); if (!autoSpeak) stopSpeaking(); });
     showAuto();
-    if (!tts) autoBtn.style.display = 'none';
 
     // Shakir (Arabic, Egypt — Edge) always; elsewhere the best male Arabic voice.
     const MALE = /shakir|hamed|hamdan|ali\b|bassel|taim|omar|moaz|fahed|jamal|laith|rami|saleh|abdullah|hedi|ismael|maged|majed|tarik|\bmale\b/i;
@@ -237,6 +238,18 @@
         .replace(/\s*\n+\s*/g, '. ').replace(/([.:؟?!،])(\s*\.)+/g, '$1').replace(/\s+/g, ' ').trim();
     const chunks = s => s.split(/(?<=[.!؟?،:])\s+/).reduce((a, p) => { const last = a[a.length - 1];
         if (last && last.length < 40) a[a.length - 1] = last + ' ' + p; else a.push(p); return a; }, []).filter(Boolean);
+    // Server voice: an answer is sent in parts of a few sentences (each part is one audio file, fetched just ahead of time).
+    const voiceParts = s => s.split(/(?<=[.!؟?])\s+/).reduce((a, p) => { const last = a[a.length - 1];
+        if (last && last.length + p.length < 320) a[a.length - 1] = last + ' ' + p; else a.push(p); return a; }, []).filter(Boolean);
+    const audioCache = new Map();
+    function audioFor(text) {
+        if (!audioCache.has(text)) audioCache.set(text, (async () => {
+            const r = await fetch('/api/assistant/voice', { method: 'POST', headers: H, credentials: 'same-origin', noLoader: true, body: JSON.stringify({ text }) });
+            if (!r.ok) throw new Error('voice ' + r.status);
+            return URL.createObjectURL(await r.blob());
+        })().catch(e => { audioCache.delete(text); throw e; }));
+        return audioCache.get(text);
+    }
     const prepared = new Map();
     async function speechFor(text) {
         if (prepared.has(text)) return prepared.get(text);
@@ -254,7 +267,7 @@
     function stopSpeaking() { active?.pause(); }
 
     function addPlayer(el, text, auto) {
-        if (!tts) return;
+        if (!tts && !serverVoice) return;
         const box = document.createElement('div'); box.className = 'aw-vp';
         box.innerHTML = `<button type="button" class="aw-vp-play" title="استماع">${ICON.play}</button>
             <button type="button" class="aw-vp-skip" data-d="-1" title="رجوع: الجملة السابقة">⏭</button>
@@ -265,6 +278,7 @@
         el.appendChild(box);
         const playBtn = box.querySelector('.aw-vp-play'), bar = box.querySelector('.aw-vp-bar'), time = box.querySelector('.aw-vp-time');
         let parts = null, starts = [], total = 0, pos = 0, playing = false, gen = 0, dragging = false, tick = null;
+        let useServer = serverVoice, audio = null;
 
         const show = () => { if (!dragging) bar.value = pos; time.textContent = total ? `${fmt(pos)} / ${fmt(total)}` : '0:00'; };
         const partAt = p => { let i = 0; while (i + 1 < starts.length && starts[i + 1] <= p) i++; return i; };
@@ -273,12 +287,45 @@
         async function load() {
             if (parts) return parts.length > 0;
             icon('load');
-            parts = chunks(speechText(await speechFor(text)));
+            const spoken = speechText(await speechFor(text));
+            parts = useServer ? voiceParts(spoken) : chunks(spoken);
             let c = 0; starts = parts.map(p => { const s = c; c += p.length + 1; return s; }); total = Math.max(c - 1, 1);
             bar.max = total; show();
             return parts.length > 0;
         }
-        function playFrom(p) {
+        function playFrom(p) { if (useServer) audioPlayFrom(p); else ttsPlayFrom(p); }
+
+        // Server voice: play part i from a fraction of it; the bar follows the audio's own clock.
+        function audioPlayFrom(p) {
+            const my = ++gen; tts?.cancel(); audio?.pause();
+            playing = true; icon('load'); clearInterval(tick);
+            const i0 = partAt(p), len = Math.max(parts[i0].length, 1);
+            const play = async (i, frac) => {
+                if (my !== gen) return;
+                if (i >= parts.length) { playing = false; pos = 0; icon('play'); if (active === api) active = null; show(); return; }
+                let url;
+                try { url = await audioFor(parts[i]); }
+                catch {
+                    if (my !== gen) return;
+                    if (tts) { useServer = false; parts = null; await load(); ttsPlayFrom(Math.min(pos, total)); }   // fall back to the browser's voice
+                    else { playing = false; icon('play'); window.appToast?.('تعذّر تشغيل الصوت الآن. حاول بعد قليل.', 'info'); }
+                    return;
+                }
+                if (my !== gen) return;
+                if (i + 1 < parts.length) audioFor(parts[i + 1]).catch(() => { });   // fetch the next part while this one plays
+                const a = audio = new Audio(url); a.playbackRate = speed; a.preservesPitch = true;
+                const L = Math.max(parts[i].length, 1);
+                a.addEventListener('loadedmetadata', () => { if (frac > 0 && isFinite(a.duration)) a.currentTime = frac * a.duration; }, { once: true });
+                a.addEventListener('timeupdate', () => { if (my === gen && a.duration) { pos = starts[i] + Math.round(a.currentTime / a.duration * L); show(); } });
+                a.addEventListener('ended', () => { if (my === gen) { pos = starts[i] + L + 1; play(i + 1, 0); } });
+                a.addEventListener('error', () => { if (my === gen) { playing = false; icon('play'); } });
+                try { await a.play(); if (my === gen) icon('pause'); } catch { if (my === gen) { playing = false; icon('play'); } }
+            };
+            pos = p; show();
+            play(i0, Math.min(Math.max((p - starts[i0]) / len, 0), 0.98));
+        }
+
+        function ttsPlayFrom(p) {
             const my = ++gen; tts.cancel();
             playing = true; icon('pause');
             const i0 = partAt(p); let off = Math.max(0, p - starts[i0]);
@@ -301,12 +348,12 @@
             };
             say(i0, off);
         }
-        function pause() { gen++; tts.cancel(); clearInterval(tick); playing = false; icon('play'); if (active === api) active = null; }
+        function pause() { gen++; tts?.cancel(); audio?.pause(); clearInterval(tick); playing = false; icon('play'); if (active === api) active = null; }
         async function toggle() {
             if (playing) { pause(); return; }
             if (active && active !== api) active.pause();
-            pickVoice();
-            if (!voice) { window.appToast?.('لا يوجد صوت عربي على هذا المتصفح. افتح النظام في Microsoft Edge لسماع الردود.', 'info'); return; }
+            if (!useServer) pickVoice();
+            if (!useServer && !voice) { window.appToast?.('لا يوجد صوت عربي على هذا المتصفح. افتح النظام في Microsoft Edge لسماع الردود.', 'info'); return; }
             active = api;
             if (!await load()) { icon('play'); return; }
             if (active !== api) { icon('play'); return; }
@@ -329,7 +376,8 @@
         box.querySelector('.aw-vp-speed').addEventListener('click', () => {
             speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; local.set(SPEED, speed);
             root.querySelectorAll('.aw-vp-speed').forEach(b => b.textContent = speed + '×');
-            show(); if (playing) playFrom(pos);
+            show();
+            if (playing && useServer && audio) audio.playbackRate = speed; else if (playing) playFrom(pos);
         });
         if (auto) toggle();
     }
@@ -339,6 +387,8 @@
         .then(r => r.ok ? r.json() : null)
         .then(s => {
             if (!s || !s.enabled || s.configured === false) return;
+            serverVoice = !!s.voice;
+            if (!tts && !serverVoice) autoBtn.style.display = 'none';
             document.body.appendChild(root);
             if (local.get(SEEN, 0)) root.classList.add('seen');
             renderAll();

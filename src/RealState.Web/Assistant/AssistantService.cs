@@ -29,11 +29,13 @@ public sealed class AssistantService
     private readonly IOptionsMonitor<AssistantOptions> _options;
     private readonly ILogger<AssistantService> _log;
     private readonly AppGuide _guide;
+    private readonly IEnumerable<ISpeechSynthesizer> _synthesizers;
 
     public AssistantService(IChatModelRouter router, IEnumerable<IAssistantTool> tools, IOptionsMonitor<AssistantOptions> options,
-        AppGuide guide, ILogger<AssistantService> log)
+        AppGuide guide, IEnumerable<ISpeechSynthesizer> synthesizers, ILogger<AssistantService> log)
     {
         _guide = guide;
+        _synthesizers = synthesizers;
         _router = router;
         _tools = tools;
         _options = options;
@@ -144,40 +146,111 @@ public sealed class AssistantService
         var name = _options.CurrentValue.SpeechProfile;
         var profile = _router.Profile(string.IsNullOrWhiteSpace(name) ? null : name);
         var provider = _router.ProviderFor(profile);
-        var request = new ChatModelRequest { SystemInstruction = SpeechPrompt, Messages = new[] { ChatMessage.User(text) } };
+        var request = new ChatModelRequest { SystemInstruction = SpeechPrompt, Messages = new[] { ChatMessage.User(CleanForSpeech(text)) } };
         var (res, _, _) = await WithFallbackAsync(profile, provider, request, 0, ct);
-        var spoken = res.Message.Text.Trim();
+        var spoken = FixSpeech(res.Message.Text);
         return spoken.Length == 0 ? text : spoken;
     }
 
+    // Small sure fixes the model sometimes misses: a word ending in سكون before همزة الوصل takes a كسرة (أَوِ ابْحَثْ، لَوِ الْعَمِيلُ)
+    // and مِنْ becomes مِنَ before ال; leftover Markdown / links are dropped.
+    private static readonly System.Text.RegularExpressions.Regex WaslAfterSukun = new(
+        @"(?<=(?:^|[\s،,(])(?:[وف]َ?)?(?:أَو|لَو|عَن|هَل|قَد|لَم|إِن|كَم|بَل|قُل|اضْغَط|اخْتَر|افْتَح|ابْحَث|حَدِّد|سَجِّل|ادْخُل|اذْهَب|انْتَقِل|ارْجِع))ْ(?=\s+ا)");
+    private static readonly System.Text.RegularExpressions.Regex MinBeforeAl = new(@"(?<=(?:^|[\s،,(])(?:[وف]َ?)?مِ)نْ(?=\s+ال)");
+
+    /// <summary>Before the model: Markdown, links, emoji and list dashes out, so the model only has to add the vowels.</summary>
+    internal static string CleanForSpeech(string text)
+    {
+        var s = FixSpeech(text);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"(?m)^\s*[-•*]\s+", "");                       // bullets
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"(?<=\p{IsArabic}[\u064B-\u0652]*)\s*/\s*(?=\p{IsArabic})", "، ");   // words: a / b → a، b (not dates)
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"[\u2190-\u21FF\u2022\u2713\u2795\uFE0F]|\p{Cs}", "");  // arrows, ✓ ➕, emoji
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"[ \t]{2,}", " ");
+        return s.Trim();
+    }
+
+    internal static string FixSpeech(string text)
+    {
+        var s = text.Trim();
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\[([^\]]+)\]\([^)]*\)", "$1");
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"https?://\S+", "");
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"[*_`#>|«»]", "");
+        s = WaslAfterSukun.Replace(s, "ِ");
+        s = MinBeforeAl.Replace(s, "نَ");
+        return s.Trim();
+    }
+
+    /// <summary>
+    /// The prepared (diacritized) text as speech in the configured server voice (Assistant:Voice), so every device hears
+    /// the same male Arabic voice. Busy / out of quota → <see cref="VoiceOptions.FallbackModel"/>.
+    /// </summary>
+    public async Task<SynthesizedSpeech> SynthesizeAsync(string text, CancellationToken ct = default)
+    {
+        var o = _options.CurrentValue;
+        var voice = o.Voice;
+        var synth = _synthesizers.FirstOrDefault(x => string.Equals(x.Name, voice.Provider, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ChatModelException(ChatModelErrorKind.NotConfigured, $"No speech provider '{voice.Provider}'.");
+        var key = o.Providers.TryGetValue(voice.Provider, out var p) ? p.ApiKey : null;
+        try
+        {
+            return await synth.SynthesizeAsync(voice, voice.Model, key, text, ct);
+        }
+        catch (ChatModelException ex) when (ex.Kind is ChatModelErrorKind.RateLimited or ChatModelErrorKind.Unavailable
+                                            && !string.IsNullOrWhiteSpace(voice.FallbackModel))
+        {
+            _log.LogInformation("Voice model {Model} failed ({Kind}); using {Fallback}.", voice.Model, ex.Kind, voice.FallbackModel);
+            return await synth.SynthesizeAsync(voice, voice.FallbackModel!, key, text, ct);
+        }
+    }
+
     private const string SpeechPrompt = """
-        You are an expert in Arabic grammar and diacritization (التشكيل). You prepare text to be read aloud by an Arabic
-        text-to-speech voice. Return ONLY the prepared text.
+        You are a senior Arabic linguist (نحو وصرف وضبط بالشكل). You prepare an answer to be READ ALOUD by an Arabic voice, so every
+        word must carry its exact, correct vowels. Return ONLY the prepared text, nothing else.
 
-        DIACRITICS (the most important part):
-        - Put a diacritic on EVERY consonant of EVERY Arabic word: فتحة / ضمة / كسرة / سكون / شدة (+ its vowel) / تنوين. Leave no
-          letter bare except the long vowels ا و ي when they are long vowels, and the alif of ال.
-        - Correct إعراب: the case ending of each noun and the mood of each verb follow the grammar of the sentence
-          (فاعل مرفوع، مفعول به منصوب، مجرور بعد حرف الجر أو المضاف…). Imperatives end in سكون (افْتَحْ، اضْغَطْ، حَدِّدْ).
-        - Sun letters after ال take a shadda (الشَّمْس، الدَّفْعَة، النَّقْدِيَّة); moon letters take a سكون on the لام (الْقَمَر).
-        - Hamza, ta marbuta and alif maqsura are kept as written. Tanween fath on a word ending in ا goes before the alif (كِتَابًا).
-        - Common system words, use these readings: الْخَزْنَة، الْخَزَائِن، فَاتُورَة، فَوَاتِير، مُورِّد، مُقَاوِل، عُهْدَة، سُلْفَة،
-          قَيْد، دَفْتَرُ الْأُسْتَاذ، مِيزَانُ الْمُرَاجَعَة، تَحْصِيل، سَنَدُ قَبْض، سَنَدُ صَرْف، إِذْنُ صَرْف، إِذْنُ اسْتِلَام، مَخْزَن، صِنْف،
-          أَصْنَاف، جَرْد، وَحْدَة، مَشْرُوع، قِسْط، أَقْسَاط، مُقَدَّم، فَسْخ، مُسْتَحَقّ، رَصِيد، كَشْفُ حِسَاب، مَنْدُوب، مُرَحَّل، مُسَوَّدَة.
-        - Egyptian colloquial words stay as they are, vocalized as Egyptians say them (إِزَّاي، عَايِز، دِلْوَقْتِي).
+        1) FULL, CORRECT TASHKEEL (the most important part — a wrong vowel is worse than none):
+        - Every letter of every Arabic word gets its mark: فَتْحَة، ضَمَّة، كَسْرَة، سُكُون، شَدَّة مع حركتها، تَنْوِين. Only the long vowels
+          (ا و ي as madd) and the alif of ال stay bare.
+        - Correct إعراب for every word ending: الفاعل والمبتدأ والخبر مرفوع، المفعول به والحال والتمييز منصوب، الاسم بعد حرف الجر والمضاف إليه
+          مجرور، المضارع مرفوع إلا بعد ناصب أو جازم، الأمر مبني على السكون أو حذف حرف العلة. Check the grammar of each sentence before writing.
+        - Correct word forms (صرف): the right vowel inside the word, not a guess. Verify each verb's pattern:
+          اضْغَطْ (not اضْغِطْ)، اخْتَرْ، اتَّبِعْ (not اتْبَعْ)، افْتَحْ، حَدِّدْ، أَدْخِلْ، سَجِّلْ، اكْتُبْ، اذْهَبْ، انْتَقِلْ، رَاجِعْ.
+        - Shadda is never dropped: زِرّ (زِرِّ تَحْصِيلٍ)، الشَّاشَة، التَّارِيخ، مُوَرِّد، مُحَصَّل، مُسَدَّد، مُرَحَّل.
+        - ال: sun letters take a shadda on the next letter (الشَّاشَة، الدَّفْعَة، النِّظَام، الصَّفْحَة، التَّقْرِير)، moon letters take سكون on
+          the لام (الْقِسْط، الْخَزْنَة، الْمَبْلَغ، الْعَمِيل).
+        - همزة الوصل after a word ending in سكون: the ending becomes كسرة (أَوِ ابْحَثْ، أَوِ الْعَقْدِ، مِنَ الْقَائِمَةِ، عَنِ الْعَمِيلِ، قُلِ الْحَقَّ).
+        - Tanween fath on a word ending in ا is written before the alif (حَالِيًّا، جُزْئِيًّا، أَوَّلًا).
+        - Fixed readings of system words (use exactly these vowels; only the last letter changes with إعراب):
+          دَفْعَة (payment, never دُفْعَة)، دَفَعَات، جُزْئِيَّة، الْخَزْنَة، الْخَزَائِن، فَاتُورَة، فَوَاتِير، مُوَرِّد، مُوَرِّدُون، مُقَاوِل، عُهْدَة،
+          سُلْفَة، قَيْد، قُيُود، دَفْتَرُ الْأُسْتَاذ، مِيزَانُ الْمُرَاجَعَة، تَحْصِيل، تَحْصِيلَات، سَنَدُ قَبْض، سَنَدُ صَرْف، إِذْنُ صَرْف، إِذْنُ اسْتِلَام،
+          مَخْزَن، مَخَازِن، صِنْف، أَصْنَاف، جَرْد، وَحْدَة، وَحَدَات، مَشْرُوع، مَشَارِيع، قِسْط، أَقْسَاط، مُقَدَّم، فَسْخ، مُسْتَحَقّ، مُتَأَخِّرَات،
+          رَصِيد، دَائِن، مَدِين، كَشْفُ حِسَاب، مَنْدُوب، مُرَحَّل، مُسَوَّدَة، تَبْوِيب، صَلَاحِيَّة، صَلَاحِيَّات، مُسْتَخْدِم، إِشْعَار، طَلَب، إِجَازَة،
+          حُضُور، انْصِرَاف، مَأْمُورِيَّة، سُلْفَة، رَاتِب، رَوَاتِب، خَصْم، مُكَافَأَة، عَقْد، عُقُود، عَمِيل، عُمَلَاء، حِفْظ، تَعْدِيل، حَذْف، إِضَافَة.
+        - Names of buttons, tabs, pages and fields (bold in the input) are labels: read them in their pause form, last letter with
+          سكون, not as an object of the verb (اضْغَطْ إِرْسَالْ، زِرّ حِفْظْ، تَبْوِيب الْمُسْتَحَقَّةِ حَالِيًّا).
+        - In Egyptian colloquial sentences words end in سكون (وقف) as Egyptians say them, without فصحى case endings.
+        - Egyptian colloquial words are vocalized as Egyptians say them, still with full marks on every letter:
+          إِزَّاي، عَايِز، دِلْوَقْتِي، لَوْ، دَه، دِي، بِيِتْسَجِّلْ، هَتِلَاقِي، مُمْكِن.
 
-        TEXT:
-        - Keep the same words, order and meaning. Do not add, drop, explain, translate or summarize anything.
-        - Numbers, dates, amounts and percentages become fully vocalized Arabic words (15 → خَمْسَةَ عَشَرَ،
-          15000 جنيه → خَمْسَةَ عَشَرَ أَلْفَ جُنَيْهٍ، 3 ميجابايت → ثَلَاثَةُ مِيجَابَايْت، 10% → عَشَرَةٌ بِالْمِئَةِ).
-        - List markers 1. 2. become أَوَّلًا، ثَانِيًا، ثَالِثًا…; bullets become a comma pause.
-        - English words, codes and abbreviations are written as they are said, in Arabic letters (PDF → بِي دِي إِف،
-          Excel → إِكْسِل، SKU → إِسْ كِي يُو، GPS → جِي بِي إِس).
-        - Remove links, URLs, Markdown marks (asterisks, hashes, backticks, pipes), emoji, arrows and symbols (← → • ✓),
-          and the quote marks « ».
-        - Use normal punctuation (، . ؟) so the voice pauses naturally. Plain text, no Markdown.
+        2) TEXT CLEAN-UP (keep EXACTLY the same words, letters, order and meaning — never add or drop a word, a letter or an ال,
+           never explain or summarize):
+        - Amounts, counts, dates and percentages become fully vocalized Arabic words (15 → خَمْسَةَ عَشَرَ، 15000 جنيه → خَمْسَةَ عَشَرَ أَلْفَ جُنَيْهٍ،
+          10% → عَشَرَةٌ بِالْمِئَةِ). Long reference numbers (serials, codes, phone numbers) are read digit by digit:
+          2026000015 → اثْنَانِ صِفْرٌ اثْنَانِ سِتَّةٌ صِفْرٌ صِفْرٌ صِفْرٌ صِفْرٌ وَاحِدٌ خَمْسَةٌ.
+        - List markers 1. 2. 3. become أَوَّلًا، ثَانِيًا، ثَالِثًا…؛ bullets become a short pause (،).
+        - English words, codes and abbreviations are written as said, in Arabic letters (PDF → بِي دِي إِف، Excel → إِكْسِل، GPS → جِي بِي إِس).
+        - Remove links/URLs, Markdown marks (* # ` | > []()), emoji, arrows and symbols (← → • ✓ ➕ 💳), and the quotes « ».
+        - Use ، . ؟ so the voice pauses naturally. Plain text only.
 
-        Before answering, re-read your output word by word and fix any word that is missing a diacritic.
+        EXAMPLE
+        Input:
+        1. اضغط على زر **حفظ** أو ابحث عن العميل من القائمة.
+        2. لو الدفعة جزئية، المبلغ ده بيتسجل رصيد دائن.
+        Output:
+        أَوَّلًا، اضْغَطْ عَلَى زِرِّ حِفْظٍ أَوِ ابْحَثْ عَنِ الْعَمِيلِ مِنَ الْقَائِمَةِ.
+        ثَانِيًا، لَوِ الدَّفْعَةُ جُزْئِيَّةٌ، الْمَبْلَغُ دَه بِيِتْسَجِّلْ رَصِيدٌ دَائِنٌ.
+
+        Before answering, check every word twice: (a) is every letter marked? (b) is the inner pattern right (صرف)? (c) is the ending
+        right for its position in the sentence (إعراب)? Fix anything wrong, then output the text only.
         """;
 
 

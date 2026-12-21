@@ -34,6 +34,9 @@ public sealed class AssistantOptions
     /// profile. A fast, cheap model is enough.</summary>
     public string? SpeechProfile { get; set; }
 
+    /// <summary>The server voice for spoken replies (male Arabic, the same on every device).</summary>
+    public VoiceOptions Voice { get; set; } = new();
+
     public Dictionary<string, ChatModelProfile> Profiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Most tool round-trips in one answer (guards against a model looping on tools).</summary>
