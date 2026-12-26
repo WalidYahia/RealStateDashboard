@@ -60,9 +60,10 @@ public sealed class AssistantService
             .SkipWhile(m => m.Role != ChatRole.User)   // a conversation starts with the user
             .ToList();
 
+        var arabic = messages.Count == 0 || HasArabic(conversation[^1].Text);
         var request = new ChatModelRequest
         {
-            SystemInstruction = SystemPrompt(ctx, currentPage, _guide.TableOfContents(), _book.ModuleList(), profile.WebSearch && DateTime.UtcNow >= _searchPausedUntil),
+            SystemInstruction = SystemPrompt(ctx, currentPage, _guide.TableOfContents(), _book.ModuleList(), profile.WebSearch && DateTime.UtcNow >= _searchPausedUntil, arabic),
             Messages = messages,
             Tools = tools.Values.Select(t => t.Definition).ToList(),
             WebSearch = profile.WebSearch && DateTime.UtcNow >= _searchPausedUntil
@@ -87,7 +88,7 @@ public sealed class AssistantService
                 _log.LogWarning("Assistant: retrying without web search ({Kind}: {Message})", ex.Kind, ex.Message);
                 _searchPausedUntil = DateTime.UtcNow.AddMinutes(15);
                 webSearch = false;
-                request = request with { WebSearch = false, SystemInstruction = SystemPrompt(ctx, currentPage, _guide.TableOfContents(), _book.ModuleList(), false) };
+                request = request with { WebSearch = false, SystemInstruction = SystemPrompt(ctx, currentPage, _guide.TableOfContents(), _book.ModuleList(), false, arabic) };
                 (res, profile, provider) = await WithFallbackAsync(profile, provider, request, round, ct);
             }
             catch (ChatModelException ex) when (round == 0 && ex.Kind is ChatModelErrorKind.RateLimited or ChatModelErrorKind.Unavailable)
@@ -104,7 +105,13 @@ public sealed class AssistantService
                 var reply = CleanLinks(res.Message.Text.Trim(), links);
                 if (reply.Length == 0)
                     reply = calls.Count > 0 ? "لم أتمكن من إكمال الإجابة. حاول صياغة السؤال بشكل أبسط." : "لم أجد إجابة مناسبة. حاول مرة أخرى.";
-                return new AssistantAnswer(reply, RelevantLinks(reply, links), sources, profile.Name, res.Model, webSearch,
+                var offered = RelevantLinks(reply, links);
+                if (ctx.App is not null)
+                {
+                    if (offered.Count == 0 && NamedPage(reply, ctx.App) is { } named) offered.Add(named.Link);
+                    reply = ExplainWebsiteLink(reply, offered);
+                }
+                return new AssistantAnswer(reply, offered, sources, profile.Name, res.Model, webSearch,
                     new ChatUsage(inTokens, outTokens));
             }
 
@@ -326,10 +333,60 @@ public sealed class AssistantService
         var distinct = found.DistinctBy(l => l.Url).ToList();
         var cited = distinct.Where(l => reply.Contains("(" + l.Url + ")", StringComparison.Ordinal))
             .OrderBy(l => reply.IndexOf("(" + l.Url + ")", StringComparison.Ordinal)).ToList();
-        return (cited.Count > 0 ? cited : distinct.Take(2)).Take(6).ToList();
+        // None named: the best match, never mixing a website link in when the best match is inside the app.
+        var offered = distinct.Where(l => !l.OnlyIfCited).ToList();
+        return (cited.Count > 0 ? cited : offered.Where(l => l.InApp == offered[0].InApp).Take(2)).Take(6).ToList();
     }
 
-    private static string SystemPrompt(AssistantContext ctx, string? currentPage, string guideTopics, string bookUnits, bool webSearch)
+    /// <summary>The first app page the reply names («الحضور» or **الحضور**), for a reply that came without any shortcut.</summary>
+    private static MobileAppPages.Page? NamedPage(string reply, MobileAppPages app) => app.Pages
+        .Select(p => (p, at: new[] { $"«{p.Title}»", $"**{p.Title}**" }.Select(t => reply.IndexOf(t, StringComparison.Ordinal)).Where(i => i >= 0).DefaultIfEmpty(-1).Min()))
+        .Where(x => x.at >= 0).OrderBy(x => x.at).Select(x => x.p).FirstOrDefault();
+
+    /// <summary>
+    /// In the mobile app a website shortcut always comes with its reason. The prompt asks for it; when the model left it out,
+    /// it's added here.
+    /// </summary>
+    private static string ExplainWebsiteLink(string reply, List<AssistantLink> links)
+    {
+        var web = links.Where(l => !l.InApp).ToList();
+        if (web.Count == 0 || WebsiteReason.IsMatch(reply)) return reply;
+        var names = string.Join("، ", web.Select(l => $"«{l.Title.Trim('＋', ' ')}»").Distinct());
+        if (!HasArabic(reply))
+            return reply + $"\n\nThe shortcut opens the website because this isn't available in the mobile app yet: {names}.";
+        return reply + (web.Any(l => l.OnlyIfCited)
+            ? $"\n\nالاختصار يفتح الموقع لأن هذا الإجراء غير متاح في تطبيق الموبايل حتى الآن: {names}."
+            : $"\n\nالاختصار يفتح الموقع لأن هذه الصفحة غير متاحة في تطبيق الموبايل حتى الآن: {names}.");
+    }
+
+    private static bool HasArabic(string s) => s.Any(c => c is >= '\u0600' and <= '\u06FF');
+
+    // «غير متاحة في التطبيق»، «مش موجودة في تطبيق الموبايل»، «not available in the app»…
+    private static readonly System.Text.RegularExpressions.Regex WebsiteReason = new(
+        @"(\bغير|\bمش|ليست?|\bلا (يوجد|توجد|يتوفر|تتوفر))\s[^.\n]{0,60}(التطبيق|تطبيق|الموبايل)|(الموقع|الويب) فقط|فقط (على|من) (ال)?موقع|(not|n't|isn’t)\s[^.\n]{0,60}\bapp\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Added when the question comes from the mobile app.</summary>
+    private const string MobilePrompt = """
+
+
+            THE USER IS ASKING FROM THE MOBILE APP (on a phone), not the website
+            - Every answer that tells the user how or where to do something must link its page (requests, check-in and check-out included):
+              call find_app_pages for it, also when the guide already gave you the steps.
+            - find_app_pages says where each page is: where=app (its url opens inside the app) or where=website (the app doesn't have it).
+            - A page with where=app: explain it as done in the app and link its app url. Reach it from «المزيد» ← its section ← the page.
+              Never send the user to the website for it. When the guide's steps are written for the website, also read the guide topic of
+              the module «تطبيق الموبايل» and follow the app's way.
+            - A page with where=website: link its url, and ALWAYS tell the user why the shortcut is for the website: the page is not
+              available in the mobile app yet, so the shortcut opens it on the website.
+            - onWebsiteOnly on an app page names the part that is done on the website: only when the user asks for that part, link
+              websiteUrl instead of the app url and say why (this part is not available in the app yet).
+            - Links are shortcuts the user taps; never say you opened a page.
+            """;
+
+    private const string NotArabicPrompt = "\n- The user's latest message is not in Arabic letters: write the whole reply in its language (English → English), keeping only button and page names in Arabic.";
+
+    private static string SystemPrompt(AssistantContext ctx, string? currentPage, string guideTopics, string bookUnits, bool webSearch, bool arabic)
     {
         var tenant = ctx.User.TenantName();
         var name = ctx.User.Identity?.Name;
@@ -361,7 +418,7 @@ public sealed class AssistantService
                [عنوان الصفحة](/the/url) with the exact URL the tools returned (no «url:» prefix); a page you have no URL for is named
                in bold without a link. If a page is listed as not permitted, say the user needs that
                permission from their administrator.
-            {web}
+            {web}{(ctx.App is null ? "" : MobilePrompt)}{(ctx.App is null || arabic ? "" : NotArabicPrompt)}
 
             RULES
             - You only guide. You cannot create, edit, delete, approve or post anything, and you have no access to the company's

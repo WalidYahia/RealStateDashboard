@@ -16,8 +16,10 @@ namespace RealState.Web.Assistant;
 /// <code>
 /// POST /api/assistant/chat
 /// { "messages": [ { "role": "user", "text": "إزاي أسجل فاتورة مشتريات؟" } ], "currentPage": "فواتير المشتريات" }
+///   the mobile app also sends "appPages": [ { "id", "title", "section", "hint", "web": [ "/Inventory/Products" ], "webNote" } ]
 /// → { "reply": "…markdown…", "links": [ { "title", "url", "module" } ], "sources": [ { "title", "url" } ], "profile", "model" }
 /// </code>
+/// With <c>appPages</c>, a page the app has is linked as <c>app:{id}</c> (opened inside the app); others keep their website link.
 /// Errors: <c>{ "code": "…", "error": "…" }</c> — 400 bad_request, 429 rate_limited / model_busy, 503 not_configured /
 /// unavailable.
 /// </summary>
@@ -53,7 +55,7 @@ public sealed class AssistantController : ControllerBase
     }
 
     public sealed record ChatTurnDto(string? Role, string? Text);
-    public sealed record ChatRequestDto(List<ChatTurnDto>? Messages, string? CurrentPage);
+    public sealed record ChatRequestDto(List<ChatTurnDto>? Messages, string? CurrentPage, List<MobileAppPageDto>? AppPages = null);
 
     /// <summary>Whether the assistant is on, and which profile / model answers (never the key).</summary>
     [HttpGet("status")]
@@ -91,7 +93,7 @@ public sealed class AssistantController : ControllerBase
         var page = body.CurrentPage?.Trim();
         if (page is { Length: > 120 }) page = page[..120];
 
-        var ctx = new AssistantContext(User, _navigation.For(User, Url));
+        var ctx = new AssistantContext(User, _navigation.For(User, Url), MobileAppPages.From(body.AppPages));
         try
         {
             var answer = await _assistant.AskAsync(turns.Select(t => new AssistantTurn(t.Role ?? "user", t.Text!.Trim())).ToList(), page, ctx, ct);
