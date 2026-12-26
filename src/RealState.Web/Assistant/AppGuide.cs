@@ -12,7 +12,7 @@ public sealed record GuideSection(string File, string Module, string Topic, stri
 /// topic per «##» heading — see the README there). Edited by the team without code changes: the files are re-read when
 /// they change. The bot answers how-to questions from these topics only.
 /// </summary>
-public sealed class AppGuide
+public class AppGuide
 {
     private readonly string _folder;
     private readonly ILogger<AppGuide> _log;
@@ -21,9 +21,11 @@ public sealed class AppGuide
     private DateTime _stamp = DateTime.MinValue;
     private DateTime _checkedAt = DateTime.MinValue;
 
-    public AppGuide(IWebHostEnvironment env, ILogger<AppGuide> log)
+    public AppGuide(IWebHostEnvironment env, ILogger<AppGuide> log) : this(Path.Combine(env.ContentRootPath, "Assistant", "Knowledge"), log) { }
+
+    protected AppGuide(string folder, ILogger<AppGuide> log)
     {
-        _folder = Path.Combine(env.ContentRootPath, "Assistant", "Knowledge");
+        _folder = folder;
         _log = log;
     }
 
@@ -39,10 +41,10 @@ public sealed class AppGuide
                     ? Directory.GetFiles(_folder, "*.md").Where(f => !Path.GetFileName(f).Equals("README.md", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f).ToArray()
                     : Array.Empty<string>();
                 var stamp = files.Length == 0 ? DateTime.MinValue : files.Max(File.GetLastWriteTimeUtc);
-                if (stamp == _stamp && _sections.Count > 0) return _sections;
+                if (stamp == _stamp && (_sections.Count > 0 || files.Length == 0)) return _sections;
                 _sections = files.SelectMany(Parse).ToList();
                 _stamp = stamp;
-                _log.LogInformation("Assistant guide loaded: {Topics} topics from {Files} files", _sections.Count, files.Length);
+                _log.LogInformation("Assistant guide loaded from {Folder}: {Topics} topics from {Files} files", Path.GetFileName(_folder), _sections.Count, files.Length);
                 return _sections;
             }
         }
@@ -102,6 +104,46 @@ public sealed class AppGuide
     /// <summary>The topic list for the system prompt: «module: topic · topic …».</summary>
     public string TableOfContents() =>
         string.Join("\n", Sections.GroupBy(s => s.Module).Select(g => $"- {g.Key}: {string.Join(" · ", g.Select(s => s.Topic))}"));
+
+    /// <summary>Only the module names, for a long reference whose topics would crowd the system prompt.</summary>
+    public string ModuleList() => string.Join("\n", Sections.Select(s => s.Module).Distinct().Select(m => "- " + m));
+}
+
+/// <summary>
+/// Accounting reference: the textbook «مبادئ المحاسبة المالية» split into Markdown in <c>Assistant/Knowledge/Accounting</c>
+/// (same format as the app guide). The bot answers accounting-concept questions from it, never from the web.
+/// </summary>
+public sealed class AccountingReference : AppGuide
+{
+    public AccountingReference(IWebHostEnvironment env, ILogger<AppGuide> log)
+        : base(Path.Combine(env.ContentRootPath, "Assistant", "Knowledge", "Accounting"), log) { }
+}
+
+/// <summary>Reads the accounting reference topics that answer a concept question.</summary>
+public sealed class ReadAccountingReferenceTool : IAssistantTool
+{
+    private readonly AccountingReference _book;
+    public ReadAccountingReferenceTool(AccountingReference book) => _book = book;
+
+    public ChatToolDefinition Definition { get; } = new("read_accounting_reference",
+        "Read the saved accounting reference (textbook «مبادئ المحاسبة المالية»): accounting concepts, principles and assumptions, " +
+        "the accounting equation, the accounting cycle and journal entries, adjusting entries, merchandising, cash, receivables, " +
+        "inventory costing (FIFO / LIFO / average), fixed assets and depreciation, subsidiary records, cash-flow statement. Call it " +
+        "for any general accounting question (not about using the app) and answer ONLY from what it returns. Query in Arabic.",
+        ToolArgs.Schema("""{"type":"object","properties":{"query":{"type":"string","description":"The concept or the question's key words, in Arabic."}},"required":["query"]}"""));
+
+    public Task<AssistantToolResult> RunAsync(JsonElement args, AssistantContext ctx, CancellationToken ct)
+    {
+        var found = _book.Search(ToolArgs.Str(args, "query") ?? "", 4);
+        return Task.FromResult(new AssistantToolResult(found.Count == 0
+            ? (object)new { found = false, note = "Nothing in the accounting reference matches. Try other Arabic words; if still nothing, tell the user the saved references don't cover it." }
+            : new
+            {
+                found = true,
+                source = "مبادئ المحاسبة المالية",
+                topics = found.Select(s => new { unit = s.Module, topic = s.Topic, text = s.Body })
+            }));
+    }
 }
 
 /// <summary>Reads the topics of the app guide that answer a question.</summary>

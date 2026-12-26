@@ -113,6 +113,8 @@ builder.Services.AddScoped<RealState.Web.Navigation.IWorkspaceKpiService, RealSt
 builder.Services.AddScoped<RealState.Web.Assistant.AssistantService>();
 builder.Services.AddSingleton<RealState.Web.Assistant.AppGuide>();   // Assistant/Knowledge/*.md — the bot's user guide
 builder.Services.AddSingleton<RealState.Web.Assistant.IAssistantTool, RealState.Web.Assistant.ReadAppGuideTool>();
+builder.Services.AddSingleton<RealState.Web.Assistant.AccountingReference>();   // Assistant/Knowledge/Accounting/*.md — accounting textbook
+builder.Services.AddSingleton<RealState.Web.Assistant.IAssistantTool, RealState.Web.Assistant.ReadAccountingReferenceTool>();
 builder.Services.AddSingleton<RealState.Web.Assistant.IAssistantTool, RealState.Web.Assistant.FindPagesTool>();
 builder.Services.AddSingleton<RealState.Web.Assistant.IAssistantTool, RealState.Web.Assistant.ListModulesTool>();
 builder.Services.AddSingleton<RealState.Web.Assistant.IAssistantTool, RealState.Web.Assistant.ExplainLedgerEntryTool>();

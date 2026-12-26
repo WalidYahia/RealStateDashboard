@@ -29,12 +29,14 @@ public sealed class AssistantService
     private readonly IOptionsMonitor<AssistantOptions> _options;
     private readonly ILogger<AssistantService> _log;
     private readonly AppGuide _guide;
+    private readonly AccountingReference _book;
     private readonly IEnumerable<ISpeechSynthesizer> _synthesizers;
 
     public AssistantService(IChatModelRouter router, IEnumerable<IAssistantTool> tools, IOptionsMonitor<AssistantOptions> options,
-        AppGuide guide, IEnumerable<ISpeechSynthesizer> synthesizers, ILogger<AssistantService> log)
+        AppGuide guide, AccountingReference book, IEnumerable<ISpeechSynthesizer> synthesizers, ILogger<AssistantService> log)
     {
         _guide = guide;
+        _book = book;
         _synthesizers = synthesizers;
         _router = router;
         _tools = tools;
@@ -60,7 +62,7 @@ public sealed class AssistantService
 
         var request = new ChatModelRequest
         {
-            SystemInstruction = SystemPrompt(ctx, currentPage, _guide.TableOfContents(), profile.WebSearch && DateTime.UtcNow >= _searchPausedUntil),
+            SystemInstruction = SystemPrompt(ctx, currentPage, _guide.TableOfContents(), _book.ModuleList(), profile.WebSearch && DateTime.UtcNow >= _searchPausedUntil),
             Messages = messages,
             Tools = tools.Values.Select(t => t.Definition).ToList(),
             WebSearch = profile.WebSearch && DateTime.UtcNow >= _searchPausedUntil
@@ -85,7 +87,7 @@ public sealed class AssistantService
                 _log.LogWarning("Assistant: retrying without web search ({Kind}: {Message})", ex.Kind, ex.Message);
                 _searchPausedUntil = DateTime.UtcNow.AddMinutes(15);
                 webSearch = false;
-                request = request with { WebSearch = false, SystemInstruction = SystemPrompt(ctx, currentPage, _guide.TableOfContents(), false) };
+                request = request with { WebSearch = false, SystemInstruction = SystemPrompt(ctx, currentPage, _guide.TableOfContents(), _book.ModuleList(), false) };
                 (res, profile, provider) = await WithFallbackAsync(profile, provider, request, round, ct);
             }
             catch (ChatModelException ex) when (round == 0 && ex.Kind is ChatModelErrorKind.RateLimited or ChatModelErrorKind.Unavailable)
@@ -327,18 +329,25 @@ public sealed class AssistantService
         return (cited.Count > 0 ? cited : distinct.Take(2)).Take(6).ToList();
     }
 
-    private static string SystemPrompt(AssistantContext ctx, string? currentPage, string guideTopics, bool webSearch)
+    private static string SystemPrompt(AssistantContext ctx, string? currentPage, string guideTopics, string bookUnits, bool webSearch)
     {
         var tenant = ctx.User.TenantName();
         var name = ctx.User.Identity?.Name;
         var web = webSearch
-            ? "- Only for general questions outside the app (tax rules, accounting concepts, exchange rates) you may search the web; say it comes from the web."
-            : "- Web search is off: for general questions outside the app answer briefly from what you know, say it may be out of date, and never claim you searched the web.";
+            ? "- For general accounting concepts call read_accounting_reference first. Only for what neither the guide nor the reference covers (tax rules, exchange rates) you may search the web; say it comes from the web."
+            : "- You have no web access. Answer ONLY from what your tools return (the app guide and the saved accounting reference). " +
+              "If they don't cover the question, say in one line that the saved references don't cover it — never answer from general " +
+              "knowledge, never guess, and never claim you searched the web.";
         return $"""
             You are «مساعد سينكرو», the in-app guide of Syncro ERP — an Arabic ERP for real-estate developers and contractors.
             Most users are not accountants.
 
             HOW TO ANSWER
+            0. General accounting questions (concepts, principles, entries, adjustments, inventory costing, depreciation, financial
+               statements — not about using the app): call read_accounting_reference and answer ONLY from what it returns, in simple
+               words; mention it comes from «مبادئ المحاسبة المالية». When a question could be either (e.g. «إزاي أعمل مذكرة تسوية
+               البنك؟», «إزاي أحسب الإهلاك؟»), call BOTH tools: explain the concept from the reference, then say how (or whether) it is
+               done in the app from the guide.
             1. For any question about using the app, FIRST call read_app_guide (more than once if needed) and answer ONLY from what it
                returns. Use the exact button, field and page names it gives. Never invent buttons, fields, steps, rules or features.
                If the guide does not cover the question, say so plainly (one line) and suggest the closest page — do not guess.
@@ -362,6 +371,9 @@ public sealed class AssistantService
 
             GUIDE TABLE OF CONTENTS (module: topics)
             {guideTopics}
+
+            ACCOUNTING REFERENCE UNITS («مبادئ المحاسبة المالية», read with read_accounting_reference)
+            {bookUnits}
 
             Context: user «{name}»{(tenant is null ? "" : $", company «{tenant}»")}{(string.IsNullOrWhiteSpace(currentPage) ? "" : $", currently on page «{currentPage}»")}.
             """;
