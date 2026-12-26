@@ -285,6 +285,7 @@
             inp.form.querySelectorAll('.salpay-table tbody tr').forEach(function (tr) {
                 tr.style.display = !q || (tr.getAttribute('data-q') || '').toLowerCase().indexOf(q) >= 0 ? '' : 'none';
             });
+            window.txnSalaryFit(inp.form);
         };
         window.txnSalarySum = function (form) {
             if (!form) return;
@@ -304,6 +305,14 @@
             if (t) t.textContent = total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             var amtBox = form.querySelector('#txnAmount');
             if (amtBox) amtBox.value = Math.round(total * 100) / 100;
+            window.txnSalaryFit(form);
+        };
+        // The employees grid shows 4 rows (of those shown by the search); the rest scroll.
+        window.txnSalaryFit = function (form) {
+            var box = form && form.querySelector('.salpay-scroll'); if (!box) return;
+            var head = box.querySelector('thead'), h = head && head.offsetParent ? head.offsetHeight : 0, n = 0;
+            box.querySelectorAll('tbody tr').forEach(function (tr) { if (n < 4 && tr.offsetParent) { h += tr.offsetHeight; n++; } });
+            box.style.maxHeight = n ? (h + 2) + 'px' : '';
         };
     </script>
 }

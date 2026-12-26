@@ -10,7 +10,7 @@
 <div class="salpay">
     <div class="salpay-tools">
         <label><input type="checkbox" class="salpay-all" onchange="txnSalaryAll(this)" /> <strong>صرف كل المتبقي</strong> (@open.Count موظف — @N(open.Sum(l => l.Remaining)) ج.م)</label>
-        <input type="search" class="form-control salpay-q" placeholder="🔍 بحث بالاسم أو الكود أو القسم..." oninput="txnSalaryFilter(this)" />
+        <input type="search" class="form-control salpay-q" placeholder="🔍 بحث بالاسم أو الكود أو القسم أو الموقع / الفرع..." oninput="txnSalaryFilter(this)" />
     </div>
     <div class="salpay-scroll">
         <table class="rs-table salpay-table">
@@ -30,7 +30,7 @@
                             <input type="checkbox" name="SalaryPay[@i].Selected" value="true" class="salpay-pick" checked="@(p?.Selected == true)" onchange="txnSalarySum(this.form)" />
                         }
                     </td>
-                    <td><strong>@l.EmployeeName</strong> <span class="muted" style="font-size:11.5px;">@l.EmployeeCode@(l.Department is string dep ? " · " + dep : "")</span></td>
+                    <td><strong>@l.EmployeeName</strong> <span class="muted" style="font-size:11.5px;">@l.EmployeeCode@(l.Department is string dep ? " · " + dep : "")@(l.Branch is string br ? " · " + br : "")</span></td>
                     <td data-label="المستحق">@N(d.Due)</td>
                     <td data-label="المصروف">@(d.Paid > 0 ? N(d.Paid) : "—")</td>
                     <td data-label="المتبقي">@if (done) { <span class="badge-state state-on">تم الصرف</span> } else { @N(d.Remaining) }</td>
