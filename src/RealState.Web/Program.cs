@@ -73,7 +73,16 @@ builder.Services.ConfigureApplicationCookie(options =>
     {
         if (context.Principal?.HasClaim(AppConstants.HostClaimType, "true") == true)
             return Task.CompletedTask;
-        return SecurityStampValidator.ValidatePrincipalAsync(context);
+        return ValidateAsync(context);
+
+        static async Task ValidateAsync(Microsoft.AspNetCore.Authentication.Cookies.CookieValidatePrincipalContext context)
+        {
+            await SecurityStampValidator.ValidatePrincipalAsync(context);
+            // Opened from the mobile app: signing out there (or HR ending the device) ends this sign-in too.
+            if (context.Principal is null || await MobileWebLogin.StillSignedInAsync(context)) return;
+            context.RejectPrincipal();
+            await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(context.HttpContext, IdentityConstants.ApplicationScheme);
+        }
     };
 
     // JSON endpoints (/api/…) answer 401 / 403 instead of redirecting to the login page.

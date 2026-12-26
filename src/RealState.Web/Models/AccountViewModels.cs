@@ -37,3 +37,12 @@ public class ChangePasswordViewModel
     [Compare(nameof(NewPassword), ErrorMessage = "كلمتا المرور غير متطابقتين")]
     public string ConfirmPassword { get; set; } = string.Empty;
 }
+
+/// <summary>The website opened from the mobile app while the browser is signed in as another user.</summary>
+public class AppSwitchViewModel
+{
+    public string Code { get; set; } = string.Empty;
+    public string To { get; set; } = "/";
+    public string AppName { get; set; } = string.Empty;
+    public string CurrentName { get; set; } = string.Empty;
+}

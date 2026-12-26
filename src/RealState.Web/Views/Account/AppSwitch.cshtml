@@ -1,0 +1,16 @@
+@model RealState.Web.Models.AppSwitchViewModel
+@{
+    ViewData["Title"] = "الدخول من التطبيق";
+}
+<div class="card-tile" style="max-width:520px;margin:24px auto;">
+    <div class="card-head"><h3>الدخول من التطبيق</h3></div>
+    <p style="color:var(--text-secondary)">
+        هذا المتصفح مسجّل الدخول باسم <strong>@Model.CurrentName</strong>، وأنت في التطبيق باسم <strong>@Model.AppName</strong>.
+    </p>
+    <form asp-area="" asp-controller="Account" asp-action="App" method="post">
+        <input type="hidden" name="code" value="@Model.Code" />
+        <input type="hidden" name="to" value="@Model.To" />
+        <button type="submit" class="btn-primary">المتابعة باسم @Model.AppName</button>
+    </form>
+    <p style="margin-top:14px;text-align:center;"><a href="@Model.To">البقاء باسم @Model.CurrentName</a></p>
+</div>
