@@ -61,7 +61,7 @@ namespace RealState.Infrastructure.Persistence.Migrations
                 principalColumn: "Id",
                 onDelete: ReferentialAction.Restrict);
 
-            // Seed every tenant's statuses: the three built-in ones (same names as before) plus «معطّلة» and
+            // Seed every tenant's statuses: the three built-in ones (same names as before) plus «معلّقة» and
             // «تحتاج مناقشة» (TaskStatusDefaults keeps the same list for tenants created later).
             migrationBuilder.Sql(@"
 INSERT INTO [WorkTaskStatuses] ([Id],[TenantId],[Name],[Color],[Kind],[SortOrder],[IsDefault],[IsActive],[CreatedAt],[CreatedBy],[IsDeleted])
@@ -70,7 +70,7 @@ FROM [Tenants] t
 CROSS JOIN (VALUES
     (N'قيد الانتظار', N'#64748b', 0, 1, 1),
     (N'قيد التنفيذ', N'#2563eb', 1, 2, 0),
-    (N'معطّلة', N'#dc2626', 1, 3, 0),
+    (N'معلّقة', N'#dc2626', 1, 3, 0),
     (N'تحتاج مناقشة', N'#d97706', 1, 4, 0),
     (N'مكتملة', N'#16a34a', 2, 5, 0)) AS v([Name],[Color],[Kind],[SortOrder],[IsDefault])
 WHERE t.[IsDeleted] = 0

@@ -15,7 +15,7 @@ public static class TaskStatusDefaults
     {
         ("قيد الانتظار", "#64748b", WorkTaskStatus.Todo, 1, true),
         ("قيد التنفيذ", "#2563eb", WorkTaskStatus.InProgress, 2, false),
-        ("معطّلة", "#dc2626", WorkTaskStatus.InProgress, 3, false),
+        ("معلّقة", "#dc2626", WorkTaskStatus.InProgress, 3, false),
         ("تحتاج مناقشة", "#d97706", WorkTaskStatus.InProgress, 4, false),
         ("مكتملة", "#16a34a", WorkTaskStatus.Completed, 5, false),
     };
