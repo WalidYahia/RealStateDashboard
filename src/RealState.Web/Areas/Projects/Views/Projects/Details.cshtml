@@ -88,13 +88,13 @@
     {
         <a class="subtab" data-tab="files" href="javascript:" onclick="pShowTab(event,'files')">المرفقات</a>
     }
-    @if (canContracts)
-    {
-        <a class="subtab" data-tab="contracts" href="javascript:" onclick="pShowTab(event,'contracts')">عقود البيع <span class="subtab-count">@Model.Contracts!.Rows.Count</span></a>
-    }
     @if (Model.HasUnits && canUnits)
     {
         <a class="subtab" data-tab="units" href="javascript:" onclick="pShowTab(event,'units')">الوحدات</a>
+    }
+    @if (canContracts)
+    {
+        <a class="subtab" data-tab="contracts" href="javascript:" onclick="pShowTab(event,'contracts')">عقود البيع <span class="subtab-count">@Model.Contracts!.Rows.Count</span></a>
     }
 </div>
 
