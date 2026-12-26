@@ -1,0 +1,51 @@
+@model RealState.Web.Areas.Sales.Models.SalesListVm
+@{
+    Layout = null;
+    var p = (Project)ViewBag.Project;
+    string N(decimal v) => v.ToString("N0", RealState.Web.AppCulture.Ar);
+    string D(DateTime d) => RealState.Web.AppCulture.When(d);
+    var range = (Model.From.HasValue || Model.To.HasValue)
+        ? $"من {(Model.From.HasValue ? D(Model.From.Value) : "…")} إلى {(Model.To.HasValue ? D(Model.To.Value) : "…")}"
+        : "كل الفترات";
+    var statusText = Model.Status.Distinct().Count() == 1
+        ? (Model.Status[0] == SaleContractState.Cancelled ? " · المفسوخة فقط" : " · السارية فقط") : "";
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>عقود البيع - @p.Name</title>
+    <partial name="_PrintStyles" />
+    <style>.totals td { font-weight: 700; background: #f7f7f7; } .owed { color: #b42318; font-size: 11px; }</style>
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <h1>عقود البيع للمشروع: @p.Name</h1>
+    <div class="sub">الكود #@p.Code · @range@statusText · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")</div>
+    <table>
+        <thead>
+            <tr><th>الكود</th><th>العميل</th><th>الوحدة</th><th>تاريخ العقد</th><th>تاريخ الاستلام</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th></tr>
+        </thead>
+        <tbody>
+        @foreach (var s in Model.Rows)
+        {
+            <tr>
+                <td>@s.Code@(s.IsCancelled ? " (مفسوخ)" : "")</td><td>@s.Customer</td><td>@s.Unit</td>
+                <td>@D(s.ContractDate)</td><td>@D(s.ReceiveDate)</td><td>@N(s.TotalPrice)</td><td>@N(s.Paid)</td>
+                <td>@N(s.Remaining)@if (s.IsCancelled && s.RefundRemaining > 0) { <div class="owed">مستحق للعميل: @N(s.RefundRemaining)</div> }</td>
+            </tr>
+        }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="8" class="muted">لا توجد عقود بيع.</td></tr> }
+        </tbody>
+        <tfoot>
+            <tr class="totals">
+                <td colspan="5">الإجمالي (@Model.Rows.Count عقد)</td>
+                <td>@N(Model.TotalValue)</td><td>@N(Model.TotalPaid)</td><td>@N(Model.TotalRemaining)</td>
+            </tr>
+        </tfoot>
+    </table>
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>

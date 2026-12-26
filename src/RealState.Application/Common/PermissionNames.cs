@@ -39,6 +39,7 @@ public static class PermissionNames
     public const string ProjectsExpenses = "Projects.Expenses";
     public const string ProjectsAttachments = "Projects.Attachments";
     public const string ProjectsUnits = "Projects.Units";
+    public const string ProjectsContracts = "Projects.Contracts";
 
     // ----- Sales contracts -----
     public const string SalesView = "Sales.View";
@@ -277,6 +278,7 @@ public static class PermissionNames
         new PermissionInfo(ProjectsExpenses,    "عرض تبويب مصاريف المشروع", GProjects),
         new PermissionInfo(ProjectsAttachments, "عرض تبويب مرفقات المشروع", GProjects),
         new PermissionInfo(ProjectsUnits,       "عرض تبويب وحدات المشروع",  GProjects),
+        new PermissionInfo(ProjectsContracts,   "عرض تبويب عقود البيع للمشروع (مع الطباعة و Excel)", GProjects),
 
         new PermissionInfo(SalesView,   "عرض عقود البيع", GSales),
         new PermissionInfo(SalesCreate, "إنشاء عقد بيع",  GSales),

@@ -16,6 +16,7 @@
     var canExpenses = User.Can(PermissionNames.ProjectsExpenses);
     var canFiles = User.Can(PermissionNames.ProjectsAttachments);
     var canUnits = User.Can(PermissionNames.ProjectsUnits);
+    var canContracts = Model.Contracts != null;   // Projects.Contracts
 }
 
 <div class="page-head">
@@ -86,6 +87,10 @@
     @if (canFiles)
     {
         <a class="subtab" data-tab="files" href="javascript:" onclick="pShowTab(event,'files')">المرفقات</a>
+    }
+    @if (canContracts)
+    {
+        <a class="subtab" data-tab="contracts" href="javascript:" onclick="pShowTab(event,'contracts')">عقود البيع <span class="subtab-count">@Model.Contracts!.Rows.Count</span></a>
     }
     @if (Model.HasUnits && canUnits)
     {
@@ -240,6 +245,87 @@
                 {
                     <tr><td colspan="6" style="color:var(--muted)">لا توجد وحدات بعد.</td></tr>
                 }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<!-- sale contracts (same rows and filters as the contracts page, for this project only) -->
+@if (canContracts)
+{
+    var cv = Model.Contracts!;
+    string? F(DateTime? d) => d?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    var canOpenContract = User.Can(PermissionNames.SalesView);
+    var cStatusValues = cv.Status.Select(x => ((int)x).ToString()).ToList();
+    var cStatusItems = new List<SelectListItem>
+    {
+        new("سارية", ((int)SaleContractState.Active).ToString()),
+        new("مفسوخة", ((int)SaleContractState.Cancelled).ToString()),
+    };
+    string ExportUrl(string action)
+    {
+        var u = Url.Action(action, new { id = p.Id, from = F(cv.From), to = F(cv.To) }) ?? "";
+        foreach (var v in cStatusValues) u += (u.Contains('?') ? "&" : "?") + "status=" + v;
+        return u;
+    }
+    var cFilter = FilterBarVm.For(Url.Action("Details", new { id = p.Id }))
+        .Hide("tab", "contracts")
+        .Reset(Url.Action("Details", new { id = p.Id, tab = "contracts" }))
+        .DateRange(F(cv.From), F(cv.To), "تاريخ العقد")
+        .Checks("status", "حالة العقد", cStatusItems, cStatusValues)
+        .Print(ExportUrl("PrintContracts"))
+        .Excel(ExportUrl("ContractsExcel"))
+        .WithSummary(new Microsoft.AspNetCore.Html.HtmlString(
+            $"العقود: <strong data-live-count=\"#projSaleTable\">{cv.Rows.Count}</strong> · الإجمالي: <strong data-live-sum=\"#projSaleTable:5\">{N(cv.TotalValue)}</strong> ج.م"
+            + $" · المدفوع: <strong>{N(cv.TotalPaid)}</strong> · المتبقي: <strong>{N(cv.TotalRemaining)}</strong>"));
+    <div id="ptab-contracts" class="ptab" style="display:none;">
+        <partial name="_FilterBar" model="cFilter" />
+        <div class="card-tile">
+            <div class="list-search-bar"><input class="form-control list-search" data-target="#projSaleTable" placeholder="🔍 بحث في القائمة..." /></div>
+            <table class="rs-table pc-table" id="projSaleTable">
+                <thead>
+                    <tr><th>الكود</th><th>العميل</th><th>الوحدة</th><th>تاريخ العقد</th><th>تاريخ الاستلام</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th>@if (canOpenContract) {<th></th>}</tr>
+                </thead>
+                <tbody>
+                @foreach (var s in cv.Rows)
+                {
+                    <tr data-search="@((s.Code + " " + s.Customer + " " + s.Unit + (s.IsCancelled ? " مفسوخ" : "")).ToLower())" class="@(s.IsCancelled ? "row-cancelled" : null)">
+                        <td class="pc-code" style="text-align:right;white-space:nowrap;">
+                            @if (canOpenContract)
+                            {
+                                <a href="@Url.Action("Details", "Sales", new { area = "Sales", id = s.Id })" dir="ltr" style="color:var(--series-1);text-decoration:none;font-weight:600;">@s.Code</a>
+                            }
+                            else
+                            {
+                                <span dir="ltr" style="font-weight:600;">@s.Code</span>
+                            }
+                            @if (s.IsCancelled) { <span class="badge-state state-off">مفسوخ</span> }
+                        </td>
+                        <td data-label="العميل">@s.Customer</td>
+                        <td data-label="الوحدة">@s.Unit</td>
+                        <td data-label="تاريخ العقد" style="direction:ltr;text-align:right;white-space:nowrap;unicode-bidi:isolate;">@D(s.ContractDate)</td>
+                        <td data-label="تاريخ الاستلام" style="direction:ltr;text-align:right;white-space:nowrap;unicode-bidi:isolate;">@D(s.ReceiveDate)</td>
+                        <td data-label="الإجمالي">@N(s.TotalPrice)</td>
+                        <td data-label="المدفوع" class="tag-up">@N(s.Paid)</td>
+                        <td data-label="المتبقي">
+                            @N(s.Remaining)
+                            @if (s.IsCancelled && s.RefundRemaining > 0)
+                            {
+                                <div class="cancel-owed">مستحق للعميل: @N(s.RefundRemaining)</div>
+                            }
+                        </td>
+                        @if (canOpenContract)
+                        {
+                            <td class="pc-actions" style="white-space:nowrap;"><a class="btn-sm" href="@Url.Action("Details", "Sales", new { area = "Sales", id = s.Id })">التفاصيل</a></td>
+                        }
+                    </tr>
+                }
+                @if (cv.Rows.Count == 0)
+                {
+                    <tr data-skip-search><td colspan="9" style="color:var(--muted)">لا توجد عقود بيع لهذا المشروع@(cv.From.HasValue || cv.To.HasValue || cv.Status.Count > 0 ? " مطابقة للفلتر" : "").</td></tr>
+                }
+                <tr data-no-results data-skip-search style="display:none;"><td colspan="9" style="color:var(--muted)">لا توجد نتائج مطابقة للبحث.</td></tr>
                 </tbody>
             </table>
         </div>
@@ -431,6 +517,9 @@
             if (el) el.style.display = '';
             document.querySelectorAll('.subtabs .subtab').forEach(function (a) {
                 a.classList.toggle('active', a.getAttribute('data-tab') === name);
+                // phones: the tab row scrolls sideways, so bring the open tab into view
+                if (a.getAttribute('data-tab') === name && a.parentElement.scrollWidth > a.parentElement.clientWidth)
+                    a.parentElement.scrollLeft += a.getBoundingClientRect().left - a.parentElement.getBoundingClientRect().left - 12;
             });
             // keep the tab in the URL hash so uploads/reloads stay put
             if (history.replaceState) history.replaceState(null, '', '#' + name);
@@ -450,7 +539,9 @@
         };
         // On load: open the tab from the URL hash (e.g. after an attachment upload -> #files).
         document.addEventListener('DOMContentLoaded', function () {
-            var name = (location.hash || '').replace('#', '') || 'main';
+            // ?tab= comes back from the «عقود البيع» filter (a GET form drops the #hash).
+            var qTab = new URLSearchParams(location.search).get('tab');
+            var name = qTab || (location.hash || '').replace('#', '') || 'main';
             pActivate(name);
         });
     </script>

@@ -628,44 +628,10 @@ public class SalesController : Controller
         return "S-" + YearSerial.Next(max, year, 4);
     }
 
-    private async Task<List<SaleListItem>> BuildRowsAsync(DateTime? from, DateTime? to, List<SaleContractState>? status, CancellationToken ct)
-    {
-        var q = _db.SaleContracts.AsQueryable();
-        if (from.HasValue) q = q.Where(s => s.ContractDate >= from.Value.Date);
-        if (to.HasValue) q = q.Where(s => s.ContractDate < to.Value.Date.AddDays(1));
-        // الحالة: سارٍ / مفسوخ — one of them ticked filters; none or both = all.
-        if (status is { Count: > 0 } && status.Distinct().Count() == 1)
-        {
-            var cancelled = status[0] == SaleContractState.Cancelled;
-            q = q.Where(s => s.IsCancelled == cancelled);
-        }
-        var contracts = await q.OrderByDescending(s => s.ContractDate).ThenByDescending(s => s.CreatedAt).ToListAsync(ct);
-        var refunded = await RefundedByContractAsync(ct);
+    private Task<List<SaleListItem>> BuildRowsAsync(DateTime? from, DateTime? to, List<SaleContractState>? status, CancellationToken ct)
+        => SaleRows.BuildAsync(_db, from, to, status, null, ct);
 
-        var custNames = await _db.Customers.ToDictionaryAsync(c => c.Id, c => c.FullName, ct);
-        var projNames = await _db.Projects.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
-        var unitNames = await _db.ProjectUnits.ToDictionaryAsync(u => u.Id, u => u.Name + (string.IsNullOrEmpty(u.Number) ? "" : $" ({u.Number})"), ct);
-        var paidById = (await _db.Installments.GroupBy(i => i.SaleContractId)
-            .Select(g => new { g.Key, Paid = g.Sum(x => x.PaidAmount) }).ToListAsync(ct))
-            .ToDictionary(x => x.Key, x => x.Paid);
-
-        return contracts.Select(s => new SaleListItem
-        {
-            Id = s.Id, Code = s.Code, ContractDate = s.ContractDate, ReceiveDate = s.ReceiveDate, TotalPrice = s.TotalPrice,
-            Customer = custNames.GetValueOrDefault(s.CustomerId, "—"),
-            Project = projNames.GetValueOrDefault(s.ProjectId, "—"),
-            Unit = unitNames.GetValueOrDefault(s.UnitId, "—"),
-            Paid = paidById.TryGetValue(s.Id, out var p) ? p : 0,   // collected installments only (down payment is scheduled)
-            IsCancelled = s.IsCancelled,
-            RefundRemaining = s.IsCancelled ? s.CancelRefundDue - refunded.GetValueOrDefault(s.Id) : 0
-        }).ToList();
-    }
-
-    // Σ refunds paid back per cancelled contract.
-    private async Task<Dictionary<Guid, decimal>> RefundedByContractAsync(CancellationToken ct)
-        => (await _db.SafeTransactions.Where(t => t.Source == TxnSource.ContractCancelRefund && t.SaleContractId != null)
-                .GroupBy(t => t.SaleContractId!.Value).Select(g => new { g.Key, Sum = g.Sum(x => x.Amount) }).ToListAsync(ct))
-            .ToDictionary(x => x.Key, x => x.Sum);
+    private Task<Dictionary<Guid, decimal>> RefundedByContractAsync(CancellationToken ct) => SaleRows.RefundedByContractAsync(_db, ct);
 
     private async Task<SaleFormModel> FillAsync(SaleFormModel model, CancellationToken ct)
     {

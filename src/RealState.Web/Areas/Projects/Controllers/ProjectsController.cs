@@ -8,6 +8,7 @@ using RealState.Application.Entities;
 using RealState.Application.Enums;
 using RealState.Application.Interfaces;
 using RealState.Web.Areas.Projects.Models;
+using RealState.Web.Areas.Sales.Models;
 
 namespace RealState.Web.Areas.Projects.Controllers;
 
@@ -133,11 +134,53 @@ public class ProjectsController : Controller
     }
 
     // ---------- Details ----------
-    public async Task<IActionResult> Details(Guid id, CancellationToken ct)
+    // from / to / status filter the «عقود البيع» tab only (all of the project's contracts by default).
+    public async Task<IActionResult> Details(Guid id, DateTime? from, DateTime? to, List<SaleContractState>? status, CancellationToken ct)
     {
         var vm = await BuildDetailsVmAsync(id, ct);
         if (vm is null) return NotFound();
+        if (Can(PermissionNames.ProjectsContracts))
+            vm.Contracts = new RealState.Web.Areas.Sales.Models.SalesListVm
+            {
+                Rows = await RealState.Web.Areas.Sales.SaleRows.BuildAsync(_db, from, to, status, id, ct),
+                From = from, To = to, Status = status ?? new()
+            };
         return View(vm);
+    }
+
+    // ---- «عقود البيع» tab exports (same filters as the tab) ----
+    [HttpGet]
+    [Authorize(Policy = PermissionNames.ProjectsContracts)]
+    public async Task<IActionResult> PrintContracts(Guid id, DateTime? from, DateTime? to, List<SaleContractState>? status, CancellationToken ct)
+    {
+        var project = await _db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+        ViewBag.Project = project;
+        ViewBag.TenantId = _currentUser.TenantId;
+        return View("PrintContracts", new RealState.Web.Areas.Sales.Models.SalesListVm
+        {
+            Rows = await RealState.Web.Areas.Sales.SaleRows.BuildAsync(_db, from, to, status, id, ct),
+            From = from, To = to, Status = status ?? new()
+        });
+    }
+
+    [HttpGet]
+    [Authorize(Policy = PermissionNames.ProjectsContracts)]
+    public async Task<IActionResult> ContractsExcel(Guid id, DateTime? from, DateTime? to, List<SaleContractState>? status, CancellationToken ct)
+    {
+        var project = await _db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+        var rows = await RealState.Web.Areas.Sales.SaleRows.BuildAsync(_db, from, to, status, id, ct);
+        var headers = new[] { "الكود", "الحالة", "العميل", "الوحدة", "تاريخ العقد", "تاريخ الاستلام", "الإجمالي", "المدفوع", "المتبقي", "مستحق للعميل" };
+        var data = rows.Select(r => (IReadOnlyList<object?>)new object?[]
+        {
+            r.Code, r.IsCancelled ? "مفسوخ" : "ساري", r.Customer, r.Unit, r.ContractDate.ToString("yyyy/MM/dd", System.Globalization.CultureInfo.InvariantCulture), r.ReceiveDate.ToString("yyyy/MM/dd", System.Globalization.CultureInfo.InvariantCulture),
+            r.TotalPrice, r.Paid, r.Remaining, r.RefundRemaining > 0 ? r.RefundRemaining : null
+        });
+        var totals = new object?[] { $"الإجمالي ({rows.Count} عقد)", null, null, null, null, null,
+            rows.Sum(r => r.TotalPrice), rows.Sum(r => r.Paid), rows.Sum(r => r.Remaining), null };
+        var name = string.Join("_", $"عقود البيع - {project.Name}".Split(Path.GetInvalidFileNameChars()));
+        return RealState.Web.Common.Xlsx.File($"{name}.xlsx", "عقود البيع", headers, data, totals);
     }
 
     private async Task<ProjectDetailsVm?> BuildDetailsVmAsync(Guid id, CancellationToken ct)

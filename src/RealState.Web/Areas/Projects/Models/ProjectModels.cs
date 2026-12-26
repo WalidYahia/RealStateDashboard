@@ -314,6 +314,9 @@ public class ProjectDetailsVm
     public string? PurchaseSupplierName { get; set; }
     /// <summary>The agreed payment plan (due dates) — the supplier is paid from their account, like any purchase invoice.</summary>
     public List<RealEstatePurchaseInstallment> PurchaseSchedule { get; set; } = new();
+
+    /// <summary>«عقود البيع» tab: this project's sale contracts, as on the contracts page (null without the tab permission).</summary>
+    public RealState.Web.Areas.Sales.Models.SalesListVm? Contracts { get; set; }
 }
 
 /// <summary>«عقد شراء العقار» form: supplier, date, price, and the schedule (hand-entered مقدم / قسط + auto for the rest).</summary>
