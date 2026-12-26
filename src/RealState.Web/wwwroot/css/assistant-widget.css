@@ -140,9 +140,13 @@
 .aw-send { background: var(--aw-grad); color: #fff; }
 .aw-send:hover { background: var(--aw-grad); color: #fff; transform: scale(1.06); }
 .aw-send:disabled { opacity: .4; transform: none; cursor: default; }
-.aw-mic.on { background: var(--critical, #d03b3b); color: #fff; animation: aw-pulse 1.2s infinite; }
+.aw-mic.on, .aw-mic.on:hover { background: var(--critical, #d03b3b); color: #fff; }
+.aw-note.rec::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 6px;
+    background: var(--critical, #d03b3b); animation: aw-pulse 1.2s infinite; }
+.aw-note.rec { font-size: 12px; color: var(--aw-text); }
 @keyframes aw-pulse { 0% { box-shadow: 0 0 0 0 rgba(208,59,59,.55); } 100% { box-shadow: 0 0 0 12px rgba(208,59,59,0); } }
-.aw-mic:disabled { display: none; }
+.aw-mic:disabled:not(.on) { display: none; }
+.aw-mic.on:disabled { opacity: .4; cursor: default; }
 .aw-note { font-size: 10.5px; color: var(--aw-muted); text-align: center; margin-top: 6px; }
 
 /* ── Phones: full screen ──────────────────────────────── */

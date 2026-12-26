@@ -3,7 +3,8 @@
  *   POST /api/assistant/chat    → the answer (Markdown, page links, sources)
  *   POST /api/assistant/speech  → the answer with full tashkeel, read aloud by the device's Arabic voice (Shakir on Edge)
  * The conversation lives in sessionStorage, so it survives moving between pages (the app is server-rendered).
- * Voice in: the browser's speech recognition (Arabic, Egypt) — press the mic, speak, press again to send.
+ * Voice in: the browser's speech recognition (Arabic, Egypt) — press the mic and speak; ✕ cancels, and the
+ *   one send button works once the spoken words are complete.
  * Voice out: a WhatsApp-style bar (play / pause, seek, sentence skip, speed). Answers to spoken questions are read aloud.
  */
 (function () {
@@ -144,8 +145,12 @@
             setBusy(false); body.scrollTop = body.scrollHeight;
         }
     }
-    function setBusy(b) { busy = b; sendBtn.disabled = b || !input.value.trim(); }
-    function autosize() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; input.style.overflowY = input.scrollHeight > 120 ? 'auto' : 'hidden'; sendBtn.disabled = busy || !input.value.trim(); }
+    // One send button for typed and spoken questions; while speaking it waits until the words are complete.
+    let voiceMode = false, settled = false, finishing = false;
+    const refreshSend = () => { sendBtn.disabled = busy || finishing || !input.value.trim() || (voiceMode && !settled); };
+    const submit = () => { if (sendBtn.disabled) return; if (voiceMode) sendVoice(); else ask(input.value); };
+    function setBusy(b) { busy = b; refreshSend(); }
+    function autosize() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; input.style.overflowY = input.scrollHeight > 120 ? 'auto' : 'hidden'; refreshSend(); }
 
     // ── Open / close ───────────────────────────────────────
     function setOpen(open) {
@@ -157,51 +162,77 @@
     }
     launch.addEventListener('click', () => setOpen(!root.classList.contains('open')));
     $('.aw-x').addEventListener('click', () => setOpen(false));
-    $('.aw-new').addEventListener('click', () => { stopSpeaking(); history = []; store.set(KEY, history); welcome(); input.focus(); });
+    $('.aw-new').addEventListener('click', () => { stopMic(); stopSpeaking(); history = []; store.set(KEY, history); welcome(); input.focus(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('open')) setOpen(false); });
     // On a phone the panel fills the screen: following a page link closes it, so the page is visible.
     body.addEventListener('click', e => { const a = e.target.closest('a[href^="/"]'); if (a && window.innerWidth <= 600) store.set(OPEN, false); });
     input.addEventListener('input', autosize);
-    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(input.value); } });
-    sendBtn.addEventListener('click', () => ask(input.value));
+    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
+    sendBtn.addEventListener('click', submit);
 
     // ── Voice in (speech recognition) ──────────────────────
-    let stopMic = () => { };
+    let stopMic = () => { }, sendVoice = () => { };
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) micBtn.disabled = true;
     else {
-        let rec = null, listening = false, before = '', done = '', sendOnEnd = true;
-        const off = () => { micBtn.classList.remove('on'); micBtn.innerHTML = ICON.mic; micBtn.title = 'تحدّث بدل الكتابة'; };
-        stopMic = () => { if (!listening && !rec) return; listening = false; sendOnEnd = false; off(); rec?.abort(); };
+        const note = $('.aw-note'), noteText = note.textContent;
+        let rec = null, listening = false, before = '', done = '', session = '', settleTimer = null, endTimer = null;
+        const show = () => {
+            micBtn.classList.toggle('on', voiceMode); micBtn.innerHTML = voiceMode ? ICON.close : ICON.mic;
+            micBtn.title = voiceMode ? 'إلغاء التسجيل' : 'تحدّث بدل الكتابة'; micBtn.disabled = finishing;
+            input.readOnly = voiceMode; note.classList.toggle('rec', voiceMode);
+            note.textContent = !voiceMode ? noteText : finishing ? 'جارٍ الإرسال…'
+                : !(done + session).trim() ? 'أسمعك… تكلّم'
+                : settled ? 'اضغط إرسال، أو ✕ للإلغاء، أو أكمل كلامك' : 'أسمعك… أكمل كلامك';
+            refreshSend();
+        };
+        const settle = () => { clearTimeout(settleTimer); settled = true; show(); };
+        const leave = () => { clearTimeout(settleTimer); clearTimeout(endTimer); voiceMode = listening = settled = finishing = false;
+            const r = rec; rec = null; r?.abort(); show(); };
+        // Cancel: drop the spoken words and bring back what was typed before them.
+        stopMic = () => { if (!voiceMode) return; leave(); input.value = before; autosize(); };
+        const finish = () => { if (!finishing) return; const text = input.value; leave(); ask(text, true); };
+        // Send: close the mic, wait for its last words, then ask.
+        sendVoice = () => {
+            finishing = true; listening = false; show();
+            if (!rec) { finish(); return; }
+            endTimer = setTimeout(finish, 2500);
+            rec.stop();
+        };
         const start = () => {
-            rec = new SR(); rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = true;
-            let session = '';
-            rec.onresult = e => {
-                if (!sendOnEnd) return;
+            const me = rec = new SR(); me.lang = 'ar-EG'; me.interimResults = true; me.continuous = true;
+            session = '';
+            me.onresult = e => {
+                if (me !== rec) return;
                 let fin = '', interim = '';
                 for (const r of e.results) r.isFinal ? (fin += r[0].transcript + ' ') : (interim += r[0].transcript);
-                session = fin;
-                input.value = (before + done + fin + interim).replace(/\s+/g, ' ').trimStart(); autosize();
+                session = fin + interim;
+                input.value = (before + done + session).replace(/\s+/g, ' ').trimStart(); autosize();
+                // Complete = the browser confirmed every word; some never confirm, so 2 quiet seconds count too.
+                clearTimeout(settleTimer); settled = false; settleTimer = setTimeout(settle, interim ? 2000 : 400);
+                show();
             };
-            rec.onerror = e => {
-                if (e.error === 'no-speech' || e.error === 'aborted') return;
+            me.onerror = e => {
+                if (me !== rec || e.error === 'no-speech' || e.error === 'aborted') return;
                 listening = false;
-                if (e.error === 'not-allowed') window.appToast?.('اسمح للمتصفح باستخدام الميكروفون.', 'warning');
+                window.appToast?.(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'اسمح للمتصفح باستخدام الميكروفون.'
+                    : 'تعذّر التعرّف على الكلام الآن. حاول مرة أخرى.', 'warning');
             };
-            rec.onend = () => {   // the browser ends a session after a long pause: keep listening until the mic is pressed again
-                done += session;
+            me.onend = () => {   // the browser ends a session after a long pause: keep listening until send or cancel
+                if (me !== rec) return;
+                done += session + ' '; session = '';
                 if (listening) { start(); return; }
-                off(); rec = null;
-                if (sendOnEnd && input.value.trim()) ask(input.value, true);
+                rec = null;
+                if (finishing) finish(); else if (done.trim()) settle(); else stopMic();
             };
-            rec.start();
+            me.start();
         };
         micBtn.addEventListener('click', () => {
-            if (listening) { listening = false; rec?.stop(); return; }   // stop → send
+            if (voiceMode) { stopMic(); input.focus(); return; }
+            if (busy) return;
             stopSpeaking();
-            listening = true; sendOnEnd = true; before = input.value ? input.value + ' ' : ''; done = '';
-            micBtn.classList.add('on'); micBtn.innerHTML = ICON.stop; micBtn.title = 'اضغط للإيقاف والإرسال';
-            start();
+            voiceMode = listening = true; settled = finishing = false; before = input.value.trim() ? input.value.trim() + ' ' : ''; done = session = '';
+            show(); start();
         });
     }
 
