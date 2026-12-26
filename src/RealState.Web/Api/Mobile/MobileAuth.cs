@@ -84,7 +84,7 @@ public static class MobileAuth
     /// <summary>Drops a session's cached principal (logout / revoke) so it stops working at once.</summary>
     public static void Forget(IMemoryCache cache, Guid sessionId) => cache.Remove(CacheKey(sessionId));
 
-    private static async Task<ClaimsPrincipal?> LivePrincipalAsync(IServiceProvider sp, Guid userId, Guid sessionId)
+    internal static async Task<ClaimsPrincipal?> LivePrincipalAsync(IServiceProvider sp, Guid userId, Guid sessionId)
     {
         var cache = sp.GetRequiredService<IMemoryCache>();
         if (cache.TryGetValue(CacheKey(sessionId), out ClaimsPrincipal? cached)) return cached;

@@ -79,13 +79,13 @@ builder.Services.ConfigureApplicationCookie(options =>
     // JSON endpoints (/api/…) answer 401 / 403 instead of redirecting to the login page.
     options.Events.OnRedirectToLogin = context =>
     {
-        if (context.Request.Path.StartsWithSegments("/api")) context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        if (context.Request.Path.StartsWithSegments("/api") || MobileWebBridge.IsBridge(context.HttpContext)) context.Response.StatusCode = StatusCodes.Status401Unauthorized;
         else context.Response.Redirect(context.RedirectUri);
         return Task.CompletedTask;
     };
     options.Events.OnRedirectToAccessDenied = context =>
     {
-        if (context.Request.Path.StartsWithSegments("/api")) context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        if (context.Request.Path.StartsWithSegments("/api") || MobileWebBridge.IsBridge(context.HttpContext)) context.Response.StatusCode = StatusCodes.Status403Forbidden;
         else context.Response.Redirect(context.RedirectUri);
         return Task.CompletedTask;
     };
@@ -139,7 +139,9 @@ builder.Services.AddControllersWithViews(options =>
     options.Filters.Add<RealState.Web.Filters.ActivityLogFilter>();
     options.Filters.Add<RealState.Web.Filters.HostTenantFilter>();   // the host must pick a tenant before touching tenant data
     options.Filters.Add<RealState.Web.Filters.ComingSoonFilter>();   // «قريبًا» pages stay closed (NavigationCatalog Soon)
+    options.Filters.Add<MobileWebBridge.ResultFilter>();             // finance / accounting pages for the mobile app
 });
+builder.Services.AddMobileWebBridge();
 
 // Arabic RTL as the only supported culture, with a Latin '.' decimal separator so HTML number
 // inputs (which submit/expect '.') bind correctly and money reads as "2٬000.00". Display helpers
@@ -195,6 +197,7 @@ app.UseHttpsRedirection();
 app.UseMobileWebApp();   // the app's web build under /app/ (iPhone home-screen app)
 app.UseStaticFiles();
 app.UseRequestLocalization();
+app.UseMobileWebBridge();   // /api/mobile/web/… → the website's finance / accounting pages as JSON (rewrites the path)
 app.UseRouting();
 
 app.UseAuthentication();

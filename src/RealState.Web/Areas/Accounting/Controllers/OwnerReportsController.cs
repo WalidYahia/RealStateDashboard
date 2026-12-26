@@ -32,7 +32,7 @@ public class OwnerReportsController : OwnersControllerBase
     };
 
     [HttpGet]
-    public IActionResult Index()
+    public IActionResult Index(string? export)
     {
         var page = new OwnPage { Title = "تقارير الملاك", Help = "reports" };
         page.Sections.Add(new OwnSection
@@ -45,7 +45,7 @@ public class OwnerReportsController : OwnersControllerBase
                     .Select(r => new OwnRow { Cells = new object?[] { new OwnLink(r.Title, Url.Action("Show", new { id = r.Id })!), r.About } }).ToList()
             }
         });
-        return Show(page, null);
+        return Show(page, export);
     }
 
     [HttpGet, ActionName("Show")]

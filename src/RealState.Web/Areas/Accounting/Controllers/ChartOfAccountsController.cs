@@ -93,7 +93,8 @@ public class ChartOfAccountsController : Controller
 
         var childNums = siblingCodes.Select(ToNum).Where(n => n > 0).ToList();
         var next = (childNums.Count > 0 ? childNums.Max() : pnum) + step;
-        while (await _db.Accounts.AnyAsync(a => a.Code == next.ToString(), ct)) next += step;
+        // A built-in account's code (created later, on its first entry) would make this one a locked system account.
+        while (LedgerAccounts.Defaults.Any(d => d.Code == next.ToString()) || await _db.Accounts.AnyAsync(a => a.Code == next.ToString(), ct)) next += step;
         return next.ToString();
     }
 

@@ -17,6 +17,7 @@
                     <option value="@p.Id" data-type="@p.Type" selected="@(Model.ParentId == p.Id)">@p.Code — @p.Name</option>
                 }
             </select>
+            <span asp-validation-for="ParentId" class="field-validation-error"></span>
         </div>
         <div>
             <label asp-for="Type" class="form-label"></label>
