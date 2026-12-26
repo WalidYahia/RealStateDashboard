@@ -53,7 +53,7 @@ public sealed class UserNotifier : IUserNotifier
 
         var sessions = await _db.MobileSessions.AsNoTracking()
             .Where(s => ids.Contains(s.UserId) && s.RevokedAt == null && s.PushToken != null && s.RefreshExpiresAt > now)
-            .Select(s => new { s.Id, s.UserId, s.PushToken, s.Platform, s.AppVersion })
+            .Select(s => new { s.Id, s.UserId, s.PushToken })
             .ToListAsync(ct);
         var byUser = rows.ToDictionary(r => r.UserId!.Value, r => r.Id);
         foreach (var s in sessions)
@@ -64,14 +64,7 @@ public sealed class UserNotifier : IUserNotifier
                 ["notificationId"] = byUser[s.UserId].ToString()
             };
             if (draft.RefId is Guid refId) data["refId"] = refId.ToString();
-            _queue.Enqueue(new PushEnvelope(s.Id, s.PushToken!, draft.Title, draft.Body, data,
-                AppDrawsAndroid: s.Platform == MobilePlatform.Android && AppDrawsNotifications(s.AppVersion)));
+            _queue.Enqueue(new PushEnvelope(s.Id, s.PushToken!, draft.Title, draft.Body, data));
         }
     }
-
-    /// <summary>Android app versions that draw pushes themselves (coloured logo as the large icon): 1.6.0 and later.</summary>
-    private static readonly Version AppDrawsSince = new(1, 6, 0);
-
-    private static bool AppDrawsNotifications(string? appVersion)
-        => Version.TryParse((appVersion ?? "").Split('+', ' ')[0], out var v) && v >= AppDrawsSince;
 }

@@ -57,26 +57,10 @@ public sealed class FcmPushSender : IPushSender
         return CredentialFactory.FromFile<ServiceAccountCredential>(path).ToGoogleCredential();
     }
 
-    /// <summary>
-    /// Android 1.6.0+: data-only, high priority, so the app's own handler shows it — Android draws a notification's small
-    /// icon as a white silhouette, and only the large icon can carry the coloured logo, which a notification message
-    /// from FCM can't set.
-    /// </summary>
-    private static Message AppDrawnAndroid(PushEnvelope push)
-    {
-        var data = new Dictionary<string, string>(push.Data) { ["title"] = push.Title, ["body"] = push.Body };
-        return new Message
-        {
-            Token = push.Token,
-            Data = data,
-            Android = new AndroidConfig { Priority = Priority.High, TimeToLive = TimeSpan.FromDays(3) }
-        };
-    }
-
     public async Task<PushResult> SendAsync(PushEnvelope push, CancellationToken ct)
     {
         if (_messaging is null) return PushResult.Disabled;
-        var message = push.AppDrawsAndroid ? AppDrawnAndroid(push) : new Message
+        var message = new Message
         {
             Token = push.Token,
             Notification = new Notification { Title = push.Title, Body = push.Body },
