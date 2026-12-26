@@ -30,6 +30,14 @@ public static class AccountingSources
     public const string EstatePurchase = "RealEstatePurchase";
     /// <summary>A month's salary sheet accrual (كشف رواتب) — SourceId = the sheet.</summary>
     public const string SalarySheet = "SalarySheet";
+    /// <summary>Non-cash owner capital entries (عينية / افتتاحي / تخصيص) — SourceId = the capital transaction.</summary>
+    public const string OwnerCapital = "OwnerCapital";
+    /// <summary>Non-cash investment entries (تسوية / استبعاد بلا متحصلات) — SourceId = the movement.</summary>
+    public const string Investment = "CompanyInvestment";
+    /// <summary>An approved profit distribution — SourceId = the distribution.</summary>
+    public const string ProfitDistribution = "ProfitDistribution";
+    /// <summary>A year's closing entry and its reversal — SourceId = the closing. Income statements leave it out.</summary>
+    public const string YearClose = "YearClose";
 }
 
 public interface IAccountingService

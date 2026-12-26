@@ -221,6 +221,43 @@ public static class PermissionNames
     public const string ReportsSalesProfits = "Reports.SalesProfits";   // sales profits report (per sales invoice, net of returns)
     public const string ReportsProjectProfits = "Reports.ProjectProfits";   // project profits report (purchase price, sales, collected, expenses, net profit)
 
+    // ----- Accounting: owners & investments (الملاك والاستثمارات) -----
+    public const string OwnersView = "Owners.View";
+    public const string OwnersCreate = "Owners.Create";
+    public const string OwnersEdit = "Owners.Edit";
+    public const string OwnersDelete = "Owners.Delete";
+    public const string CapitalView = "Capital.View";
+    public const string CapitalCreate = "Capital.Create";
+    public const string CapitalCancel = "Capital.Cancel";
+    public const string OwnershipView = "Ownership.View";
+    public const string OwnershipCreate = "Ownership.Create";
+    public const string OwnershipCancel = "Ownership.Cancel";
+    public const string OwnerCashView = "OwnerCash.View";
+    public const string OwnerCashCreate = "OwnerCash.Create";
+    public const string OwnerCashCancel = "OwnerCash.Cancel";
+    public const string PartnershipsView = "Partnerships.View";
+    public const string PartnershipsCreate = "Partnerships.Create";
+    public const string PartnershipsEdit = "Partnerships.Edit";
+    public const string PartnershipsCancel = "Partnerships.Cancel";
+    public const string ProfitSharingView = "ProfitSharing.View";
+    public const string ProfitSharingCreate = "ProfitSharing.Create";
+    public const string ProfitSharingEdit = "ProfitSharing.Edit";
+    public const string ProfitDistributionView = "ProfitDistribution.View";
+    public const string ProfitDistributionCreate = "ProfitDistribution.Create";
+    public const string ProfitDistributionApprove = "ProfitDistribution.Approve";
+    public const string ProfitDistributionPay = "ProfitDistribution.Pay";
+    public const string ProfitDistributionCancel = "ProfitDistribution.Cancel";
+    public const string YearClosePost = "YearClose.Post";
+    public const string InvestmentsView = "Investments.View";
+    public const string InvestmentsCreate = "Investments.Create";
+    public const string InvestmentsEdit = "Investments.Edit";
+    public const string InvestmentsCancel = "Investments.Cancel";
+    public const string OwnersReportsView = "OwnersReports.View";
+    public const string ExternalInvestmentsView = "ExternalOwnerInvestments.View";
+    public const string ExternalInvestmentsCreate = "ExternalOwnerInvestments.Create";
+    public const string ExternalInvestmentsEdit = "ExternalOwnerInvestments.Edit";
+    public const string ExternalInvestmentsDelete = "ExternalOwnerInvestments.Delete";
+
     // ----- Accounting: expense/income categories (بنود) -----
     public const string TxnCategoriesManage = "TxnCategories.Manage";
 
@@ -257,6 +294,7 @@ public static class PermissionNames
     private const string GMaterialCustody = "العُهد العينية";
     private const string GFinancialCustody = "العُهد المالية";
     private const string GFixedAssets = "الأصول الثابتة";
+    private const string GOwners = "الملاك والاستثمارات";
     private const string GInventory = "المخزون";
     private const string GReports = "التقارير";
     private const string GTasks = "إدارة المهام";
@@ -384,6 +422,42 @@ public static class PermissionNames
         new PermissionInfo(FixedAssetCategoriesCreate, "إضافة فئات الأصول", GFixedAssets),
         new PermissionInfo(FixedAssetCategoriesEdit, "تعديل فئات الأصول", GFixedAssets),
         new PermissionInfo(FixedAssetCategoriesDelete, "حذف فئات الأصول", GFixedAssets),
+
+        new PermissionInfo(OwnersView, "عرض الملاك وبطاقاتهم", GOwners),
+        new PermissionInfo(OwnersCreate, "إضافة مالك", GOwners),
+        new PermissionInfo(OwnersEdit, "تعديل بيانات المالك (وإيقافه) ومرفقاته", GOwners),
+        new PermissionInfo(OwnersDelete, "حذف مالك لا حركات له", GOwners),
+        new PermissionInfo(CapitalView, "عرض رأس المال وحركاته", GOwners),
+        new PermissionInfo(CapitalCreate, "تسجيل تغيير رأس المال ومساهمات الملاك وردّها", GOwners),
+        new PermissionInfo(CapitalCancel, "إلغاء حركات رأس المال (بقيد عكسي)", GOwners),
+        new PermissionInfo(OwnershipView, "عرض نسب الملكية وتاريخها", GOwners),
+        new PermissionInfo(OwnershipCreate, "تسجيل تغيير نسب الملكية", GOwners),
+        new PermissionInfo(OwnershipCancel, "إلغاء تغيير نسب الملكية", GOwners),
+        new PermissionInfo(OwnerCashView, "عرض سحوبات وإيداعات الملاك", GOwners),
+        new PermissionInfo(OwnerCashCreate, "تسجيل سحب / إيداع / سلفة / قرض مالك", GOwners),
+        new PermissionInfo(OwnerCashCancel, "إلغاء حركات الملاك النقدية (بقيد عكسي)", GOwners),
+        new PermissionInfo(PartnershipsView, "عرض الشركاء الخارجيين واتفاقيات الشراكة", GOwners),
+        new PermissionInfo(PartnershipsCreate, "إضافة شركاء واتفاقيات شراكة وحركاتهم النقدية", GOwners),
+        new PermissionInfo(PartnershipsEdit, "تعديل الشركاء وإصدار نسخة جديدة من الاتفاقية أو إنهاؤها", GOwners),
+        new PermissionInfo(PartnershipsCancel, "إلغاء حركات الشركاء النقدية (بقيد عكسي) وحذف شريك بلا حركات", GOwners),
+        new PermissionInfo(ProfitSharingView, "عرض اتفاقيات توزيع الأرباح", GOwners),
+        new PermissionInfo(ProfitSharingCreate, "إضافة اتفاقية توزيع أرباح", GOwners),
+        new PermissionInfo(ProfitSharingEdit, "تعديل / إيقاف / حذف اتفاقية توزيع أرباح", GOwners),
+        new PermissionInfo(ProfitDistributionView, "عرض توزيعات الأرباح", GOwners),
+        new PermissionInfo(ProfitDistributionCreate, "إعداد مسودة توزيع أرباح وتعديلها وحذفها", GOwners),
+        new PermissionInfo(ProfitDistributionApprove, "اعتماد توزيع الأرباح (ترحيل القيد)", GOwners),
+        new PermissionInfo(ProfitDistributionPay, "صرف توزيعات الأرباح المعتمدة", GOwners),
+        new PermissionInfo(ProfitDistributionCancel, "إلغاء توزيع معتمد أو صرف منه (بقيد عكسي)", GOwners),
+        new PermissionInfo(YearClosePost, "إقفال السنة المالية وإعادة فتحها", GOwners),
+        new PermissionInfo(InvestmentsView, "عرض استثمارات الشركة", GOwners),
+        new PermissionInfo(InvestmentsCreate, "إضافة استثمار وتسجيل حركاته", GOwners),
+        new PermissionInfo(InvestmentsEdit, "تعديل بيانات الاستثمار ومرفقاته", GOwners),
+        new PermissionInfo(InvestmentsCancel, "إلغاء حركات الاستثمار (بقيد عكسي) وحذف استثمار بلا حركات", GOwners),
+        new PermissionInfo(OwnersReportsView, "عرض تقارير الملاك والاستثمارات", GOwners),
+        new PermissionInfo(ExternalInvestmentsView, "عرض استثمارات الملاك الخارجية (سرّية)", GOwners),
+        new PermissionInfo(ExternalInvestmentsCreate, "إضافة استثمار خارجي لمالك", GOwners),
+        new PermissionInfo(ExternalInvestmentsEdit, "تعديل استثمار خارجي لمالك", GOwners),
+        new PermissionInfo(ExternalInvestmentsDelete, "حذف استثمار خارجي لمالك", GOwners),
 
         new PermissionInfo(MaterialCustodyView,   "عرض العُهد العينية", GMaterialCustody),
         new PermissionInfo(MaterialCustodyCreate, "تسليم عهدة عينية جديدة", GMaterialCustody),
@@ -518,16 +592,52 @@ public static class PermissionNames
         [SuppliersDeleteAdjustment] = SuppliersEdit,
         [ContractingAdjustBalance] = ContractingEdit,
         [ContractingDeleteAdjustment] = ContractingEdit,
+        // Owners & investments: new and sensitive, so only whoever manages users (and could grant it anyway) gets it at first;
+        // owners' external investments are granted to a person on purpose — never automatically.
+        [OwnersView] = UsersEdit,
+        [OwnersCreate] = UsersEdit,
+        [OwnersEdit] = UsersEdit,
+        [OwnersDelete] = UsersEdit,
+        [CapitalView] = UsersEdit,
+        [CapitalCreate] = UsersEdit,
+        [CapitalCancel] = UsersEdit,
+        [OwnershipView] = UsersEdit,
+        [OwnershipCreate] = UsersEdit,
+        [OwnershipCancel] = UsersEdit,
+        [OwnerCashView] = UsersEdit,
+        [OwnerCashCreate] = UsersEdit,
+        [OwnerCashCancel] = UsersEdit,
+        [PartnershipsView] = UsersEdit,
+        [PartnershipsCreate] = UsersEdit,
+        [PartnershipsEdit] = UsersEdit,
+        [PartnershipsCancel] = UsersEdit,
+        [ProfitSharingView] = UsersEdit,
+        [ProfitSharingCreate] = UsersEdit,
+        [ProfitSharingEdit] = UsersEdit,
+        [ProfitDistributionView] = UsersEdit,
+        [ProfitDistributionCreate] = UsersEdit,
+        [ProfitDistributionApprove] = UsersEdit,
+        [ProfitDistributionPay] = UsersEdit,
+        [ProfitDistributionCancel] = UsersEdit,
+        [YearClosePost] = UsersEdit,
+        [InvestmentsView] = UsersEdit,
+        [InvestmentsCreate] = UsersEdit,
+        [InvestmentsEdit] = UsersEdit,
+        [InvestmentsCancel] = UsersEdit,
+        [OwnersReportsView] = UsersEdit,
     };
+
+    /// <summary>استثمارات الملاك الخارجية: private to the owners — no built-in role holds it.</summary>
+    private static bool IsExternalInvestments(string p) => p.StartsWith("ExternalOwnerInvestments.", StringComparison.Ordinal);
 
     /// <summary>Permissions granted to a TenantAdmin: everything except cross-tenant management.</summary>
     public static IReadOnlyList<string> ForTenantAdmin { get; } =
-        All.Where(p => p != TenantsManage && p != HrRequestsApproveAll && p != HrRequestsDecideOwn && p != AssistantUse).ToArray();
+        All.Where(p => p != TenantsManage && p != HrRequestsApproveAll && p != HrRequestsDecideOwn && p != AssistantUse && !IsExternalInvestments(p)).ToArray();
 
     // Nor AssistantUse: the chatbot is switched on per user by whoever manages users (it costs model quota).
     // The built-in admin roles don't get HrRequestsApproveAll automatically: holding it makes the user an approver of
     // every department's requests (and lifts the «no approver» block), so it's granted to a person on purpose.
     /// <summary>Permissions granted to the SuperAdmin role (see the note above: not <see cref="HrRequestsApproveAll"/> nor <see cref="HrRequestsDecideOwn"/>).</summary>
     public static IReadOnlyList<string> ForSuperAdmin { get; } =
-        All.Where(p => p != HrRequestsApproveAll && p != HrRequestsDecideOwn && p != AssistantUse).ToArray();
+        All.Where(p => p != HrRequestsApproveAll && p != HrRequestsDecideOwn && p != AssistantUse && !IsExternalInvestments(p)).ToArray();
 }

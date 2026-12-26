@@ -444,6 +444,13 @@ public abstract class TxnControllerBase : Controller
             return RedirectToAction(nameof(Index));
         }
 
+        if (OwnerSources.Contains(t.Source))
+        {
+            TempData["ErrorMessage"] = "هذا السند تابع للملاك والاستثمارات — ألغِ الحركة من صفحتها (يُسجَّل قيد وسند عكسيان).";
+            HttpContext.Items[RealState.Web.Filters.ActivityLogFilter.SkipItem] = true;   // refused — nothing changed
+            return RedirectToAction(nameof(Index));
+        }
+
         if (t.Source == TxnSource.ContractCancelRefund)
         {
             TempData["ErrorMessage"] = "هذا السند رد مستحقات عن عقد بيع مفسوخ — احذفه من صفحة العقد.";
@@ -652,8 +659,10 @@ public abstract class TxnControllerBase : Controller
 
     // System (non-manual) sources per direction — shown in «المصدر» alongside the predefined categories.
     // Manual entries are represented by their category (بند) instead, so Manual is intentionally omitted.
-    private static readonly TxnSource[] IncomeSources = { TxnSource.CustomerAccount, TxnSource.SupplierAccount, TxnSource.ContractorAccount, TxnSource.Collection, TxnSource.SalesInvoiceCollection, TxnSource.PurchaseReturnRefund, TxnSource.AdvanceRepayment, TxnSource.CustodyReturn, TxnSource.FixedAssetSale };
-    private static readonly TxnSource[] ExpenseSources = { TxnSource.SupplierAccount, TxnSource.CustomerAccount, TxnSource.ContractorAccount, TxnSource.ProjectExpense, TxnSource.SupplierPayment, TxnSource.SalesReturnRefund, TxnSource.ContractCancelRefund, TxnSource.ContractorPayment, TxnSource.AdvanceDisbursement, TxnSource.RewardPayment, TxnSource.SalaryPayment, TxnSource.CustodyDisbursement, TxnSource.FixedAssetPurchase };
+    private static readonly TxnSource[] IncomeSources = { TxnSource.CustomerAccount, TxnSource.SupplierAccount, TxnSource.ContractorAccount, TxnSource.Collection, TxnSource.SalesInvoiceCollection, TxnSource.PurchaseReturnRefund, TxnSource.AdvanceRepayment, TxnSource.CustodyReturn, TxnSource.FixedAssetSale, TxnSource.OwnerCapital, TxnSource.OwnerCash, TxnSource.PartnerCash, TxnSource.DividendPayment, TxnSource.Investment };
+    // Vouchers of the owners / investments pages: cancelled there (reversal), never deleted here.
+    private static readonly TxnSource[] OwnerSources = { TxnSource.OwnerCapital, TxnSource.OwnerCash, TxnSource.PartnerCash, TxnSource.DividendPayment, TxnSource.Investment };
+    private static readonly TxnSource[] ExpenseSources = { TxnSource.SupplierAccount, TxnSource.CustomerAccount, TxnSource.ContractorAccount, TxnSource.ProjectExpense, TxnSource.SupplierPayment, TxnSource.SalesReturnRefund, TxnSource.ContractCancelRefund, TxnSource.ContractorPayment, TxnSource.AdvanceDisbursement, TxnSource.RewardPayment, TxnSource.SalaryPayment, TxnSource.CustodyDisbursement, TxnSource.FixedAssetPurchase, TxnSource.OwnerCapital, TxnSource.OwnerCash, TxnSource.PartnerCash, TxnSource.DividendPayment, TxnSource.Investment };
 
     private async Task<TxnListVm> BuildListAsync(DateTime? from, DateTime? to, string? q, string? source, CancellationToken ct)
     {

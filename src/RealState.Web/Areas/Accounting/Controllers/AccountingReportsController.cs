@@ -168,6 +168,7 @@ public class AccountingReportsController : Controller
         var sums = await (from l in _db.JournalLines
                           join e in _db.JournalEntries on l.JournalEntryId equals e.Id
                           where e.Date >= fAt!.Value && e.Date < tAt!.Value
+                                && (e.SourceType == null || e.SourceType != AccountingSources.YearClose)   // a closed year still shows its result
                           group l by l.AccountId into g
                           select new { AccountId = g.Key, Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit) })
                          .ToListAsync(ct);
@@ -194,6 +195,72 @@ public class AccountingReportsController : Controller
         }
         vm.Revenues = vm.Revenues.OrderBy(r => r.Code, StringComparer.Ordinal).ToList();
         vm.Expenses = vm.Expenses.OrderBy(r => r.Code, StringComparer.Ordinal).ToList();
+        return vm;
+    }
+
+    // ======================= قائمة المركز المالي (Balance Sheet) =======================
+    [HttpGet]
+    public async Task<IActionResult> BalanceSheet(DateTime? asOf, CancellationToken ct) => View(await BuildBalanceSheetAsync(asOf, ct));
+
+    [HttpGet]
+    public async Task<IActionResult> BalanceSheetPrint(DateTime? asOf, CancellationToken ct) => View(await BuildBalanceSheetAsync(asOf, ct));
+
+    [HttpGet]
+    public async Task<IActionResult> BalanceSheetExcel(DateTime? asOf, CancellationToken ct)
+    {
+        var vm = await BuildBalanceSheetAsync(asOf, ct);
+        var rows = new List<IReadOnlyList<object?>>();
+        void Add(string title, List<BalanceSheetLine> lines, decimal total)
+        {
+            rows.Add(new object?[] { null, title, null });
+            rows.AddRange(lines.Select(l => (IReadOnlyList<object?>)new object?[] { l.Code, new string(' ', l.Depth * 2) + l.Name, l.Amount }));
+            rows.Add(new object?[] { null, "إجمالي " + title, total });
+        }
+        Add("الأصول", vm.Assets, vm.TotalAssets);
+        Add("الخصوم", vm.Liabilities, vm.TotalLiabilities);
+        Add("حقوق الملكية", vm.Equity, vm.TotalEquity);
+        return RealState.Web.Common.Xlsx.File($"قائمة المركز المالي {vm.AsOf:yyyy-MM-dd}.xlsx", "المركز المالي",
+            new[] { "الكود", "الحساب", "الرصيد" }, rows, new object?[] { null, "الخصوم + حقوق الملكية", vm.TotalLiabilities + vm.TotalEquity });
+    }
+
+    /// <summary>Asset / liability / equity balances at the end of a day. Revenue and expense not closed to retained earnings
+    /// yet show as one equity line, so the statement balances before and after a year is closed.</summary>
+    private async Task<BalanceSheetVm> BuildBalanceSheetAsync(DateTime? asOf, CancellationToken ct)
+    {
+        await _engine.EnsureChartAsync(ct);
+        var day = (asOf ?? ClientTime.Today).Date;
+        var (_, end) = ClientTime.DayRange(day, day);
+        var accounts = await _db.Accounts.Select(a => new { a.Id, a.Code, a.Name, a.ParentId, a.Type, a.SortOrder }).ToListAsync(ct);
+        var net = await (from l in _db.JournalLines
+                         join e in _db.JournalEntries on l.JournalEntryId equals e.Id
+                         where e.Date < end!.Value
+                         group l by l.AccountId into g
+                         select new { g.Key, Net = g.Sum(x => x.Debit - x.Credit) }).ToDictionaryAsync(x => x.Key, x => x.Net, ct);
+        var vm = new BalanceSheetVm { AsOf = day };
+        var children = accounts.ToLookup(a => a.ParentId);
+        decimal Walk(Guid id, int depth, int sign, List<BalanceSheetLine> into)
+        {
+            var node = accounts.First(a => a.Id == id);
+            var at = into.Count;
+            var kids = children[id].OrderBy(a => a.SortOrder).ThenBy(a => a.Code, StringComparer.Ordinal).ToList();
+            var sum = sign * net.GetValueOrDefault(id) + kids.Sum(k => Walk(k.Id, depth + 1, sign, into));
+            // Empty accounts are left out; a group stays only when something under it shows.
+            if (Math.Round(sum, 2) != 0m || into.Count > at) into.Insert(at, new BalanceSheetLine(node.Code, node.Name, depth, kids.Count > 0, sum));
+            return sum;
+        }
+        // Roots are the type groups themselves (الأصول / الخصوم / حقوق الملكية): their children start the statement.
+        decimal Section(AccountType type, int sign, List<BalanceSheetLine> into)
+        {
+            var total = 0m;
+            foreach (var root in accounts.Where(a => a.Type == type && a.ParentId == null))
+                total += sign * net.GetValueOrDefault(root.Id) + children[root.Id].OrderBy(a => a.SortOrder).ThenBy(a => a.Code, StringComparer.Ordinal).Sum(k => Walk(k.Id, 0, sign, into));
+            return total;
+        }
+        vm.TotalAssets = Section(AccountType.Asset, 1, vm.Assets);
+        vm.TotalLiabilities = Section(AccountType.Liability, -1, vm.Liabilities);
+        vm.UnclosedProfit = accounts.Where(a => a.Type is AccountType.Revenue or AccountType.Expense).Sum(a => -net.GetValueOrDefault(a.Id));
+        vm.TotalEquity = Section(AccountType.Equity, -1, vm.Equity) + vm.UnclosedProfit;
+        if (Math.Round(vm.UnclosedProfit, 2) != 0m) vm.Equity.Add(new BalanceSheetLine("", vm.UnclosedProfit > 0 ? "أرباح لم تُقفل بعد" : "خسائر لم تُقفل بعد", 0, false, vm.UnclosedProfit));
         return vm;
     }
 

@@ -1,0 +1,68 @@
+@model OwnMoneyForm
+@{
+    string N(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);
+    var max = ClientTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "T23:59";
+}
+@* One money document (capital, owner cash, partner cash, dividend payment, investment movement). owners.js shows the fields the chosen type needs. *@
+<form id="appModalForm" action="@Model.PostUrl" method="post" data-modal-init="ownFormInit">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="ParentId" />
+    @if (Model.Info is not null) { <div class="status-message" style="background:var(--surface-2);border-color:var(--border);color:var(--text-secondary);">@Model.Info</div> }
+    <div class="form-grid">
+        @if (Model.Types.Count > 0)
+        {
+            <div class="full">
+                <label asp-for="Type" class="form-label"></label>
+                <select name="Type" id="Type" class="form-control" data-own-type>
+                    @foreach (var t in Model.Types) { <option value="@t.Value" data-needs="@t.Needs" data-hint="@t.Hint" selected="@(t.Value == Model.Type.ToString())">@t.Text</option> }
+                </select>
+                <span asp-validation-for="Type" class="field-validation-error"></span>
+                <div data-own-hint style="color:var(--muted);font-size:12.5px;margin-top:4px;"></div>
+            </div>
+        }
+        @if (Model.Parties.Count > 0)
+        {
+            <div class="full">
+                <label class="form-label" for="PartyId">@Model.PartyLabel</label>
+                <select asp-for="PartyId" class="form-control" asp-items="Model.Parties" data-searchable><option value="">— اختر —</option></select>
+                <span asp-validation-for="PartyId" class="field-validation-error"></span>
+            </div>
+        }
+        <div class="full" data-need="asset">
+            <label asp-for="FixedAssetId" class="form-label"></label>
+            <select asp-for="FixedAssetId" class="form-control" asp-items="Model.Assets" data-searchable><option value="">— اختر الأصل —</option></select>
+            <span asp-validation-for="FixedAssetId" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Date" class="form-label"></label>
+            <input asp-for="Date" class="form-control" type="datetime-local" dir="ltr" asp-format="{0:yyyy-MM-ddTHH:mm}" max="@max" />
+            <span asp-validation-for="Date" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Amount" class="form-label" data-own-amount-label></label>
+            <input asp-for="Amount" class="form-control" type="number" step="any" min="0" inputmode="decimal" dir="ltr" />
+            <span asp-validation-for="Amount" class="field-validation-error"></span>
+        </div>
+        <div data-need="proceeds">
+            <label asp-for="CostAmount" class="form-label"></label>
+            <input asp-for="CostAmount" class="form-control" type="number" step="any" min="0" inputmode="decimal" dir="ltr" placeholder="فارغ = كامل القيمة الدفترية" />
+            <span asp-validation-for="CostAmount" class="field-validation-error"></span>
+        </div>
+        <div class="full" data-need="safe">
+            <label asp-for="SafeId" class="form-label"></label>
+            <select asp-for="SafeId" class="form-control">
+                <option value="">— اختر الخزنة —</option>
+                @foreach (var s in Model.Safes) { <option value="@s.Id" selected="@(s.Id == Model.SafeId)">@s.Name — الرصيد @N(s.Balance) ج.م</option> }
+            </select>
+            <span asp-validation-for="SafeId" class="field-validation-error"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Notes" class="form-label"></label>
+            <input asp-for="Notes" class="form-control" />
+            <span asp-validation-for="Notes" class="field-validation-error"></span>
+        </div>
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ وترحيل القيد</button>
+    <p style="color:var(--muted);font-size:12px;margin-top:6px;">الحركة المُرحَّلة لا تُعدَّل ولا تُحذف؛ الخطأ يُصحَّح بـ«إلغاء» (قيد عكسي) ثم تسجيلها من جديد.</p>
+</form>

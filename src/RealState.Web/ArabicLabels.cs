@@ -275,6 +275,11 @@ public static class ArabicLabels
         TxnSource.ContractorAccount => "حساب مقاول",
         TxnSource.ContractCancelRefund => "رد مستحقات عقد مفسوخ",
         TxnSource.SalaryPayment => "صرف رواتب",
+        TxnSource.OwnerCapital => "رأس مال مالك",
+        TxnSource.OwnerCash => "حساب مالك",
+        TxnSource.PartnerCash => "حساب شريك خارجي",
+        TxnSource.DividendPayment => "توزيعات أرباح",
+        TxnSource.Investment => "استثمارات الشركة",
         _ => s.ToString()
     };
 
@@ -285,6 +290,44 @@ public static class ArabicLabels
     {
         new("نقدي", "Cash", selected == InvoicePaymentType.Cash),
         new("آجل", "Credit", selected == InvoicePaymentType.Credit),
+    };
+
+    // ----- Owners & investments (الملاك والاستثمارات) -----
+    public static string Ar(this CapitalChangeType t) => t switch { CapitalChangeType.Founding => "تأسيس", CapitalChangeType.Increase => "زيادة", _ => "تخفيض" };
+    public static string Ar(this CapitalTxnType t) => t switch
+    {
+        CapitalTxnType.Cash => "مساهمة نقدية", CapitalTxnType.InKind => "مساهمة عينية (أصل ثابت)", CapitalTxnType.Refund => "رد رأس مال",
+        CapitalTxnType.Opening => "رصيد افتتاحي", _ => "تخصيص رأس مال غير موزَّع"
+    };
+    public static string Ar(this OwnerCashKind k) => k switch
+    {
+        OwnerCashKind.Withdrawal => "سحب على الجاري", OwnerCashKind.Deposit => "إيداع على الجاري", OwnerCashKind.Advance => "سلفة على المالك",
+        OwnerCashKind.AdvanceRepay => "سداد سلفة من المالك", OwnerCashKind.Loan => "قرض من المالك", _ => "سداد قرض للمالك"
+    };
+    public static string Ar(this OwnerScope s) => s switch { OwnerScope.Company => "الشركة", OwnerScope.Project => "مشروع", OwnerScope.Investment => "استثمار", _ => "أخرى" };
+    public static string Ar(this PartnerType t) => t switch { PartnerType.Company => "الشركة", PartnerType.Owner => "مالك", _ => "شريك خارجي" };
+    public static string Ar(this PartnershipStatus s) => s switch { PartnershipStatus.Active => "سارية", PartnershipStatus.Ended => "منتهية", _ => "نسخة سابقة" };
+    public static string Ar(this PartnerCashKind k) => k == PartnerCashKind.Contribution ? "مساهمة من الشريك" : "تسوية مدفوعة للشريك";
+    public static string Ar(this ProfitBasis b) => b switch { ProfitBasis.Ownership => "حسب نسب الملكية", ProfitBasis.Partnership => "حسب اتفاقية الشراكة", _ => "نسب مخصصة" };
+    public static string Ar(this DistributionStatus s) => s switch
+    {
+        DistributionStatus.Draft => "مسودة", DistributionStatus.Approved => "معتمدة", DistributionStatus.PartiallyPaid => "مدفوعة جزئيًا",
+        DistributionStatus.Paid => "مدفوعة", _ => "ملغاة"
+    };
+    public static string BadgeClass(this DistributionStatus s) => s switch
+    {
+        DistributionStatus.Paid => "state-on", DistributionStatus.Cancelled => "state-off", DistributionStatus.Draft => "badge-role", _ => "state-warn"
+    };
+    public static string Ar(this InvestmentClass c) => c switch
+    {
+        InvestmentClass.Property => "استثمار عقاري", InvestmentClass.Financial => "استثمار مالي وحصص", InvestmentClass.JointVenture => "مشروع مشترك", _ => "أخرى"
+    };
+    public static string Ar(this InvestmentStatus s) => s switch { InvestmentStatus.Planned => "مخطط", InvestmentStatus.Active => "نشط", _ => "منتهي" };
+    public static string Ar(this InvestmentTxnType t) => t switch
+    {
+        InvestmentTxnType.Initial => "مساهمة أولية", InvestmentTxnType.Additional => "مساهمة إضافية", InvestmentTxnType.DirectCost => "تكلفة مباشرة",
+        InvestmentTxnType.Income => "إيراد", InvestmentTxnType.Expense => "مصروف", InvestmentTxnType.Refund => "استرداد من المستثمَر",
+        InvestmentTxnType.Disposal => "بيع / استبعاد", InvestmentTxnType.AdjustUp => "تسوية بالزيادة", _ => "تسوية بالنقص"
     };
 
     // ----- Custodies (العُهد) -----

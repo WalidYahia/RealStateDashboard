@@ -37,12 +37,12 @@ public class ProjectProfitsController : Controller
     }
 
     public async Task<IActionResult> Index(CancellationToken ct)
-        => View(await BuildAsync(ct));
+        => View(await BuildAsync(_db, null, ct));
 
     [HttpGet]
     public async Task<IActionResult> Print(CancellationToken ct)
     {
-        var vm = await BuildAsync(ct);
+        var vm = await BuildAsync(_db, null, ct);
         await LogExportAsync("طباعة", vm, ct);
         ViewBag.TenantId = _currentUser.TenantId;
         return View("Print", vm);
@@ -51,7 +51,7 @@ public class ProjectProfitsController : Controller
     [HttpGet]
     public async Task<IActionResult> Excel(CancellationToken ct)
     {
-        var vm = await BuildAsync(ct);
+        var vm = await BuildAsync(_db, null, ct);
         await LogExportAsync("تصدير Excel", vm, ct);
         var headers = new[]
         {
@@ -91,32 +91,33 @@ public class ProjectProfitsController : Controller
     private static readonly TxnSource[] SupplierContractorSources =
         { TxnSource.SupplierPayment, TxnSource.SupplierAccount, TxnSource.ContractorPayment, TxnSource.ContractorAccount };
 
-    private async Task<ProjectProfitsReportVm> BuildAsync(CancellationToken ct)
+    /// <summary>Also used for the partners' shares and for distributing one project's profit (<paramref name="only"/>).</summary>
+    internal static async Task<ProjectProfitsReportVm> BuildAsync(IApplicationDbContext db, Guid? only, CancellationToken ct)
     {
-        var projects = await _db.Projects.OrderBy(p => p.Code).Select(p => new { p.Id, p.Code, p.Name }).ToListAsync(ct);
+        var projects = await db.Projects.Where(p => only == null || p.Id == only).OrderBy(p => p.Code).Select(p => new { p.Id, p.Code, p.Name }).ToListAsync(ct);
         var ids = projects.Select(p => p.Id).ToList();
 
         // سعر المشروع: the purchase contract (one per project at most; summed to be safe).
-        var purchase = (await _db.RealEstatePurchases.Where(p => ids.Contains(p.ProjectId))
+        var purchase = (await db.RealEstatePurchases.Where(p => ids.Contains(p.ProjectId))
                 .Select(p => new { p.ProjectId, p.TotalPrice }).ToListAsync(ct))
             .GroupBy(p => p.ProjectId).ToDictionary(g => g.Key, g => g.Sum(x => x.TotalPrice));
 
         // إجمالي المبيعات: live (not cancelled) sale contracts.
-        var contracts = await _db.SaleContracts.Where(c => !c.IsCancelled && ids.Contains(c.ProjectId))
+        var contracts = await db.SaleContracts.Where(c => !c.IsCancelled && ids.Contains(c.ProjectId))
             .Select(c => new { c.Id, c.ProjectId, c.TotalPrice }).ToListAsync(ct);
         var sales = contracts.GroupBy(c => c.ProjectId).ToDictionary(g => g.Key, g => g.Sum(x => x.TotalPrice));
         var contractProject = contracts.ToDictionary(c => c.Id, c => c.ProjectId);
 
         // إجمالي المدفوع: installment collections on those contracts (Collection → Installment → SaleContract → Project).
         var contractIds = contracts.Select(c => c.Id).ToList();
-        var collected = await (from t in _db.SafeTransactions
-                               join i in _db.Installments on t.InstallmentId equals i.Id
+        var collected = await (from t in db.SafeTransactions
+                               join i in db.Installments on t.InstallmentId equals i.Id
                                where t.Type == TxnType.Income && t.Source == TxnSource.Collection && contractIds.Contains(i.SaleContractId)
                                select new { i.SaleContractId, t.Amount }).ToListAsync(ct);
         var paid = collected.GroupBy(x => contractProject[x.SaleContractId]).ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
 
         // Expenses: the project page's expense lines, without the purchase contract (it is سعر المشروع).
-        var expenseRows = (await RealState.Web.Areas.Projects.ProjectExpenses.ForProjectsAsync(_db, ids, ct))
+        var expenseRows = (await RealState.Web.Areas.Projects.ProjectExpenses.ForProjectsAsync(db, ids, ct))
             .Where(r => !r.IsEstatePurchase).ToList();
         var expenses = expenseRows.GroupBy(r => r.ProjectId).ToDictionary(g => g.Key, g => g.Sum(r => r.Amount));
         var supCon = expenseRows.Where(r => SupplierContractorSources.Contains(r.Source))

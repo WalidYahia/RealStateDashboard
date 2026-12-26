@@ -1,0 +1,18 @@
+@model ProfitDistribution
+@{
+    string N(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);
+    var names = (Func<PartnerType, Guid?, Guid?, string>)ViewBag.Names;
+    var available = (decimal)ViewBag.Available;
+}
+<form id="appModalForm" action="@Url.Action("Approve", new { id = Model.Id })" method="post">
+    @Html.AntiForgeryToken()
+    <div class="status-message" style="background:var(--surface-2);border-color:var(--border);color:var(--text-secondary);">
+        DIV-@Model.Number · المبلغ <strong>@N(Model.Amount) ج.م</strong> · المتاح للتوزيع الآن <strong style="@(available < Model.Amount ? "color:var(--critical);" : "")">@N(available) ج.م</strong>
+    </div>
+    <table class="rs-table" data-no-grid>
+        <thead><tr><th>المستفيد</th><th>النسبة %</th><th>المبلغ</th></tr></thead>
+        <tbody>@foreach (var l in Model.Lines.OrderByDescending(l => l.Percentage)) { <tr><td>@names(l.PartnerType, l.OwnerId, l.ExternalPartnerId)</td><td>@l.Percentage.ToString("0.####")</td><td>@N(l.Amount)</td></tr> }</tbody>
+    </table>
+    <p style="color:var(--muted);font-size:12px;margin-top:6px;">القيد: من ح/ الأرباح المحتجزة إلى ح/ توزيعات أرباح مستحقة (لكل مستفيد). بعد الاعتماد لا تتغير الأنصبة، والصرف يتم من صفحة التوزيع.</p>
+    <button type="submit" class="btn-primary" style="margin-top:8px;">✅ اعتماد وترحيل القيد</button>
+</form>

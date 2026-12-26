@@ -1,0 +1,12 @@
+@model RealState.Web.Components.OwnersCardVm
+@{ string N(decimal v) => v.ToString("N0", RealState.Web.AppCulture.Ar); }
+<div class="card-tile" style="margin-bottom:16px;">
+    <div class="card-head"><h3>الملاك والاستثمارات</h3><a class="btn-sm" asp-area="Accounting" asp-controller="OwnerReports" asp-action="Index">التقارير</a></div>
+    <ul class="legend-list">
+        <li>رأس المال المدفوع (@Model.Owners مالك) <span class="val" dir="ltr">@N(Model.Capital)</span></li>
+        <li>صافي جاري الملاك <span class="val" dir="ltr">@N(Model.Current)</span></li>
+        <li>الأرباح المحتجزة <span class="val" dir="ltr">@N(Model.Retained)</span></li>
+        <li>توزيعات لم تُصرف <span class="val" dir="ltr">@N(Model.DividendsDue)</span></li>
+        <li>استثمارات الشركة (بالتكلفة) <span class="val" dir="ltr">@N(Model.Investments)</span></li>
+    </ul>
+</div>

@@ -1,0 +1,28 @@
+@model ExternalPartnerForm
+<form id="appModalForm" asp-area="Accounting" asp-controller="ExternalPartners" asp-action="Form" method="post" data-modal-init="ownFormInit">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="Id" />
+    <div class="form-grid">
+        <div class="full">
+            <label asp-for="Name" class="form-label"></label>
+            <input asp-for="Name" class="form-control" />
+            <span asp-validation-for="Name" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Phone" class="form-label"></label>
+            <input asp-for="Phone" class="form-control" />
+            <span asp-validation-for="Phone" class="field-validation-error"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Notes" class="form-label"></label>
+            <input asp-for="Notes" class="form-control" />
+            <span asp-validation-for="Notes" class="field-validation-error"></span>
+        </div>
+        @if (Model.Id != Guid.Empty)
+        {
+        <div class="full"><label style="display:flex;gap:8px;align-items:center;"><input asp-for="IsActive" type="checkbox" /> @Html.DisplayNameFor(m => m.IsActive)</label></div>
+        }
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ</button>
+</form>

@@ -1,0 +1,64 @@
+@model ExternalInvestmentForm
+<form id="appModalForm" asp-area="Accounting" asp-controller="ExternalOwnerInvestments" asp-action="Form" method="post" data-modal-init="ownFormInit">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="Id" />
+    <div class="form-grid">
+        <div>
+            <label asp-for="OwnerId" class="form-label"></label>
+            <select asp-for="OwnerId" class="form-control" asp-items="Model.Owners" data-searchable><option value="">— اختر المالك —</option></select>
+            <span asp-validation-for="OwnerId" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Name" class="form-label"></label>
+            <input asp-for="Name" class="form-control" />
+            <span asp-validation-for="Name" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Type" class="form-label"></label>
+            <input asp-for="Type" class="form-control" placeholder="عقار، أسهم، شركة…" />
+            <span asp-validation-for="Type" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="ExternalEntity" class="form-label"></label>
+            <input asp-for="ExternalEntity" class="form-control" />
+            <span asp-validation-for="ExternalEntity" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Date" class="form-label"></label>
+            <input asp-for="Date" class="form-control" type="date" dir="ltr" asp-format="{0:yyyy-MM-dd}" />
+            <span asp-validation-for="Date" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="InitialAmount" class="form-label"></label>
+            <input asp-for="InitialAmount" class="form-control" type="number" step="any" min="0" inputmode="decimal" dir="ltr" />
+            <span asp-validation-for="InitialAmount" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="ParticipationPct" class="form-label"></label>
+            <input asp-for="ParticipationPct" class="form-control" type="number" step="any" min="0" inputmode="decimal" dir="ltr" />
+            <span asp-validation-for="ParticipationPct" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="ExpectedReturn" class="form-label"></label>
+            <input asp-for="ExpectedReturn" class="form-control" />
+            <span asp-validation-for="ExpectedReturn" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Status" class="form-label"></label>
+            <select name="Status" id="Status" class="form-control">
+                @foreach (var x in Enum.GetValues<InvestmentStatus>()) { <option value="@((int)x)" selected="@(x == Model.Status)">@x.Ar()</option> }
+            </select>
+            <span asp-validation-for="Status" class="field-validation-error"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Notes" class="form-label"></label>
+            <input asp-for="Notes" class="form-control" />
+            <span asp-validation-for="Notes" class="field-validation-error"></span>
+        </div>
+    </div>
+    <p style="margin:10px 0 4px;">شركاء المالك في هذا الاستثمار (اختياري):</p>
+    @await Html.PartialAsync("_OwnLines", (Model.Lines, new List<SelectListItem>(), "external"))
+    <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ</button>
+    <p style="color:var(--muted);font-size:12px;margin-top:6px;">معلومات فقط — لا قيد ولا أثر على حسابات الشركة.</p>
+</form>

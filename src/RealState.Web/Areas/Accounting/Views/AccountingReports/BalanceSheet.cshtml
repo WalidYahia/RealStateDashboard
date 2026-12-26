@@ -1,0 +1,27 @@
+@model BalanceSheetVm
+@{
+    ViewData["Title"] = "قائمة المركز المالي";
+    var day = Model.AsOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    string N(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);
+    var filter = FilterBarVm.For(Url.Action("BalanceSheet")).WithTitle("تاريخ القائمة").SubmitLabel("عرض").NoSort().Date("asOf", "في تاريخ", day)
+        .Print(Url.Action("BalanceSheetPrint", new { asOf = day })).Excel(Url.Action("BalanceSheetExcel", new { asOf = day }));
+}
+<div class="page-head">
+    <h1>قائمة المركز المالي
+        <button type="button" title="شرح الصفحة وما تفعله أزرارها" aria-label="شرح الصفحة" onclick="appOpenModal('@Url.Action("Show", "OwnersHelp", new { topic = "balance-sheet" })', 'شرح: قائمة المركز المالي', 'xl')" style="border:none;background:none;cursor:pointer;font-size:18px;vertical-align:middle;">❓</button>
+    </h1>
+</div>
+<partial name="_FilterBar" model="filter" />
+<div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
+    <div class="kpi k-sales"><div class="kpi-label">إجمالي الأصول</div><div class="kpi-value">@N(Model.TotalAssets) <span class="kpi-unit">ج.م</span></div><div class="kpi-foot">ما تملكه الشركة</div></div>
+    <div class="kpi k-alerts"><div class="kpi-label">إجمالي الخصوم</div><div class="kpi-value">@N(Model.TotalLiabilities) <span class="kpi-unit">ج.م</span></div><div class="kpi-foot">ما عليها للغير</div></div>
+    <div class="kpi k-collect"><div class="kpi-label">حقوق الملكية</div><div class="kpi-value">@N(Model.TotalEquity) <span class="kpi-unit">ج.م</span></div><div class="kpi-foot">الأصول − الخصوم</div></div>
+</div>
+@if (Model.Difference != 0)
+{
+    <div class="status-message" style="background:rgba(208,59,59,.12);border-color:var(--critical);color:var(--critical);">⚠️ القائمة غير متوازنة بفرق @N(Model.Difference) ج.م — راجع ميزان المراجعة.</div>
+}
+<div class="card-tile">
+    <div class="card-head"><h3>في @Model.AsOf.ToString("yyyy/MM/dd")</h3></div>
+    <div style="overflow-x:auto;"><partial name="_BalanceSheetTable" model="Model" /></div>
+</div>

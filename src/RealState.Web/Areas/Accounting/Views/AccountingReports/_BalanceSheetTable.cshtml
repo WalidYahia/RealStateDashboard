@@ -1,0 +1,31 @@
+@model BalanceSheetVm
+@{
+    string N(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);
+    void Section(string title, List<BalanceSheetLine> lines, decimal total)
+    {
+        <tr class="is-sec"><th colspan="3">@title</th></tr>
+        foreach (var l in lines)
+        {
+            <tr style="@(l.IsGroup ? "font-weight:700;" : "")"><td dir="ltr" class="is-code">@l.Code</td><td class="is-name" style="padding-inline-start:@(10 + l.Depth * 18)px;">@l.Name</td><td class="is-amt">@N(l.Amount)</td></tr>
+        }
+        <tr class="is-subtot"><td colspan="2">إجمالي @title</td><td class="is-amt">@N(total)</td></tr>
+    }
+}
+<table class="rs-table is-report" data-no-grid>
+    <thead><tr><th class="is-code">الكود</th><th class="is-name">الحساب</th><th class="is-amt">الرصيد</th></tr></thead>
+    <tbody>
+        @{ Section("الأصول", Model.Assets, Model.TotalAssets); }
+        @{ Section("الخصوم", Model.Liabilities, Model.TotalLiabilities); }
+        @{ Section("حقوق الملكية", Model.Equity, Model.TotalEquity); }
+    </tbody>
+    <tfoot><tr class="is-net"><th colspan="2" style="text-align:start;">الخصوم + حقوق الملكية</th><th class="is-amt">@N(Model.TotalLiabilities + Model.TotalEquity)</th></tr></tfoot>
+</table>
+<style>
+    .is-report { border-collapse: collapse; width: 100%; font-size: 13px; }
+    .is-report th, .is-report td { border: 1px solid rgba(127,127,127,.35); padding: 6px 10px; }
+    .is-report thead th { background: rgba(57,135,229,.12); text-align: center; }
+    .is-report .is-code { width: 130px; text-align: center; font-size: 12px; white-space: nowrap; }
+    .is-report .is-name { text-align: start; } .is-report .is-amt { width: 200px; text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .is-report tr.is-sec th { text-align: start; font-weight: 800; background: rgba(127,127,127,.10); }
+    .is-report tr.is-subtot td, .is-report tr.is-net th { font-weight: 800; background: rgba(57,135,229,.08); }
+</style>

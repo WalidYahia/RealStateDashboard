@@ -283,6 +283,13 @@ public class UnitDetailsVm
 
 public class ProjectDetailsVm
 {
+    /// <summary>«الشركاء»: the partnership in force today (null = no permission; empty rows = none), and each partner's share of the net profit.</summary>
+    public RealState.Application.Entities.PartnershipAgreement? Partnership { get; set; }
+    public bool ShowPartners { get; set; }
+    /// <summary>Net profit from the project-profits report; null when the user may not see that report.</summary>
+    public decimal? PartnersNetProfit { get; set; }
+    public Dictionary<Guid, string> PartnerNames { get; set; } = new();
+
     public Project Project { get; set; } = default!;
     /// <summary>Display name of the chosen project-type definition (falls back to the built-in label).</summary>
     public string TypeName { get; set; } = string.Empty;

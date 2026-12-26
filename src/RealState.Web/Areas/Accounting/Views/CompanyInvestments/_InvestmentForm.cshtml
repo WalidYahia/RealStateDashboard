@@ -1,0 +1,56 @@
+@model CompanyInvestmentForm
+<form id="appModalForm" asp-area="Accounting" asp-controller="CompanyInvestments" asp-action="Form" method="post" data-modal-init="ownFormInit">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="Id" />
+    <div class="form-grid">
+        <div class="full">
+            <label asp-for="Name" class="form-label"></label>
+            <input asp-for="Name" class="form-control" />
+            <span asp-validation-for="Name" class="field-validation-error"></span>
+        </div>
+        @if (Model.ClassLocked)
+        {
+            <div><label asp-for="Classification" class="form-label"></label><input class="form-control" value="@Model.Classification.Ar()" readonly /><input type="hidden" name="Classification" value="@((int)Model.Classification)" /></div>
+        }
+        else
+        {
+        <div>
+            <label asp-for="Classification" class="form-label"></label>
+            <select name="Classification" id="Classification" class="form-control">
+                @foreach (var x in Enum.GetValues<InvestmentClass>()) { <option value="@((int)x)" selected="@(x == Model.Classification)">@x.Ar()</option> }
+            </select>
+            <span asp-validation-for="Classification" class="field-validation-error"></span>
+        </div>
+        }
+        <div>
+            <label asp-for="StartDate" class="form-label"></label>
+            <input asp-for="StartDate" class="form-control" type="date" dir="ltr" asp-format="{0:yyyy-MM-dd}" />
+            <span asp-validation-for="StartDate" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="ProjectId" class="form-label"></label>
+            <select asp-for="ProjectId" class="form-control" asp-items="Model.Projects" data-searchable><option value="">— بدون —</option></select>
+            <span asp-validation-for="ProjectId" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Status" class="form-label"></label>
+            <select name="Status" id="Status" class="form-control">
+                @foreach (var x in Enum.GetValues<InvestmentStatus>()) { <option value="@((int)x)" selected="@(x == Model.Status)">@x.Ar()</option> }
+            </select>
+            <span asp-validation-for="Status" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="ExpectedReturn" class="form-label"></label>
+            <input asp-for="ExpectedReturn" class="form-control" placeholder="مثال: 18% سنويًا" />
+            <span asp-validation-for="ExpectedReturn" class="field-validation-error"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Notes" class="form-label"></label>
+            <input asp-for="Notes" class="form-control" />
+            <span asp-validation-for="Notes" class="field-validation-error"></span>
+        </div>
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ</button>
+    <p style="color:var(--muted);font-size:12px;margin-top:6px;">العقارات المشتراة للبيع تُسجَّل في «المشاريع»، وما تستخدمه الشركة بنفسها في «الأصول الثابتة» — وليس هنا.</p>
+</form>

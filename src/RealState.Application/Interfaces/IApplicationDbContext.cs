@@ -138,6 +138,30 @@ public interface IApplicationDbContext
     DbSet<FinancialCustody> FinancialCustodies { get; }
     DbSet<FinancialCustodyMovement> FinancialCustodyMovements { get; }
 
+    // الملاك والاستثمارات
+    DbSet<CompanyOwner> CompanyOwners { get; }
+    DbSet<CompanyCapitalChange> CompanyCapitalChanges { get; }
+    DbSet<OwnerCapitalCommitment> OwnerCapitalCommitments { get; }
+    DbSet<OwnerCapitalTransaction> OwnerCapitalTransactions { get; }
+    DbSet<OwnershipChange> OwnershipChanges { get; }
+    DbSet<OwnershipChangeLine> OwnershipChangeLines { get; }
+    DbSet<OwnerCashMovement> OwnerCashMovements { get; }
+    DbSet<ExternalPartner> ExternalPartners { get; }
+    DbSet<PartnershipAgreement> PartnershipAgreements { get; }
+    DbSet<PartnershipMember> PartnershipMembers { get; }
+    DbSet<PartnerCashMovement> PartnerCashMovements { get; }
+    DbSet<ProfitSharingAgreement> ProfitSharingAgreements { get; }
+    DbSet<ProfitSharingMember> ProfitSharingMembers { get; }
+    DbSet<ProfitDistribution> ProfitDistributions { get; }
+    DbSet<ProfitDistributionLine> ProfitDistributionLines { get; }
+    DbSet<ProfitDistributionPayment> ProfitDistributionPayments { get; }
+    DbSet<CompanyInvestment> CompanyInvestments { get; }
+    DbSet<InvestmentTransaction> InvestmentTransactions { get; }
+    DbSet<ExternalOwnerInvestment> ExternalOwnerInvestments { get; }
+    DbSet<ExternalInvestmentPartner> ExternalInvestmentPartners { get; }
+    DbSet<YearClosing> YearClosings { get; }
+    DbSet<OwnerAttachment> OwnerAttachments { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Entities of <typeparamref name="TEntity"/> added to this unit of work but not saved yet.</summary>

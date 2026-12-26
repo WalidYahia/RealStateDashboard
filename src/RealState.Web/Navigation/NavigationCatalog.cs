@@ -83,6 +83,9 @@ public static class NavigationCatalog
     private const string GAccounting = "fin-accounting";
     private const string GAssets = "fin-fixed-assets";
     private const string GCustody = "fin-custody";
+    private const string GOwners = "fin-owners";
+    private const string GProfits = "fin-profits";
+    private const string GInvest = "fin-investments";
 
     public static readonly IReadOnlyList<NavGroup> Groups = new NavGroup[]
     {
@@ -90,6 +93,9 @@ public static class NavigationCatalog
         new(GAccounting, "المحاسبة", "دليل الحسابات والقيود والقوائم المالية والأصول الثابتة", "book", "finance"),
         // Implemented, held as «قريبًا» until its final review.
         new(GAssets, "الأصول الثابتة", "سجل الأصول وإهلاكها وفئاتها", "package", "finance", Parent: GAccounting),
+        new(GOwners, "الملاك ورأس المال", "الملاك ورأس المال ونسب الملكية وسحوبات الملاك", "users", "finance", Parent: GAccounting),
+        new(GProfits, "الشراكات والأرباح", "الشركاء واتفاقيات الشراكة وتوزيع الأرباح وإقفال السنة", "handshake", "finance", Parent: GAccounting),
+        new(GInvest, "الاستثمارات", "استثمارات الشركة والاستثمارات الخارجية للملاك", "trend-up", "finance", Parent: GAccounting),
         new(GCustody, "العُهد", "العُهد المالية والعينية للموظفين", "briefcase", "finance"),
     };
 
@@ -161,11 +167,24 @@ public static class NavigationCatalog
         new("general-ledger", "القيود المحاسبية", "دفتر الأستاذ والقيود اليدوية", "book", "finance", "Accounting", "GeneralLedger", "Index", P(AccountsView), Group: GAccounting),
         new("income-statement", "قائمة الدخل", "الإيرادات والمصروفات وصافي الربح", "chart", "finance", "Accounting", "AccountingReports", "IncomeStatement", P(AccountsView), AlsoIn: new[] { "reports" }, Group: GAccounting),
         new("trial-balance", "ميزان المراجعة", "أرصدة الحسابات", "scale", "finance", "Accounting", "AccountingReports", "TrialBalance", P(AccountsView), AlsoIn: new[] { "reports" }, Group: GAccounting),
+        new("balance-sheet", "قائمة المركز المالي", "الأصول والخصوم وحقوق الملكية في تاريخ معيّن", "scale", "finance", "Accounting", "AccountingReports", "BalanceSheet", P(AccountsView), AlsoIn: new[] { "reports" }, Group: GAccounting),
         new("budget", "الموازنة", "قريبًا", "pie", "finance", "Accounting", "AccountingReports", "Budget", P(AccountsView), Soon: true, Group: GAccounting),
         // Fixed assets + material custody: implemented, held as «قريبًا» until their final review.
         new("fixed-assets", "الأصول الثابتة", "سجل الأصول وتكلفتها وإهلاكها وقيمتها الدفترية", "package", "finance", "Accounting", "FixedAssets", "Index", P(FixedAssetsView), Group: GAssets),
         new("fixed-asset-depreciation", "إهلاك الأصول الثابتة", "تسجيل الإهلاك يدويًا على الأصول وسجله", "trend-down", "finance", "Accounting", "FixedAssetDepreciation", "Index", P(FixedAssetsView), Group: GAssets),
         new("fixed-asset-categories", "فئات الأصول الثابتة", "الفئات وحساباتها في شجرة الحسابات (حساب لكل أصل تحت فئته)", "layers", "finance", "Accounting", "FixedAssetCategories", "Index", P(FixedAssetsView), Group: GAssets),
+        new("owners", "الملاك", "بيانات الملاك وبطاقة كل مالك", "users", "finance", "Accounting", "Owners", "Index", P(OwnersView), Group: GOwners),
+        new("owner-capital", "رأس المال", "رأس المال المتفق عليه ومساهمات الملاك وما لم يُسدَّد", "coins", "finance", "Accounting", "OwnerCapital", "Index", P(CapitalView), Group: GOwners),
+        new("ownership", "نسب الملكية", "نسبة كل مالك وتاريخ تغييرها", "pie", "finance", "Accounting", "Ownership", "Index", P(OwnershipView), Group: GOwners),
+        new("owner-cash", "سحوبات وإيداعات الملاك", "السحب والإيداع على الجاري والسلف والقروض", "banknote", "finance", "Accounting", "OwnerCash", "Index", P(OwnerCashView), Group: GOwners),
+        new("owner-reports", "تقارير الملاك", "كشف حساب المالك ورأس المال والتوزيعات والشراكات والاستثمارات", "chart", "finance", "Accounting", "OwnerReports", "Index", P(OwnersReportsView), AlsoIn: new[] { "reports" }, Group: GOwners),
+        new("external-partners", "الشركاء الخارجيون", "شركاء المشاريع والاستثمارات من غير الملاك", "user-plus", "finance", "Accounting", "ExternalPartners", "Index", P(PartnershipsView), Group: GProfits),
+        new("partnerships", "اتفاقيات الشراكة", "شركاء كل مشروع أو استثمار ونسبهم وحركاتهم", "handshake", "finance", "Accounting", "Partnerships", "Index", P(PartnershipsView), Group: GProfits),
+        new("profit-sharing", "اتفاقيات توزيع الأرباح", "قواعد تقسيم الأرباح", "contract", "finance", "Accounting", "ProfitSharing", "Index", P(ProfitSharingView), Group: GProfits),
+        new("profit-distributions", "توزيعات الأرباح", "إعداد التوزيع واعتماده وصرفه", "gift", "finance", "Accounting", "ProfitDistributions", "Index", P(ProfitDistributionView), Group: GProfits),
+        new("year-close", "إقفال السنة المالية", "ترحيل ربح السنة إلى الأرباح المحتجزة", "calendar", "finance", "Accounting", "YearClose", "Index", P(YearClosePost), Group: GProfits),
+        new("company-investments", "استثمارات الشركة", "سجل الاستثمارات وقيمتها وعائدها", "trend-up", "finance", "Accounting", "CompanyInvestments", "Index", P(InvestmentsView), Group: GInvest),
+        new("external-owner-investments", "استثمارات الملاك الخارجية", "سجل معلوماتي لا يؤثر على الحسابات", "briefcase", "finance", "Accounting", "ExternalOwnerInvestments", "Index", P(ExternalInvestmentsView), Group: GInvest),
         new("financial-custody", "العُهد المالية", "عُهد نقدية للموظفين وتسويتها مع المحاسب", "wallet", "finance", "Accounting", "FinancialCustody", "Index", P(FinancialCustodyView), Group: GCustody),
         new("material-custody", "العُهد العينية", "أصول الشركة المسلَّمة للموظفين واستلامها", "briefcase", "finance", "Accounting", "MaterialCustody", "Index", P(MaterialCustodyView), Group: GCustody),
 
@@ -220,6 +239,10 @@ public static class NavigationCatalog
         new("new-journal", "قيد يدوي", "book", "finance", "Accounting", "GeneralLedger", "Index", P(AccountsPostJournal)),
         new("new-financial-custody", "عهدة مالية", "wallet", "finance", "Accounting", "FinancialCustody", "Index", P(FinancialCustodyCreate)),
         new("new-fixed-asset", "أصل ثابت", "package", "finance", "Accounting", "FixedAssets", "Index", P(FixedAssetsCreate)),
+        new("new-capital", "مساهمة رأس مال", "coins", "finance", "Accounting", "OwnerCapital", "Index", P(CapitalCreate)),
+        new("new-owner-cash", "سحب مالك", "banknote", "finance", "Accounting", "OwnerCash", "Index", P(OwnerCashCreate)),
+        new("new-distribution", "توزيع أرباح", "gift", "finance", "Accounting", "ProfitDistributions", "Index", P(ProfitDistributionCreate)),
+        new("new-investment", "استثمار", "trend-up", "finance", "Accounting", "CompanyInvestments", "Index", P(InvestmentsCreate)),
         new("new-material-custody", "عهدة عينية", "briefcase", "finance", "Accounting", "MaterialCustody", "Index", P(MaterialCustodyCreate)),
         new("new-project", "مشروع", "building", "projects", "Projects", "Projects", "Index", P(ProjectsCreate)),
         new("new-task", "مهمة", "tasks", "home", "Tasks", "Tasks", "Index", P(TasksCreate)),

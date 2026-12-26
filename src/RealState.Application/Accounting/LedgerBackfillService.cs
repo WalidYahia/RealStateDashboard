@@ -106,6 +106,9 @@ public class LedgerBackfillService : ILedgerBackfillService
                     continue;   // posted once per transfer (Dr to-safe / Cr from-safe), not per movement
                 case TxnSource.FixedAssetSale:
                     continue;   // its cash line is part of the asset's disposal entry
+                case TxnSource.OwnerCapital: case TxnSource.OwnerCash: case TxnSource.PartnerCash:
+                case TxnSource.DividendPayment: case TxnSource.Investment:
+                    continue;   // posted by their own documents (OwnerAccounting)
                 case TxnSource.SupplierPayment:
                     if (supPayByReceipt.TryGetValue(t.Serial, out var sp)) supplierId = sp.SupplierId;
                     break;

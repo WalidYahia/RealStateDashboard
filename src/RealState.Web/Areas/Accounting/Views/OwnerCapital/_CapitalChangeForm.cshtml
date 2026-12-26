@@ -1,0 +1,33 @@
+@model CapitalChangeForm
+<form id="appModalForm" asp-area="Accounting" asp-controller="OwnerCapital" asp-action="ChangeForm" method="post" data-modal-init="ownFormInit">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <div class="form-grid">
+        <div>
+            <label asp-for="Type" class="form-label"></label>
+            <select name="Type" id="Type" class="form-control">
+                @foreach (var x in Enum.GetValues<CapitalChangeType>()) { <option value="@((int)x)" selected="@(x == Model.Type)">@x.Ar()</option> }
+            </select>
+            <span asp-validation-for="Type" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Date" class="form-label"></label>
+            <input asp-for="Date" class="form-control" type="date" dir="ltr" asp-format="{0:yyyy-MM-dd}" />
+            <span asp-validation-for="Date" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Reference" class="form-label"></label>
+            <input asp-for="Reference" class="form-control" />
+            <span asp-validation-for="Reference" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Notes" class="form-label"></label>
+            <input asp-for="Notes" class="form-control" />
+            <span asp-validation-for="Notes" class="field-validation-error"></span>
+        </div>
+    </div>
+    <p style="margin:10px 0 4px;">رأس المال المتفق عليه حاليًا: <strong>@Model.CurrentCapital.ToString("N2", RealState.Web.AppCulture.Ar) ج.م</strong> — أدخل نصيب كل مالك من <strong>هذا التغيير فقط</strong>:</p>
+    @await Html.PartialAsync("_OwnLines", (Model.Lines, (List<SelectListItem>)ViewBag.Parties, "amount"))
+    <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ</button>
+    <p style="color:var(--muted);font-size:12px;margin-top:6px;">اتفاق فقط: لا يُنشئ قيدًا ولا يحرّك الخزنة. السداد الفعلي يُسجَّل من «➕ مساهمة / رد رأس مال».</p>
+</form>

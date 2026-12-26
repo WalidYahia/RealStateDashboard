@@ -1,0 +1,66 @@
+@model PartnershipForm
+<form id="appModalForm" asp-area="Accounting" asp-controller="Partnerships" asp-action="Form" method="post" data-modal-init="ownFormInit">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="PreviousId" />
+    <div class="form-grid">
+        <div class="full">
+            <label asp-for="Name" class="form-label"></label>
+            <input asp-for="Name" class="form-control" />
+            <span asp-validation-for="Name" class="field-validation-error"></span>
+        </div>
+        @if (Model.PreviousId == Guid.Empty)
+        {
+        <div>
+            <label asp-for="Scope" class="form-label"></label>
+            <select name="Scope" id="Scope" class="form-control">
+                @foreach (var x in Enum.GetValues<OwnerScope>().Where(s => s != OwnerScope.Company)) { <option value="@((int)x)" selected="@(x == Model.Scope)">@x.Ar()</option> }
+            </select>
+            <span asp-validation-for="Scope" class="field-validation-error"></span>
+        </div>
+        <div data-show-when="Scope=1">
+            <label asp-for="ProjectId" class="form-label"></label>
+            <select asp-for="ProjectId" class="form-control" asp-items="Model.Projects" data-searchable><option value="">— اختر المشروع —</option></select>
+            <span asp-validation-for="ProjectId" class="field-validation-error"></span>
+        </div>
+        <div data-show-when="Scope=2">
+            <label asp-for="InvestmentId" class="form-label"></label>
+            <select asp-for="InvestmentId" class="form-control" asp-items="Model.Investments" data-searchable><option value="">— اختر الاستثمار —</option></select>
+            <span asp-validation-for="InvestmentId" class="field-validation-error"></span>
+        </div>
+        }
+        else
+        {
+            <input type="hidden" asp-for="Scope" /><input type="hidden" asp-for="ProjectId" /><input type="hidden" asp-for="InvestmentId" />
+        }
+        <div>
+            <label asp-for="AgreementDate" class="form-label"></label>
+            <input asp-for="AgreementDate" class="form-control" type="date" dir="ltr" asp-format="{0:yyyy-MM-dd}" />
+            <span asp-validation-for="AgreementDate" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="EffectiveFrom" class="form-label"></label>
+            <input asp-for="EffectiveFrom" class="form-control" type="date" dir="ltr" asp-format="{0:yyyy-MM-dd}" />
+            <span asp-validation-for="EffectiveFrom" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="EffectiveTo" class="form-label"></label>
+            <input asp-for="EffectiveTo" class="form-control" type="date" dir="ltr" asp-format="{0:yyyy-MM-dd}" />
+            <span asp-validation-for="EffectiveTo" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Reference" class="form-label"></label>
+            <input asp-for="Reference" class="form-control" />
+            <span asp-validation-for="Reference" class="field-validation-error"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Notes" class="form-label"></label>
+            <input asp-for="Notes" class="form-control" />
+            <span asp-validation-for="Notes" class="field-validation-error"></span>
+        </div>
+    </div>
+    <p style="margin:10px 0 4px;">الشركاء — مجموع نسب الشراكة 100%. اترك نسب الربح والخسارة فارغة لتساوي نسبة الشراكة.</p>
+    @await Html.PartialAsync("_OwnLines", (Model.Lines, Model.Parties, "member"))
+    <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ الاتفاقية</button>
+    <p style="color:var(--muted);font-size:12px;margin-top:6px;">الاتفاقية لا تُنشئ قيدًا. لتغيير النسب لاحقًا أصدر «نسخة جديدة» فتبقى القديمة محفوظة.</p>
+</form>

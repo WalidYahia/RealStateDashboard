@@ -1,0 +1,44 @@
+@model OwnerForm
+<form id="appModalForm" asp-area="Accounting" asp-controller="Owners" asp-action="Form" method="post" data-modal-init="ownFormInit">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="Id" />
+    <div class="form-grid">
+        <div class="full">
+            <label asp-for="Name" class="form-label"></label>
+            <input asp-for="Name" class="form-control" />
+            <span asp-validation-for="Name" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Phone" class="form-label"></label>
+            <input asp-for="Phone" class="form-control" />
+            <span asp-validation-for="Phone" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="NationalId" class="form-label"></label>
+            <input asp-for="NationalId" class="form-control" />
+            <span asp-validation-for="NationalId" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Email" class="form-label"></label>
+            <input asp-for="Email" class="form-control" type="email" />
+            <span asp-validation-for="Email" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="EmployeeId" class="form-label"></label>
+            <select asp-for="EmployeeId" class="form-control" asp-items="Model.Employees" data-searchable><option value="">— ليس موظفًا —</option></select>
+            <span asp-validation-for="EmployeeId" class="field-validation-error"></span>
+        </div>
+        <div class="full">
+            <label asp-for="Notes" class="form-label"></label>
+            <input asp-for="Notes" class="form-control" />
+            <span asp-validation-for="Notes" class="field-validation-error"></span>
+        </div>
+        @if (Model.Id != Guid.Empty)
+        {
+        <div class="full"><label style="display:flex;gap:8px;align-items:center;"><input asp-for="IsActive" type="checkbox" /> @Html.DisplayNameFor(m => m.IsActive)</label></div>
+        }
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ</button>
+    <p style="color:var(--muted);font-size:12px;margin-top:6px;">بيانات فقط. رأس المال والنسب والسحوبات تُسجَّل من صفحاتها.</p>
+</form>

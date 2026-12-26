@@ -1,0 +1,56 @@
+@model (List<OwnLine> Lines, List<SelectListItem> Parties, string Mode)
+@*
+    Party lines of a form. Mode: «amount» (owner amounts), «percent» (one percentage, total 100), «member» (partnership:
+    %, profit %, loss %, capital), «external» (free names). owners.js adds / removes rows, renumbers them and totals the columns.
+*@
+@{
+    var (lines, parties, mode) = Model;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string? V(decimal? v) => v?.ToString("0.####", inv);
+    async Task Row(string i, OwnLine l)
+    {
+        <tr data-own-row>
+            <td style="min-width:150px;">
+                @if (mode == "external") { <input class="form-control" name="Lines[@i].Name" value="@l.Name" placeholder="اسم الشريك" /> }
+                else
+                {
+                    <select class="form-control" name="Lines[@i].Party"><option value="">— اختر —</option>
+                        @foreach (var p in parties) { <option value="@p.Value" selected="@(p.Value == l.Party)">@p.Text</option> }
+                    </select>
+                }
+            </td>
+            <td style="min-width:95px;"><input class="form-control" type="number" step="any" min="0" dir="ltr" name="Lines[@i].Value" value="@V(l.Value)" data-own-col="value" /></td>
+            @if (mode == "member")
+            {
+                <td style="min-width:95px;"><input class="form-control" type="number" step="any" min="0" dir="ltr" name="Lines[@i].Profit" value="@V(l.Profit)" data-own-col="profit" placeholder="= الشراكة" /></td>
+                <td style="min-width:95px;"><input class="form-control" type="number" step="any" min="0" dir="ltr" name="Lines[@i].Loss" value="@V(l.Loss)" data-own-col="loss" placeholder="= الشراكة" /></td>
+                <td style="min-width:95px;"><input class="form-control" type="number" step="any" min="0" dir="ltr" name="Lines[@i].Capital" value="@V(l.Capital)" data-own-col="capital" /></td>
+            }
+            @if (mode == "external") { <td><input class="form-control" name="Lines[@i].Notes" value="@l.Notes" /></td> }
+            <td><button type="button" class="btn-sm btn-danger" data-own-del title="حذف السطر">✕</button></td>
+        </tr>
+    }
+}
+<div data-own-lines style="overflow-x:auto;">
+    <table class="rs-table" data-no-grid>
+        <thead><tr>
+            <th>@(mode == "external" ? "الشريك" : mode == "amount" ? "المالك" : "الطرف")</th>
+            <th>@(mode == "amount" ? "المبلغ" : mode == "member" ? "نسبة الشراكة %" : "النسبة %")</th>
+            @if (mode == "member") { <th>نسبة الربح %</th><th>نسبة الخسارة %</th><th>الالتزام المالي</th> }
+            @if (mode == "external") { <th>ملاحظات</th> }
+            <th></th>
+        </tr></thead>
+        <tbody>@for (var i = 0; i < lines.Count; i++) { await Row(i.ToString(inv), lines[i]); }</tbody>
+        <tfoot><tr>
+            <td><button type="button" class="btn-sm" data-own-add>➕ سطر</button></td>
+            <td dir="ltr" style="text-align:right;font-weight:700;" data-own-sum="value" data-own-target="@(mode is "percent" or "member" ? "100" : null)"></td>
+            @if (mode == "member")
+            {
+                <td dir="ltr" style="text-align:right;" data-own-sum="profit"></td><td dir="ltr" style="text-align:right;" data-own-sum="loss"></td><td dir="ltr" style="text-align:right;" data-own-sum="capital"></td>
+            }
+            @if (mode == "external") { <td></td> }
+            <td></td>
+        </tr></tfoot>
+    </table>
+    <template>@{ await Row("0", new OwnLine()); }</template>
+</div>

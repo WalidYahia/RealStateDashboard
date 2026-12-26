@@ -1,0 +1,51 @@
+@model OwnPage
+@{
+    Layout = null;
+    string Text(object? c) => c switch
+    {
+        null => "", decimal d => d.ToString("N2", RealState.Web.AppCulture.Ar), DateTime d => RealState.Web.AppCulture.When(d),
+        OwnBadge b => b.Text, OwnLink l => l.Text, _ => c.ToString() ?? ""
+    };
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>@Model.Title</title>
+    <style>
+        body { font-family: "Segoe UI", Tahoma, sans-serif; padding: 24px; color: #111; }
+        h1 { font-size: 19px; text-align: center; margin: 4px 0; } h2 { font-size: 15px; margin: 16px 0 6px; }
+        .sub { text-align: center; color: #666; font-size: 12px; margin-bottom: 14px; }
+        .kpis { display: flex; flex-wrap: wrap; gap: 8px; } .kpis div { border: 1px solid #ccc; border-radius: 6px; padding: 6px 10px; font-size: 12px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { border: 1px solid #ccc; padding: 5px 7px; text-align: start; unicode-bidi: plaintext; }
+        th { background: #f2f2f2; } tfoot td { font-weight: 700; background: #f6f8fb; } .off { color: #888; text-decoration: line-through; }
+        .no-print { margin-bottom: 12px; } @@media print { .no-print { display: none; } }
+    </style>
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <h1>@Model.Title</h1>
+    <div class="sub">@Model.Subtitle @if (Model.PrintNote is not null) { <text>· @Model.PrintNote </text> } · طُبع @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")</div>
+    @if (Model.Kpis.Count > 0) { <div class="kpis">@foreach (var k in Model.Kpis) { <div>@k.Label: <strong>@k.Value @k.Unit</strong></div> }</div> }
+    @foreach (var s in Model.Sections.Where(s => s.Table is not null || s.Facts.Count > 0))
+    {
+        <h2>@s.Title</h2>
+        @if (s.Facts.Count > 0) { <table><tbody>@foreach (var (label, value) in s.Facts) { <tr><th style="width:190px;">@label</th><td>@Text(value)</td></tr> }</tbody></table> }
+        @if (s.Table is { } t)
+        {
+            <table>
+                <thead><tr>@foreach (var h in t.Headers) { <th>@h</th> }</tr></thead>
+                <tbody>
+                    @foreach (var r in t.Rows) { <tr class="@(r.Faded ? "off" : "")">@foreach (var c in r.Cells) { <td>@Text(c)</td> }</tr> }
+                    @if (t.Rows.Count == 0) { <tr><td colspan="@t.Headers.Length">@t.Empty</td></tr> }
+                </tbody>
+                @if (t.Totals is { } totals && t.Rows.Count > 0) { <tfoot><tr>@foreach (var c in totals) { <td>@Text(c)</td> }</tr></tfoot> }
+            </table>
+        }
+    }
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>

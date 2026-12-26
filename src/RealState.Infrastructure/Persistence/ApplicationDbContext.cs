@@ -156,6 +156,30 @@ public class ApplicationDbContext
     public DbSet<FinancialCustody> FinancialCustodies => Set<FinancialCustody>();
     public DbSet<FinancialCustodyMovement> FinancialCustodyMovements => Set<FinancialCustodyMovement>();
 
+    // الملاك والاستثمارات
+    public DbSet<CompanyOwner> CompanyOwners => Set<CompanyOwner>();
+    public DbSet<CompanyCapitalChange> CompanyCapitalChanges => Set<CompanyCapitalChange>();
+    public DbSet<OwnerCapitalCommitment> OwnerCapitalCommitments => Set<OwnerCapitalCommitment>();
+    public DbSet<OwnerCapitalTransaction> OwnerCapitalTransactions => Set<OwnerCapitalTransaction>();
+    public DbSet<OwnershipChange> OwnershipChanges => Set<OwnershipChange>();
+    public DbSet<OwnershipChangeLine> OwnershipChangeLines => Set<OwnershipChangeLine>();
+    public DbSet<OwnerCashMovement> OwnerCashMovements => Set<OwnerCashMovement>();
+    public DbSet<ExternalPartner> ExternalPartners => Set<ExternalPartner>();
+    public DbSet<PartnershipAgreement> PartnershipAgreements => Set<PartnershipAgreement>();
+    public DbSet<PartnershipMember> PartnershipMembers => Set<PartnershipMember>();
+    public DbSet<PartnerCashMovement> PartnerCashMovements => Set<PartnerCashMovement>();
+    public DbSet<ProfitSharingAgreement> ProfitSharingAgreements => Set<ProfitSharingAgreement>();
+    public DbSet<ProfitSharingMember> ProfitSharingMembers => Set<ProfitSharingMember>();
+    public DbSet<ProfitDistribution> ProfitDistributions => Set<ProfitDistribution>();
+    public DbSet<ProfitDistributionLine> ProfitDistributionLines => Set<ProfitDistributionLine>();
+    public DbSet<ProfitDistributionPayment> ProfitDistributionPayments => Set<ProfitDistributionPayment>();
+    public DbSet<CompanyInvestment> CompanyInvestments => Set<CompanyInvestment>();
+    public DbSet<InvestmentTransaction> InvestmentTransactions => Set<InvestmentTransaction>();
+    public DbSet<ExternalOwnerInvestment> ExternalOwnerInvestments => Set<ExternalOwnerInvestment>();
+    public DbSet<ExternalInvestmentPartner> ExternalInvestmentPartners => Set<ExternalInvestmentPartner>();
+    public DbSet<YearClosing> YearClosings => Set<YearClosing>();
+    public DbSet<OwnerAttachment> OwnerAttachments => Set<OwnerAttachment>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -506,6 +530,59 @@ public class ApplicationDbContext
         // unit attachments cascade with their unit.
         builder.Entity<Project>().HasOne(p => p.ProjectTypeRef).WithMany().HasForeignKey(p => p.ProjectTypeId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<ProjectUnitAttachment>().HasOne(a => a.Unit).WithMany().HasForeignKey(a => a.UnitId).OnDelete(DeleteBehavior.Cascade);
+
+        // Owners & investments: numbers unique per tenant, parties restricted (handled in code), lines go with their document,
+        // percentages keep 4 decimals.
+        builder.Entity<CompanyCapitalChange>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<OwnerCapitalTransaction>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<OwnershipChange>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<OwnerCashMovement>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<PartnerCashMovement>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<ProfitDistribution>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<ProfitDistributionPayment>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<CompanyInvestment>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<InvestmentTransaction>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<ExternalOwnerInvestment>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<PartnershipAgreement>().HasIndex(x => new { x.TenantId, x.Number, x.Version }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<OwnerCapitalTransaction>().HasIndex(x => x.SafeTransactionId);
+        builder.Entity<OwnerCashMovement>().HasIndex(x => x.SafeTransactionId);
+        builder.Entity<PartnerCashMovement>().HasIndex(x => x.SafeTransactionId);
+        builder.Entity<ProfitDistributionPayment>().HasIndex(x => x.SafeTransactionId);
+        builder.Entity<InvestmentTransaction>().HasIndex(x => x.SafeTransactionId);
+        builder.Entity<OwnerCapitalCommitment>().HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<OwnerCapitalTransaction>().HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<OwnershipChangeLine>().HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<OwnerCashMovement>().HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<PartnerCashMovement>().HasOne(x => x.Agreement).WithMany().HasForeignKey(x => x.AgreementId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<PartnerCashMovement>().HasOne(x => x.Partner).WithMany().HasForeignKey(x => x.ExternalPartnerId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<ProfitDistributionPayment>().HasOne(x => x.Line).WithMany().HasForeignKey(x => x.LineId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<InvestmentTransaction>().HasOne(x => x.Investment).WithMany().HasForeignKey(x => x.InvestmentId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<ExternalOwnerInvestment>().HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<OwnerCapitalCommitment>().HasOne(x => x.Change).WithMany(p => p.Lines).HasForeignKey(x => x.CapitalChangeId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<OwnershipChangeLine>().HasOne(x => x.Change).WithMany(p => p.Lines).HasForeignKey(x => x.OwnershipChangeId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<PartnershipMember>().HasOne(x => x.Agreement).WithMany(p => p.Members).HasForeignKey(x => x.AgreementId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<ProfitSharingMember>().HasOne(x => x.Agreement).WithMany(p => p.Members).HasForeignKey(x => x.AgreementId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<ProfitDistributionLine>().HasOne(x => x.Distribution).WithMany(p => p.Lines).HasForeignKey(x => x.DistributionId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<ExternalInvestmentPartner>().HasOne(x => x.Investment).WithMany(p => p.Partners).HasForeignKey(x => x.InvestmentId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<OwnershipChangeLine>().Property(x => x.Percentage).HasPrecision(9, 4);
+        builder.Entity<PartnershipMember>().Property(x => x.PartnershipPct).HasPrecision(9, 4);
+        builder.Entity<PartnershipMember>().Property(x => x.ProfitPct).HasPrecision(9, 4);
+        builder.Entity<PartnershipMember>().Property(x => x.LossPct).HasPrecision(9, 4);
+        builder.Entity<ProfitSharingMember>().Property(x => x.Percentage).HasPrecision(9, 4);
+        builder.Entity<ProfitDistributionLine>().Property(x => x.Percentage).HasPrecision(9, 4);
+        builder.Entity<ExternalOwnerInvestment>().Property(x => x.ParticipationPct).HasPrecision(9, 4);
+        builder.Entity<ExternalInvestmentPartner>().Property(x => x.Percentage).HasPrecision(9, 4);
+        // Two users paying / cancelling / approving the same document at once: the second save fails instead of posting twice.
+        builder.Entity<OwnerCapitalTransaction>().Property(x => x.Status).IsConcurrencyToken();
+        builder.Entity<OwnerCashMovement>().Property(x => x.Status).IsConcurrencyToken();
+        builder.Entity<PartnerCashMovement>().Property(x => x.Status).IsConcurrencyToken();
+        builder.Entity<ProfitDistributionPayment>().Property(x => x.Status).IsConcurrencyToken();
+        builder.Entity<InvestmentTransaction>().Property(x => x.Status).IsConcurrencyToken();
+        builder.Entity<ProfitDistribution>().Property(x => x.Status).IsConcurrencyToken();
+        builder.Entity<YearClosing>().Property(x => x.Status).IsConcurrencyToken();
+        builder.Entity<ProfitDistributionLine>().Property(x => x.PaidAmount).IsConcurrencyToken();
+        builder.Entity<YearClosing>().HasIndex(x => new { x.TenantId, x.Year });
+        builder.Entity<OwnerAttachment>().HasIndex(x => new { x.RecordType, x.RecordId });
 
         // Customer communication log cascades with its customer.
         builder.Entity<CustomerLog>().HasOne(l => l.Customer).WithMany().HasForeignKey(l => l.CustomerId).OnDelete(DeleteBehavior.Cascade);

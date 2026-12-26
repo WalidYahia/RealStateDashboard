@@ -1,0 +1,25 @@
+@model OwnCancelForm
+<form id="appModalForm" action="@Model.PostUrl" method="post">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="Id" />
+    <div class="status-message" style="background:var(--surface-2);border-color:var(--border);color:var(--text-secondary);">@Model.What</div>
+    <div class="form-grid">
+        @if (Model.HasEntry)
+        {
+            <div class="full">
+                <label asp-for="On" class="form-label"></label>
+                <input asp-for="On" class="form-control" type="datetime-local" dir="ltr" asp-format="{0:yyyy-MM-ddTHH:mm}" />
+                <span asp-validation-for="On" class="field-validation-error"></span>
+            </div>
+        }
+        else { <input type="hidden" name="On" value="@Model.On.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture)" /> }
+        <div class="full">
+            <label asp-for="Reason" class="form-label"></label>
+            <input asp-for="Reason" class="form-control" />
+            <span asp-validation-for="Reason" class="field-validation-error"></span>
+        </div>
+    </div>
+    @if (Model.HasEntry) { <p style="color:var(--muted);font-size:12px;margin-top:6px;">يُسجَّل قيد عكسي (وسند مقابل في الخزنة إن كانت الحركة نقدية)، وتبقى الحركة ظاهرة «ملغاة».</p> }
+    <button type="submit" class="btn-primary" style="margin-top:8px;background:var(--critical);">تأكيد الإلغاء</button>
+</form>

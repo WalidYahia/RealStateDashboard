@@ -31,6 +31,26 @@ public static class LedgerAccounts
     /// <summary>رواتب مستحقة الدفع — credited when a month's salary sheet is saved (accrued), cleared when it's paid.</summary>
     public const string SalariesPayable = "2400";
 
+    // --- owners & investments (الملاك والاستثمارات) ---
+    public const string OwnerAdvances = "1370";         // سلف على الملاك (SubKind=OwnerAdvance)
+    public const string Investments = "1600";           // group
+    public const string InvestmentProperty = "1610";    // one child per investment (SubKind=Investment)
+    public const string FinancialInvestments = "1620";
+    public const string JointVentures = "1630";
+    public const string OtherInvestments = "1690";
+    public const string DividendsPayable = "2500";      // SubKind=OwnerDividend / PartnerDividend
+    public const string OwnerLoans = "2600";            // SubKind=OwnerLoan
+    public const string PartnersCurrent = "2650";       // SubKind=PartnerCurrent
+    public const string OwnersCurrent = "3150";         // SubKind=OwnerCurrent
+    public const string RetainedEarnings = "3300";      // الأرباح المحتجزة
+    public const string InvestmentIncome = "4970";
+    public const string InvestmentGain = "4975";
+    public const string InvestmentExpense = "5970";
+    public const string InvestmentLoss = "5975";
+    /// <summary>Capital that was on 3100 before it was split per owner (رأس المال — غير موزَّع على الملاك).</summary>
+    public const string UnallocatedCapital = "3100.0";
+    public const string UnallocatedCapitalName = "رأس المال — غير موزَّع على الملاك";
+
     // --- group parents that user-defined categories (بنود) hang under ---
     public const string RevenueGroup = "4000";
     public const string ExpensesGroup = "5000";
@@ -38,7 +58,7 @@ public static class LedgerAccounts
     // --- postable leaf accounts ---
     public const string RealEstateInventory = "1400";
     public const string GoodsInventory = "1410";        // control account; per-warehouse subsidiaries hang under it
-    public const string OwnerCapital = "3100";
+    public const string OwnerCapital = "3100";          // control: one child per owner (SubKind=OwnerCapital)
     public const string OpeningBalanceEquity = "3200";
     public const string SalesRevenue = "4100";         // real-estate sales (عقود البيع)
     public const string GoodsSalesRevenue = "4200";    // product sales invoices (فواتير المبيعات)
@@ -61,7 +81,8 @@ public static class LedgerAccounts
     /// pages (customers / suppliers / contractors / safes / employees / fixed-asset categories), never hand-added in the chart.</summary>
     public static readonly IReadOnlyList<string> SubsidiaryControls =
         new[] { CashAndBanks, AccountsReceivable, EmployeeAdvances, FinancialCustody, AccountsPayable, ContractorsPayable, GoodsInventory,
-                FixedAssetsCost, AccumulatedDepreciation };
+                FixedAssetsCost, AccumulatedDepreciation, OwnerCapital, OwnersCurrent, OwnerAdvances, OwnerLoans, DividendsPayable,
+                PartnersCurrent, InvestmentProperty, FinancialInvestments, JointVentures, OtherInvestments };
 
     public static readonly IReadOnlyList<AccountDef> Defaults = new List<AccountDef>
     {
@@ -75,6 +96,12 @@ public static class LedgerAccounts
         new(FixedAssetsCost, "الأصول الثابتة", AccountType.Asset, "1000", false),
         new(AccumulatedDepreciation, "مجمع إهلاك الأصول الثابتة", AccountType.Asset, "1000", false),
         new(GoodsInventory, "المخزون", AccountType.Asset, "1000", false),   // control; per-warehouse subsidiaries
+        new(OwnerAdvances, "سلف على الملاك", AccountType.Asset, "1000", false),
+        new(Investments, "الاستثمارات", AccountType.Asset, "1000", false),
+        new(InvestmentProperty, "استثمارات عقارية", AccountType.Asset, Investments, false),
+        new(FinancialInvestments, "استثمارات مالية وحصص في شركات", AccountType.Asset, Investments, false),
+        new(JointVentures, "مشروعات مشتركة", AccountType.Asset, Investments, false),
+        new(OtherInvestments, "استثمارات أخرى", AccountType.Asset, Investments, false),
 
         // Liabilities
         new("2000", "الخصوم", AccountType.Liability, null, false),
@@ -82,11 +109,16 @@ public static class LedgerAccounts
         new(ContractorsPayable, "المقاولون (ذمم دائنة)", AccountType.Liability, "2000", false),
         new(GoodsReceivedNotInvoiced, "بضاعة واردة لم تُفوتر", AccountType.Liability, "2000", true),
         new(SalariesPayable, "رواتب مستحقة الدفع", AccountType.Liability, "2000", true),
+        new(DividendsPayable, "توزيعات أرباح مستحقة", AccountType.Liability, "2000", false),
+        new(OwnerLoans, "قروض الملاك", AccountType.Liability, "2000", false),
+        new(PartnersCurrent, "جاري الشركاء الخارجيين", AccountType.Liability, "2000", false),
 
         // Equity
         new("3000", "حقوق الملكية", AccountType.Equity, null, false),
-        new(OwnerCapital, "رأس المال", AccountType.Equity, "3000", true),
+        new(OwnerCapital, "رأس المال", AccountType.Equity, "3000", false),
+        new(OwnersCurrent, "جاري الملاك", AccountType.Equity, "3000", false),
         new(OpeningBalanceEquity, "رصيد افتتاحي", AccountType.Equity, "3000", true),
+        new(RetainedEarnings, "الأرباح المحتجزة (المرحلة)", AccountType.Equity, "3000", true),
 
         // Revenue
         new("4000", "الإيرادات", AccountType.Revenue, null, false),
@@ -98,6 +130,8 @@ public static class LedgerAccounts
         new(OtherRevenue, "إيرادات أخرى", AccountType.Revenue, "4000", true),
         new(AdjustmentsRevenue, "تسويات أرصدة دائنة", AccountType.Revenue, "4000", true),
         new(ContractCancellationFees, "إيرادات رسوم فسخ التعاقد", AccountType.Revenue, "4000", true),
+        new(InvestmentIncome, "إيرادات الاستثمارات", AccountType.Revenue, "4000", true),
+        new(InvestmentGain, "أرباح بيع وتسوية الاستثمارات", AccountType.Revenue, "4000", true),
 
         // Expenses
         new("5000", "المصروفات", AccountType.Expense, null, false),
@@ -112,5 +146,7 @@ public static class LedgerAccounts
         new(InventoryCostLoss, "خسائر تسوية تكلفة المخزون", AccountType.Expense, "5000", true),
         new(GeneralExpenses, "مصروفات عامة", AccountType.Expense, "5000", true),
         new(AdjustmentsExpense, "تسويات أرصدة مدينة", AccountType.Expense, "5000", true),
+        new(InvestmentExpense, "مصروفات الاستثمارات", AccountType.Expense, "5000", true),
+        new(InvestmentLoss, "خسائر بيع وتسوية الاستثمارات", AccountType.Expense, "5000", true),
     };
 }

@@ -1,0 +1,23 @@
+@model BalanceSheetVm
+@{ Layout = null; }
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>قائمة المركز المالي</title>
+    <style>
+        body { font-family: "Segoe UI", Tahoma, sans-serif; padding: 24px; color: #111; }
+        h1 { font-size: 19px; text-align: center; margin: 4px 0; } .sub { text-align: center; color: #666; font-size: 12px; margin-bottom: 14px; }
+        .no-print { margin-bottom: 12px; } @@media print { .no-print { display: none; } body { padding: 0; } }
+    </style>
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <h1>قائمة المركز المالي</h1>
+    <div class="sub">في @Model.AsOf.ToString("yyyy/MM/dd") · طُبع @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")</div>
+    <partial name="_BalanceSheetTable" model="Model" />
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>

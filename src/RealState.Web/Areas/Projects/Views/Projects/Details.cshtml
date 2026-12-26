@@ -92,6 +92,10 @@
     {
         <a class="subtab" data-tab="units" href="javascript:" onclick="pShowTab(event,'units')">الوحدات</a>
     }
+    @if (Model.ShowPartners)
+    {
+        <a class="subtab" data-tab="partners" href="javascript:" onclick="pShowTab(event,'partners')">الشركاء</a>
+    }
     @if (canContracts)
     {
         <a class="subtab" data-tab="contracts" href="javascript:" onclick="pShowTab(event,'contracts')">عقود البيع <span class="subtab-count">@Model.Contracts!.Rows.Count</span></a>
@@ -330,6 +334,50 @@
             </table>
         </div>
     </div>
+}
+
+<!-- partners -->
+@if (Model.ShowPartners)
+{
+<div id="ptab-partners" class="ptab" style="display:none;">
+    <div class="card-tile">
+        <div class="card-head">
+            <h3>شركاء المشروع
+                <button type="button" title="شرح الشراكة" aria-label="شرح الشراكة" onclick="appOpenModal('@Url.Action("Show", "OwnersHelp", new { area = "Accounting", topic = "partnership" })', 'شرح: اتفاقية الشراكة', 'xl')" style="border:none;background:none;cursor:pointer;font-size:16px;vertical-align:middle;">❓</button>
+            </h3>
+            @if (Model.Partnership is { } deal)
+            {
+                <a class="btn-sm" asp-area="Accounting" asp-controller="Partnerships" asp-action="Details" asp-route-id="@deal.Id">📇 اتفاقية PTN-@deal.Number</a>
+            }
+            else
+            {
+                <a class="btn-sm" asp-area="Accounting" asp-controller="Partnerships" asp-action="Index" asp-route-projectId="@Model.Project.Id">🤝 اتفاقيات الشراكة</a>
+            }
+        </div>
+        @if (Model.Partnership is null)
+        {
+            <p style="color:var(--muted);">لا توجد اتفاقية شراكة سارية لهذا المشروع — كله للشركة.</p>
+        }
+        else
+        {
+            var net = Model.PartnersNetProfit;
+            <table class="rs-table" data-no-grid>
+                <thead><tr><th>الطرف</th><th>نسبة الشراكة</th><th>نسبة الربح</th>@if (net is not null) { <th>نصيبه الإرشادي من @(net >= 0 ? "الربح" : "الخسارة")</th> }</tr></thead>
+                <tbody>
+                @foreach (var m in Model.Partnership.Members.OrderByDescending(m => m.PartnershipPct))
+                {
+                    <tr>
+                        <td>@(m.PartnerType == RealState.Application.Enums.PartnerType.Company ? "الشركة" : Model.PartnerNames.GetValueOrDefault(m.OwnerId ?? m.ExternalPartnerId ?? Guid.Empty, "—"))</td>
+                        <td>@m.PartnershipPct.ToString("0.####")%</td><td>@m.ProfitPct.ToString("0.####")%</td>
+                        @if (net is decimal n) { <td>@Math.Round(n * (n >= 0 ? m.ProfitPct : m.LossPct) / 100m, 2).ToString("N2", RealState.Web.AppCulture.Ar)</td> }
+                    </tr>
+                }
+                </tbody>
+            </table>
+            @if (net is not null) { <p style="color:var(--muted);font-size:12.5px;margin-top:6px;">صافي الربح من تقرير أرباح المشاريع: @net.Value.ToString("N2", RealState.Web.AppCulture.Ar) ج.م — لا يُستحق نصيب إلا بتوزيع أرباح معتمد.</p> }
+        }
+    </div>
+</div>
 }
 
 <!-- stages -->

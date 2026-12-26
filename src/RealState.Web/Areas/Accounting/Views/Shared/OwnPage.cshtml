@@ -1,0 +1,160 @@
+@model OwnPage
+@*
+    The one page of the owners / investments module (Areas/Accounting/Controllers/OwnersControllerBase.Show): title + ❓ help,
+    actions, KPIs, notices, filter, then sections (as tabs when Model.Tabs) with facts, a table or attachments.
+*@
+@{
+    ViewData["Title"] = Model.Title;
+    string N(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);
+    string Export(string kind, string? section = null)
+    {
+        var q = Context.Request.Query.Where(p => p.Key is not ("export" or "section")).SelectMany(p => p.Value, (p, v) => new KeyValuePair<string, string?>(p.Key, v)).ToList();
+        q.Add(new("export", kind));
+        if (section is not null) q.Add(new("section", section));
+        return Context.Request.Path + Microsoft.AspNetCore.Http.QueryString.Create(q);
+    }
+    async Task Buttons(IEnumerable<OwnAction> actions, bool small)
+    {
+        foreach (var a in actions)
+        {
+            var css = (a.Primary && !small ? "btn-new-tenant" : "btn-sm") + (a.Danger ? " btn-danger" : "");
+            if (a.Kind == OwnActionKind.Link)
+            {
+                <a class="@css" href="@a.Url" target="@(a.NewTab ? "_blank" : null)">@a.Text</a>
+            }
+            else if (a.Kind == OwnActionKind.Modal)
+            {
+                <button type="button" class="@css" data-own-modal="@a.Url" data-own-title="@a.Title" data-own-size="@(a.Xl ? "xl" : null)" data-quick-new="@(a.Primary && !small ? "" : null)">@a.Text</button>
+            }
+            else
+            {
+                <form action="@a.Url" method="post" style="display:inline;" data-confirm="@a.Title" data-danger="@(a.Danger ? "" : null)">@Html.AntiForgeryToken()<button type="submit" class="@css">@a.Text</button></form>
+            }
+        }
+    }
+    void Cell(object? c, bool strong)
+    {
+        switch (c)
+        {
+            case null: <td style="color:var(--muted);">—</td> break;
+            case decimal d: <td dir="ltr" style="text-align:right;white-space:nowrap;@(strong ? "font-weight:700;" : "")@(d < 0 ? "color:var(--critical);" : "")">@N(d)</td> break;
+            case DateTime d: <td dir="ltr" style="text-align:right;white-space:nowrap;">@RealState.Web.AppCulture.When(d)</td> break;
+            case OwnBadge b: <td><span class="badge-state @b.Css">@b.Text</span></td> break;
+            case OwnLink l: <td style="font-weight:600;"><a href="@l.Url">@l.Text</a></td> break;
+            default: <td style="@(strong ? "font-weight:700;" : "")">@c</td> break;
+        }
+    }
+}
+<div class="page-head">
+    <div>
+        <h1>@Model.Title
+            @if (Model.Help.Length > 0)
+            {
+                <button type="button" title="شرح الصفحة وما تفعله أزرارها" aria-label="شرح الصفحة" data-own-modal="@Url.Action("Show", "OwnersHelp", new { area = "Accounting", topic = Model.Help })" data-own-title="شرح: @Model.Title" data-own-size="xl" style="border:none;background:none;cursor:pointer;font-size:18px;vertical-align:middle;">❓</button>
+            }
+        </h1>
+        @if (Model.Subtitle is not null || Model.Badge is not null)
+        {
+            <p style="color:var(--muted);margin:2px 0 0;">@Model.Subtitle @if (Model.Badge is { } b) { <span class="badge-state @b.Css">@b.Text</span> }</p>
+        }
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        @{ await Buttons(Model.Actions, small: false); }
+        @if (Model.Sections.Any(s => s.Table is not null)) { <a class="btn-sm" href="@Export("print")" target="_blank">🖨 طباعة</a> }
+    </div>
+</div>
+
+@if (TempData["StatusMessage"] is string status) { <div class="status-message">@status</div> }
+@if (TempData["ErrorMessage"] is string error) { <div class="status-message" style="background:rgba(208,59,59,.12);border-color:var(--critical);color:var(--critical);">@error</div> }
+@foreach (var (text, warning) in Model.Notices)
+{
+    <div class="status-message" style="@(warning ? "background:rgba(237,161,0,.14);border-color:rgba(237,161,0,.5);color:var(--text-primary);" : "background:var(--surface-2);border-color:var(--border);color:var(--text-secondary);")">@(warning ? "⚠️ " : "")@text</div>
+}
+@if (Model.Kpis.Count > 0)
+{
+    <div class="kpi-grid" style="grid-template-columns:repeat(@Math.Min(Model.Kpis.Count, 5), 1fr);">
+        @foreach (var k in Model.Kpis)
+        {
+            <div class="kpi @k.Css"><div class="kpi-label">@k.Label</div><div class="kpi-value">@k.Value @if (k.Unit is not null) { <span class="kpi-unit">@k.Unit</span> }</div><div class="kpi-foot">@k.Foot</div></div>
+        }
+    </div>
+}
+@if (Model.Filter is not null) { <partial name="_FilterBar" model="Model.Filter" /> }
+
+@if (Model.Tabs && Model.Sections.Count > 1)
+{
+    <div class="subtabs" data-own-tabs style="margin-top:6px;">
+        @foreach (var s in Model.Sections)
+        {
+            <a class="subtab @(s == Model.Sections[0] ? "active" : "")" data-tab="@s.Key" href="#@s.Key">@s.Title@if (s.Table is { Rows.Count: > 0 } t) { <span class="subtab-count">@t.Rows.Count</span> }</a>
+        }
+    </div>
+}
+@foreach (var s in Model.Sections)
+{
+    <div class="card-tile" data-own-panel="@s.Key" style="@(Model.Tabs && s != Model.Sections[0] ? "display:none;" : "")">
+        <div class="card-head">
+            <h3>@s.Title</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                @{ await Buttons(s.Actions, small: true); }
+                @if (s.Table is { Rows.Count: > 0 }) { <a class="btn-sm" href="@Export("excel", s.Key)">⬇ Excel</a> }
+            </div>
+        </div>
+        @if (s.Note is not null) { <p style="color:var(--muted);font-size:12.5px;margin:0 0 8px;">@s.Note</p> }
+        @if (s.Facts.Count > 0)
+        {
+            <table class="rs-table" data-no-grid><tbody>
+                @foreach (var (label, value) in s.Facts) { <tr><td class="muted" style="width:190px;">@label</td>@{ Cell(value, false); }</tr> }
+            </tbody></table>
+        }
+        @if (s.Table is { } table)
+        {
+            var hasActions = table.Rows.Any(r => r.Actions.Count > 0);
+            <div style="overflow-x:auto;">
+            <table class="rs-table" id="own-@s.Key">
+                <thead><tr>@foreach (var h in table.Headers) { <th>@h</th> }@if (hasActions) { <th></th> }</tr></thead>
+                <tbody>
+                    @foreach (var r in table.Rows)
+                    {
+                        <tr style="@(r.Faded ? "opacity:.6;" : "")">
+                            @foreach (var c in r.Cells) { Cell(c, r.Strong); }
+                            @if (hasActions) { <td style="white-space:nowrap;">@{ await Buttons(r.Actions, small: true); }</td> }
+                        </tr>
+                    }
+                    @if (table.Rows.Count == 0) { <tr data-skip-search><td colspan="@table.Headers.Length" style="color:var(--muted)">@table.Empty</td></tr> }
+                </tbody>
+                @if (table.Totals is { } totals && table.Rows.Count > 0)
+                {
+                    <tfoot><tr>@foreach (var c in totals) { if (c is null) { <td></td> } else { Cell(c, true); } }@if (hasActions) { <td></td> }</tr></tfoot>
+                }
+            </table>
+            </div>
+        }
+        @if (s.Attachments is { } files)
+        {
+            @if (files.CanEdit)
+            {
+                <form asp-area="Accounting" asp-controller="OwnerFiles" asp-action="Upload" method="post" enctype="multipart/form-data" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="type" value="@((int)files.Type)" /><input type="hidden" name="id" value="@files.RecordId" />
+                    <input type="file" name="files" multiple class="form-control" style="max-width:360px;" required />
+                    <button type="submit" class="btn-sm">📎 رفع</button>
+                </form>
+            }
+            <table class="rs-table" data-no-grid><tbody>
+                @foreach (var f in files.Files)
+                {
+                    <tr>
+                        <td><a asp-area="Accounting" asp-controller="OwnerFiles" asp-action="Get" asp-route-id="@f.Id" target="_blank">📄 @f.Name</a></td>
+                        <td dir="ltr" style="text-align:right;color:var(--muted);">@((f.Size / 1024m).ToString("N0")) KB · @RealState.Web.AppCulture.When(f.At)</td>
+                        <td>@if (files.CanEdit) { <form asp-area="Accounting" asp-controller="OwnerFiles" asp-action="Delete" asp-route-id="@f.Id" method="post" data-confirm="حذف المرفق؟" data-danger>@Html.AntiForgeryToken()<button class="btn-sm btn-danger">🗑</button></form> }</td>
+                    </tr>
+                }
+                @if (files.Files.Count == 0) { <tr><td style="color:var(--muted);">لا توجد مرفقات.</td></tr> }
+            </tbody></table>
+        }
+    </div>
+}
+@section Scripts {
+    <script src="~/js/owners.js" asp-append-version="true"></script>
+}

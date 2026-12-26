@@ -36,6 +36,9 @@ public static class DbSeeder
         // One-time data fix: each fixed asset gets its own accounts under its category's (الأصول › الأصول الثابتة › الفئة › الأصل).
         await MigrateFixedAssetAccountsAsync(db);
 
+        // One-time data fix: «رأس المال» (3100) becomes a control account with one child per owner.
+        await MigrateOwnerCapitalAccountAsync(db);
+
         // var userManager = sp.GetRequiredService<UserManager<ApplicationUser>>();
         // var roleManager = sp.GetRequiredService<RoleManager<ApplicationRole>>();
         // await SeedTenantAsync(db);
@@ -131,6 +134,40 @@ public static class DbSeeder
         var used = (await db.JournalLines.IgnoreQueryFilters().Where(l => !l.IsDeleted && groupIds.Contains(l.AccountId))
             .Select(l => l.AccountId).Distinct().ToListAsync()).ToHashSet();
         foreach (var g in groups.Where(g => !used.Contains(g.Id))) g.IsPostable = false;
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// «رأس المال» (3100) used to be one postable account; owners now have their own accounts under it. Lines (and an opening
+    /// balance) already on it move to «رأس المال — غير موزَّع على الملاك» under it, so no balance changes; the user then
+    /// allocates it to the owners. Idempotent: only a still-postable 3100 is touched.
+    /// </summary>
+    private static async Task MigrateOwnerCapitalAccountAsync(ApplicationDbContext db)
+    {
+        var controls = await db.Accounts.IgnoreQueryFilters()
+            .Where(a => !a.IsDeleted && a.Code == LedgerAccounts.OwnerCapital && a.IsPostable).ToListAsync();
+        if (controls.Count == 0) return;
+        foreach (var control in controls)
+        {
+            var lines = await db.JournalLines.IgnoreQueryFilters().Where(l => l.AccountId == control.Id).ToListAsync();
+            var openings = await db.AccountOpeningBalances.IgnoreQueryFilters().Where(b => b.AccountId == control.Id).ToListAsync();
+            if (lines.Count > 0 || openings.Count > 0)
+            {
+                var child = new Account
+                {
+                    TenantId = control.TenantId, Code = LedgerAccounts.UnallocatedCapital, Name = LedgerAccounts.UnallocatedCapitalName,
+                    Type = control.Type, ParentId = control.Id, IsPostable = true, IsActive = true
+                };
+                db.Accounts.Add(child);
+                foreach (var l in lines) l.AccountId = child.Id;
+                foreach (var b in openings) b.AccountId = child.Id;
+                // An opening-balance entry is found by its account's id.
+                foreach (var e in await db.JournalEntries.IgnoreQueryFilters()
+                             .Where(e => e.SourceType == RealState.Application.Accounting.AccountingSources.OpeningBalance && e.SourceId == control.Id).ToListAsync())
+                    e.SourceId = child.Id;
+            }
+            control.IsPostable = false;
+        }
         await db.SaveChangesAsync();
     }
 

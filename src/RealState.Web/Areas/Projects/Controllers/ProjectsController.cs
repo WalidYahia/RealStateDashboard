@@ -139,6 +139,21 @@ public class ProjectsController : Controller
     {
         var vm = await BuildDetailsVmAsync(id, ct);
         if (vm is null) return NotFound();
+        if (Can(PermissionNames.PartnershipsView))
+        {
+            vm.ShowPartners = true;
+            DateTime day = ClientTime.Today, next = day.AddDays(1);
+            vm.Partnership = await _db.PartnershipAgreements.Include(a => a.Members)
+                .Where(a => a.ProjectId == id && a.EffectiveFrom < next && (a.EffectiveTo == null || a.EffectiveTo >= day))
+                .OrderByDescending(a => a.EffectiveFrom).ThenByDescending(a => a.Version).FirstOrDefaultAsync(ct);
+            if (vm.Partnership is not null)
+            {
+                foreach (var o in await _db.CompanyOwners.Select(o => new { o.Id, o.Name }).ToListAsync(ct)) vm.PartnerNames[o.Id] = o.Name;
+                foreach (var p in await _db.ExternalPartners.Select(p => new { p.Id, p.Name }).ToListAsync(ct)) vm.PartnerNames[p.Id] = p.Name;
+                if (Can(PermissionNames.ReportsProjectProfits))
+                    vm.PartnersNetProfit = (await RealState.Web.Areas.Reports.Controllers.ProjectProfitsController.BuildAsync(_db, id, ct)).TotNetProfit;
+            }
+        }
         if (Can(PermissionNames.ProjectsContracts))
             vm.Contracts = new RealState.Web.Areas.Sales.Models.SalesListVm
             {

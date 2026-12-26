@@ -31,6 +31,11 @@ public enum TxnSource
     ContractCancelRefund = 18,  // رد مستحقات عميل عن عقد بيع مفسوخ (مصروف — يقفل الرصيد الدائن للعميل)
     ContractorAccount = 19,     // سند صرف / قبض على حساب مقاول (من صفحتي المصروفات / الإيرادات) — يحرّك مستحقات المقاول
     SalaryPayment = 20,         // صرف كشف رواتب شهر (مصروف — يقفل «رواتب مستحقة الدفع»)
+    OwnerCapital = 21,          // رأس مال مالك: مساهمة نقدية / رد (الملاك) — قيده من صفحته
+    OwnerCash = 22,             // سحب / إيداع / سلفة / قرض مالك
+    PartnerCash = 23,           // مساهمة شريك خارجي / تسوية له
+    DividendPayment = 24,       // صرف توزيعات أرباح
+    Investment = 25,            // حركة استثمار للشركة
 }
 
 /// <summary>How a sales / purchase invoice is settled (نقدي / آجل).</summary>
