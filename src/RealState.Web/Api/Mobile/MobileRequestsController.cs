@@ -105,7 +105,7 @@ public sealed class MobileRequestsController : MobileApiController
                 ? "سجل الموظف المرتبط بحسابك غير نشط — لا يمكنك تقديم طلبات."
                 : await _flow.BlockReasonAsync(emp!, ct);
         }
-        else block = "حسابك غير مرتبط بسجل موظف — لا يمكنك تقديم طلبات. تواصل مع إدارة الموارد البشرية.";
+        else block = "حسابك غير مرتبط بسجل موظف نشط — لا يمكنك تقديم طلبات. تواصل مع إدارة الموارد البشرية.";
 
         int pv = 0, pl = 0, pm = 0;
         if (me.IsApprover)
@@ -332,7 +332,7 @@ public sealed class MobileRequestsController : MobileApiController
             if (me.EmployeeId is Guid mine) visible.Add(mine);
             visible.UnionWith(await _flow.DepartmentEmployeeIdsAsync(me, ct));
         }
-        var emps = await _db.Employees.AsNoTracking().ToDictionaryAsync(e => e.Id, ct);
+        var emps = await _db.Employees.AsNoTracking().Where(e => e.IsActive).ToDictionaryAsync(e => e.Id, ct);
         var depts = await _db.Departments.AsNoTracking().ToDictionaryAsync(d => d.Id, d => d.Name, ct);
         List<IHrRequest> list = k switch
         {
@@ -358,7 +358,7 @@ public sealed class MobileRequestsController : MobileApiController
         if (r is null) return null;
         var visible = await _flow.VisibleEmployeeIdsAsync(me, ct);
         if (visible is not null && !visible.Contains(r.EmployeeId)) return null;
-        var emp = await _db.Employees.FirstOrDefaultAsync(e => e.Id == r.EmployeeId, ct);
+        var emp = await _db.Employees.FirstOrDefaultAsync(e => e.Id == r.EmployeeId && e.IsActive, ct);
         return emp is null ? null : (r, emp);
     }
 

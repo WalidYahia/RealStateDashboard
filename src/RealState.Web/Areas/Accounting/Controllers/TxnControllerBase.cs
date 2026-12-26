@@ -374,14 +374,14 @@ public abstract class TxnControllerBase : Controller
 
     private async Task LoadHrOptionsAsync(TxnFormModel model, CancellationToken ct)
     {
-        var empNames = await _db.Employees.ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
+        var empNames = await _db.Employees.Where(e => e.IsActive).ToDictionaryAsync(e => e.Id, e => e.FullName, ct);   // an inactive employee's aren't offered
         var amounts = new Dictionary<Guid, decimal>();
         if (TxnType == TxnType.Expense)
         {
             var advs = await _db.Advances.Where(a => a.Status == DisbursementStatus.NotDisbursed).OrderBy(a => a.Number).ToListAsync(ct);
-            model.AdvanceOptions = advs.Select(a => { amounts[a.Id] = a.Amount; return new SelectListItem { Value = a.Id.ToString(), Text = $"ADV-{a.Number:D4} — {empNames.GetValueOrDefault(a.EmployeeId, "—")} — {a.Amount:N0} ج.م" }; }).ToList();
+            model.AdvanceOptions = advs.Where(a => empNames.ContainsKey(a.EmployeeId)).Select(a => { amounts[a.Id] = a.Amount; return new SelectListItem { Value = a.Id.ToString(), Text = $"ADV-{a.Number:D4} — {empNames.GetValueOrDefault(a.EmployeeId, "—")} — {a.Amount:N0} ج.م" }; }).ToList();
             var rws = await _db.Rewards.Where(r => r.PayVia == RewardPayVia.Cash && r.Status == PayStatus.NotPaid).OrderBy(r => r.Number).ToListAsync(ct);
-            model.RewardOptions = rws.Select(r => { amounts[r.Id] = r.Amount; return new SelectListItem { Value = r.Id.ToString(), Text = $"RWD-{r.Number:D4} — {empNames.GetValueOrDefault(r.EmployeeId, "—")} — {r.Amount:N0} ج.م" }; }).ToList();
+            model.RewardOptions = rws.Where(r => empNames.ContainsKey(r.EmployeeId)).Select(r => { amounts[r.Id] = r.Amount; return new SelectListItem { Value = r.Id.ToString(), Text = $"RWD-{r.Number:D4} — {empNames.GetValueOrDefault(r.EmployeeId, "—")} — {r.Amount:N0} ج.م" }; }).ToList();
             // Salary sheets saved and not fully paid (البند: رواتب) — each expense pays chosen employees of one.
             var sheets = await _db.SalarySheets.Where(s => s.Status != DisbursementStatus.Disbursed && s.Total > 0)
                 .OrderBy(s => s.Year).ThenBy(s => s.Month).ToListAsync(ct);
@@ -396,7 +396,7 @@ public abstract class TxnControllerBase : Controller
         {
             var advs = await _db.Advances.Where(a => a.RepaymentMethod == AdvanceRepaymentMethod.Cash && a.Status == DisbursementStatus.Disbursed).OrderBy(a => a.Number).ToListAsync(ct);
             var paid = (await _db.AdvanceRepayments.Where(r => r.Status == PayStatus.Paid).GroupBy(r => r.AdvanceId).Select(g => new { g.Key, Sum = g.Sum(x => x.Amount) }).ToListAsync(ct)).ToDictionary(x => x.Key, x => x.Sum);
-            model.AdvanceOptions = advs.Where(a => a.Amount - paid.GetValueOrDefault(a.Id, 0) > 0)
+            model.AdvanceOptions = advs.Where(a => empNames.ContainsKey(a.EmployeeId) && a.Amount - paid.GetValueOrDefault(a.Id, 0) > 0)
                 .Select(a => { var rem = a.Amount - paid.GetValueOrDefault(a.Id, 0); amounts[a.Id] = rem; return new SelectListItem { Value = a.Id.ToString(), Text = $"ADV-{a.Number:D4} — {empNames.GetValueOrDefault(a.EmployeeId, "—")} — متبقٍ {rem:N0} ج.م" }; }).ToList();
         }
         model.AmountsJson = System.Text.Json.JsonSerializer.Serialize(amounts.ToDictionary(k => k.Key.ToString(), v => v.Value));

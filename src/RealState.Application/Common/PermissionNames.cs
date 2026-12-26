@@ -152,6 +152,8 @@ public static class PermissionNames
     // a case-insensitive unique-index collision on the Permissions table)
     public const string HrView = "HR.View";     // view HR pages (employees, vacations, advances, rewards, settings)
     public const string HrManage = "HR.Manage"; // create/edit/delete + manage settings
+    // Activate / deactivate an employee (نشط / غير نشط) — on its own, so it can be given or withheld apart from HrManage.
+    public const string HrEmployeesActivate = "HR.Employees.Activate";
     // Accept / refuse employee requests (vacations, late/out permissions, missions) of every department — like the
     // head («رئيس قسم») of each department. Granted explicitly (never by the admin roles) so it names a real approver.
     public const string HrRequestsApproveAll = "HR.Requests.ApproveAll";
@@ -500,6 +502,7 @@ public static class PermissionNames
 
         new PermissionInfo(HrView,   "عرض الموارد البشرية (الموظفون، الإجازات، السلف، المكافآت)", GHr),
         new PermissionInfo(HrManage, "إدارة الموارد البشرية والإعدادات",                        GHr),
+        new PermissionInfo(HrEmployeesActivate, "تفعيل / تعطيل الموظفين", GHr),
         new PermissionInfo(HrRequestsApproveAll, "قبول / رفض الإجازات والأذونات والمأموريات لكل الأقسام", GHr),
         new PermissionInfo(HrRequestsDecideOwn, "قبول / رفض طلباتي (الإجازات والأذونات والمأموريات) بنفسي", GHr),
         new PermissionInfo(SalariesView,   "عرض كشوف الرواتب وطباعتها", GHr),
@@ -537,6 +540,7 @@ public static class PermissionNames
         [NotificationsViewAll] = ActivityLogView,   // سجل الإشعارات (كل المستخدمين): whoever reads the activity log
         [PurchaseInvoicesView] = SuppliersView,
         [SalariesView] = HrView,          // الرواتب: whoever reached HR keeps reaching its new salaries page
+        [HrEmployeesActivate] = HrManage,   // whoever manages employees can activate them, until it's taken away
         [SalariesCreate] = HrManage,
         [SalariesEdit] = HrManage,
         [SalariesDelete] = HrManage,

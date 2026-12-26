@@ -41,7 +41,7 @@ public sealed class MobileMeController : MobileApiController
 
         var e = await _db.Employees.AsNoTracking()
             .Include(x => x.Department).Include(x => x.JobRole).Include(x => x.Branch)
-            .FirstOrDefaultAsync(x => x.UserId == userId, ct);
+            .FirstOrDefaultAsync(x => x.UserId == userId && x.IsActive, ct);
         MeEmployee? employee = null;
         if (e is not null)
         {

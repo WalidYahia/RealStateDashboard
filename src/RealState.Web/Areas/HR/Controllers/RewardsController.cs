@@ -23,9 +23,9 @@ public class RewardsController : Controller
     public async Task<IActionResult> Index(DateTime? from, DateTime? to, string? q, CancellationToken ct)
     {
         (from, to) = DateFilterDefaults.TodayIfFresh(Request, from, to);
-        var empNames = await _db.Employees.ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
+        var empNames = await _db.Employees.Where(e => e.IsActive).ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
         var rewards = await _db.Rewards.ToListAsync(ct);
-        var rows = rewards.Select(r => new RewardRow
+        var rows = rewards.Where(r => empNames.ContainsKey(r.EmployeeId)).Select(r => new RewardRow
         {
             Id = r.Id, Number = r.Number, Employee = empNames.GetValueOrDefault(r.EmployeeId, "—"), Date = r.Date,
             Amount = r.Amount, PayVia = r.PayVia, Status = r.Status

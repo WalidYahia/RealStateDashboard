@@ -106,7 +106,7 @@ public class SalesController : Controller
             TotalCollected = collected,
             TotalRemaining = totalValue - collected,
             CustomersCount = custNames.Count,
-            SalespersonsCount = await _db.Employees.CountAsync(e => e.Type == EmployeeType.Salesperson, ct),
+            SalespersonsCount = await _db.Employees.CountAsync(e => e.IsActive && e.Type == EmployeeType.Salesperson, ct),
             UnitsSold = await _db.ProjectUnits.CountAsync(u => u.Status == UnitStatus.Sold, ct),
             SalesThisMonth = SalesIn(thisStart, nextStart),
             SalesPrevMonth = SalesIn(prevStart, thisStart),

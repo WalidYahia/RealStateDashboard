@@ -1,17 +1,32 @@
-@model List<EmployeeListItem>
+@model EmployeeListVm
 @{
     ViewData["Title"] = "الموظفون";
     var canManage = ViewData["CanManage"] as bool? ?? false;
+    var canActivate = ViewData["CanActivate"] as bool? ?? false;
+    var here = $"{Context.Request.Path}{Context.Request.QueryString}";   // back to the same filtered list
+    var f = Model.Filter;
+    var filter = FilterBarVm.For(Url.Action("Index"))
+        .Select("status", "الحالة", new[] { new SelectListItem("نشط", "active"), new SelectListItem("غير نشط", "inactive") }, f.Status, searchable: false)
+        .Select("branchId", "الموقع / الفرع", Model.Branches, f.BranchId)
+        .Select("departmentId", "القسم", Model.Departments, f.DepartmentId)
+        .Select("jobRoleId", "الوظيفة", Model.Roles, f.JobRoleId);
 }
 <div class="page-head"><h1>الموظفون</h1></div>
 
 @if (TempData["StatusMessage"] is string status) { <div class="status-message">@status</div> }
 
+<partial name="_FilterBar" model="filter" />
+
 <div class="card-tile">
     <div class="card-head">
         <h3>قائمة الموظفين</h3>
+        <span class="pill">العدد: <span data-live-count="#empTable">@Model.Rows.Count</span></span>
         <div style="display:flex;gap:12px;align-items:center;margin-inline-start:auto;flex-wrap:wrap;">
             <form asp-action="Print" method="get" target="_blank" style="display:flex;gap:12px;align-items:center;">
+                <input type="hidden" name="status" value="@f.Status" />
+                <input type="hidden" name="branchId" value="@f.BranchId" />
+                <input type="hidden" name="departmentId" value="@f.DepartmentId" />
+                <input type="hidden" name="jobRoleId" value="@f.JobRoleId" />
                 <label style="font-size:13px;color:var(--text-secondary);display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="withSalary" value="true" /> طباعة مع الراتب</label>
                 <label style="font-size:13px;color:var(--text-secondary);display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="withNationalId" value="true" /> طباعة مع الرقم القومي</label>
                 <button type="submit" class="btn-sm">🖨 طباعة</button>
@@ -21,11 +36,11 @@
     </div>
     <div class="list-search-bar"><input class="form-control list-search" data-target="#empTable" placeholder="🔍 بحث في القائمة..." /></div>
     <table class="rs-table" id="empTable">
-        <thead><tr><th>الكود</th><th>الاسم</th><th>الهاتف</th><th>الموقع / الفرع</th><th>القسم</th><th>الوظيفة</th><th>نوع التعاقد</th><th></th></tr></thead>
+        <thead><tr><th>الكود</th><th>الاسم</th><th>الهاتف</th><th>الموقع / الفرع</th><th>القسم</th><th>الوظيفة</th><th>نوع التعاقد</th><th>الحالة</th><th></th></tr></thead>
         <tbody>
-        @foreach (var e in Model)
+        @foreach (var e in Model.Rows)
         {
-            <tr data-search="@((e.Code + " " + e.Name + " " + e.Branch + " " + e.Department + " " + e.Role).ToLower())">
+            <tr data-search="@((e.Code + " " + e.Name + " " + e.Branch + " " + e.Department + " " + e.Role + " " + (e.IsActive ? "نشط" : "غير نشط")).ToLower())" style="@(e.IsActive ? null : "opacity:.65;")">
                 <td dir="ltr" style="text-align:right;font-size:12px;color:var(--text-secondary);word-break:break-all;max-width:160px;">@e.Code</td>
                 <td><a asp-action="Details" asp-route-id="@e.Id" style="color:var(--series-1);text-decoration:none;font-weight:600;">@e.Name</a></td>
                 <td dir="ltr" style="text-align:right;">@e.Phone</td>
@@ -33,17 +48,26 @@
                 <td>@e.Department</td>
                 <td>@e.Role</td>
                 <td>@e.EmploymentType</td>
+                <td style="white-space:nowrap;"><span class="badge-state @(e.IsActive ? "state-on" : "state-off")">@(e.IsActive ? "نشط" : "غير نشط")</span></td>
                 <td style="white-space:nowrap;">
                     <a class="btn-sm" asp-action="Details" asp-route-id="@e.Id">الملف</a>
                     @if (canManage)
                     {
                         <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("Form", new { id = e.Id })', 'تعديل الموظف', 'xl')">✏️ تعديل</button>
                     }
+                    @if (canActivate)
+                    {
+                        <partial name="_ActiveButton" model="(e.Id, e.Name, e.IsActive, here)" />
+                    }
+                    @if (canManage)
+                    {
+                        <form asp-action="Delete" asp-route-id="@e.Id" method="post" style="display:inline;" data-confirm="حذف الموظف «@e.Name»؟ سيُحذف حساب الدخول المرتبط به (إن وجد) أيضًا." data-danger>@Html.AntiForgeryToken()<input type="hidden" name="returnUrl" value="@here" /><button type="submit" class="btn-sm btn-danger" title="حذف الموظف">🗑</button></form>
+                    }
                 </td>
             </tr>
         }
-        @if (Model.Count == 0) { <tr data-skip-search><td colspan="8" style="color:var(--muted)">لا يوجد موظفون بعد.</td></tr> }
-        <tr data-no-results data-skip-search style="display:none;"><td colspan="8" style="color:var(--muted)">لا توجد نتائج.</td></tr>
+        @if (Model.Rows.Count == 0) { <tr data-skip-search><td colspan="9" style="color:var(--muted)">لا يوجد موظفون.</td></tr> }
+        <tr data-no-results data-skip-search style="display:none;"><td colspan="9" style="color:var(--muted)">لا توجد نتائج.</td></tr>
         </tbody>
     </table>
 </div>

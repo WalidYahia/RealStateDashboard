@@ -95,7 +95,7 @@ public class MaterialCustodyController : Controller
         {
             Rows = filtered.OrderByDescending(r => r.Number).ToList(),
             From = from, To = to, EmployeeId = employeeId, Status = status, ItemType = itemType, Q = q,
-            Employees = await EmployeeOptionsAsync(activeOnly: false, ct),
+            Employees = await EmployeeOptionsAsync(activeOnly: true, ct),
             ItemTypes = (await ItemTypesAsync(ct)).Select(t => new SelectListItem(t, t)).ToList(),
             HeldCount = held.Count,
             HeldValue = held.Sum(r => (r.Value ?? 0) * r.Quantity),

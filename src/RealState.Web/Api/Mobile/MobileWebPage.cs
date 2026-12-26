@@ -236,6 +236,11 @@ public static class MobileWebPage
             case "H1" or "H2" or "H3" or "H4": to.Add(new Block { Type = "heading", Text = Text(e) }); return;
             case "BR" or "HR" or "TEMPLATE" or "LABEL" or "LINK" or "META": return;
         }
+        if (e.ClassList.Contains("rep-grid"))   // an employee report's head: a label over its value
+        {
+            to.Add(new Block { Type = "facts", Headers = new(), Rows = e.Children.Select(x => new Row { Cells = { new Cell { T = Text(x.QuerySelector("span")) }, new Cell { T = Text(x.QuerySelector("strong")) } } }).ToList() });
+            return;
+        }
         var actions = e.Matches("button,a") ? new List<Act>() : null;
         if (actions is not null) { if (Button(e) is { } b) to.Add(new Block { Type = "actions", Actions = new() { b } }); return; }
         var structured = e.QuerySelector(Structural) is not null;
@@ -323,7 +328,7 @@ public static class MobileWebPage
         }
         b.Foot = Some(t.QuerySelectorAll("tfoot tr").Select(R).ToList());
         // A label / value table.
-        if (headers.Count == 0 && body.Count > 0 && body.All(r => r.Children.Length == 2 && r.Children[0].ClassList.Contains("muted"))) b.Type = "facts";
+        if (headers.Count == 0 && body.Count > 0 && body.All(r => r.Children.Length == 2 && (r.Children[0].ClassList.Contains("muted") || r.Children[0].TagName == "TH"))) b.Type = "facts";
         if (headers.Count > 0 && headers[^1].Length == 0) headers.RemoveAt(headers.Count - 1);
         return b;
     }
@@ -405,14 +410,17 @@ public static class MobileWebPage
     private static List<Act> Actions(IElement e)
     {
         var list = new List<Act>();
+        var printing = new List<Act>();   // several buttons: after the others, so they don't push «➕ جديد» off the screen
         foreach (var x in e.QuerySelectorAll("button,a[href],form"))
         {
             if (x.TagName != "FORM" && x.Closest("form") is not null) continue;
+            if (x.TagName == "FORM" && PrintForm(x) is { } prints) { printing.AddRange(prints); continue; }
             var a = x.TagName == "FORM" ? FormAction(x)
                 : x.TagName == "A" && !IsButton(x) ? (x.GetAttribute("href")!.StartsWith("tel:") || x.GetAttribute("href")!.Contains("wa.me/") ? Link(x) : null)
                 : Button(x);
             if (a is not null) list.Add(a);
         }
+        list.AddRange(printing);
         return list;
     }
 
@@ -435,12 +443,27 @@ public static class MobileWebPage
         if (LocalUrl(href) is not string url) return null;
         var q = url.IndexOf('?');
         string path = q < 0 ? url : url[..q], query = q < 0 ? "" : url[q..], action = MobileWebBridge.Action(path);
-        var file = action.EndsWith("Excel") || action.StartsWith("Csv") || action is "Attachment" or "Receipt" || path.StartsWith("/Accounting/OwnerFiles/Get") || query.Contains("export=excel");
+        var file = path.StartsWith("/Hr/") && action.StartsWith("Attachment") || action.EndsWith("Excel") || action.StartsWith("Csv") || action is "Attachment" or "Receipt" || path.StartsWith("/Accounting/OwnerFiles/Get") || query.Contains("export=excel");
         return new Act
         {
             Kind = MobileWebBridge.IsPrint(path, query) ? "print" : file ? "file" : "link", Text = Caption(e), Url = url,
             Danger = e.ClassList.Contains("btn-danger") ? true : null, Primary = e.ClassList.Contains("btn-new-tenant") ? true : null
         };
+    }
+
+    /// <summary>A print button with options (checkboxes): one print button for each choice of them.</summary>
+    private static List<Act>? PrintForm(IElement f)
+    {
+        if (string.Equals(f.GetAttribute("method"), "post", StringComparison.OrdinalIgnoreCase) || LocalUrl(f.GetAttribute("action")) is not string url
+            || !MobileWebBridge.IsPrint(url, "") || f.QuerySelector("button") is not { } button) return null;
+        static string Q(string? n, string? v) => $"{Uri.EscapeDataString(n ?? "")}={Uri.EscapeDataString(v ?? "")}";
+        var kept = f.QuerySelectorAll("input[type=hidden][name]").Where(i => i.GetAttribute("value") is { Length: > 0 }).Select(i => Q(i.GetAttribute("name"), i.GetAttribute("value"))).ToList();
+        var options = f.QuerySelectorAll("input[type=checkbox][name]").Select(i => (Query: Q(i.GetAttribute("name"), i.GetAttribute("value")), Label: Text(i.Closest("label")))).ToList();
+        Act A(string text, IEnumerable<string> chosen) => new() { Kind = "print", Text = text, Url = kept.Concat(chosen).ToList() is { Count: > 0 } q ? $"{url}?{string.Join('&', q)}" : url };
+        var list = new List<Act> { A(Caption(button), Array.Empty<string>()) };
+        list.AddRange(options.Select(o => A(o.Label, new[] { o.Query })));
+        if (options.Count > 1) list.Add(A(options[0].Label + string.Concat(options.Skip(1).Select(o => " و" + o.Label.Replace("طباعة مع ", ""))), options.Select(o => o.Query)));
+        return list;
     }
 
     /// <summary>A form inside a page: a confirm-and-post button, or a small form of its own (upload, add / rename a بند, a date).</summary>
@@ -455,12 +478,18 @@ public static class MobileWebPage
         if (inputs.Count == 0) return act;
         if (inputs.All(i => i.HasAttribute("disabled"))) return null;
         act.Kind = "form";
-        var file = inputs.Any(i => i.GetAttribute("type") == "file");
-        if (act.Text == "حفظ") act.Text = "✏️ تعديل";
+        // An input's own label (around it, for it, or beside it), else the form's first one.
+        string Label(IElement i) => i.GetAttribute("type") == "file" ? "الملفات"
+            : Null(Text(i.Closest("label"))) ?? (i.Id is { Length: > 0 } id ? Null(Text(f.QuerySelector($"label[for='{id}']"))) : null)
+            ?? (i.ParentElement != f ? Null(Text(i.ParentElement!.QuerySelector("label"))) : null) ?? Null(Text(f.QuerySelector("label")))
+            ?? i.GetAttribute("aria-label") ?? (i.GetAttribute("name") == "name" ? "اسم البند" : i.GetAttribute("placeholder")) ?? "";
+        // data-app-title: the name of the button that opens this form in the app (on the website the form is in the page itself).
+        if (f.GetAttribute("data-app-title") is { Length: > 0 } title) act.Text = title;
+        else if (act.Text == "حفظ") act.Text = "✏️ تعديل";
         act.Form = new Block
         {
             Type = "form", Mode = "inline", Title = act.Text, Text = act.Confirm, Action = url, Hidden = hidden, Submit = Caption(button),
-            Fields = inputs.Select(i => Field(i, file ? "الملفات" : Null(Text(f.QuerySelector("label"))) ?? i.GetAttribute("aria-label") ?? (i.GetAttribute("name") == "name" ? "اسم البند" : i.GetAttribute("placeholder")) ?? "")).ToList()
+            Fields = inputs.Select(i => Field(i, Label(i))).ToList()
         };
         return act;
     }
@@ -566,7 +595,10 @@ public static class MobileWebPage
             if (c.HasAttribute("data-need") && c.GetAttribute("data-need") != "safe" && form.QuerySelector("[data-own-type]") is null) continue;
             if (c.ClassList.Contains("validation-summary-errors") || c.Matches("input[type=hidden],button,template,.settle-foot,.settle-total")) continue;
             void Put(Block x) { x.When = When(c, form); b.Fields!.Add(x); }
-            if (c.HasAttribute("data-own-lines")) Put(OwnLines(c));
+            if (c.HasAttribute("data-checks")) Put(Checks(c));
+            else if (c.ClassList.Contains("form-panel")) Walk(c, form, b, done);
+            else if (c.ClassList.Contains("form-panel-title")) Put(new Block { Type = "heading", Text = Text(c) });
+            else if (c.HasAttribute("data-own-lines")) Put(OwnLines(c));
             else if (c.HasAttribute("data-settle-lines")) Put(SettleLines(c));
             else if (c.QuerySelector("#manualLines") is { } manual && c.QuerySelector("form,.form-grid") is null) Put(ManualLines(manual));
             else if (c.ClassList.Contains("txn-salary-lines")) Put(c.QuerySelector(".salpay") is { } s ? Salary(s) : new Block { Type = "salary" });
@@ -574,7 +606,7 @@ public static class MobileWebPage
             else if (c.ClassList.Contains("fa-section")) Put(new Block { Type = "heading", Text = Text(c) });
             else if (c.TagName == "TABLE") Put(Table(c));
             else if (c.ClassList.Contains("field-validation-error")) { if (Text(c) is { Length: > 0 } t) (b.Errors ??= new()).Add(t); }
-            else if (c.Matches("input,select,textarea")) Put(Field(c, c.GetAttribute("placeholder") ?? ""));
+            else if (c.Matches("input,select,textarea")) Put(Field(c, c.GetAttribute("type") == "checkbox" && Text(c.Closest("label")) is { Length: > 0 } own ? own : c.GetAttribute("placeholder") ?? ""));
             else if (c.Children.Any(x => x.Matches("label") || x.Matches(".sched-mode"))) Group(c, form, b);
             else if (c.QuerySelector("input,select,textarea,.status-message,table,.fa-section,[data-own-lines],[data-settle-lines],.txn-salary-lines,.field-validation-error") is not null) Walk(c, form, b, done);
             else if (Text(c) is { Length: > 0 } t) Put(new Block { Type = "text", Text = t, Tone = Tone(c) });
@@ -612,6 +644,17 @@ public static class MobileWebPage
             last.Label = "المبلغ";
             if (form.QuerySelector("[data-own-type]") is not null) last.Alt = new("متحصلات البيع (0 = بلا متحصلات)", new("Type", "tag", new[] { "proceeds" }));
         }
+    }
+
+    /// <summary>A list of checkboxes with one name: several choices of the same field (an option's «on» tag = ticked).</summary>
+    private static Block Checks(IElement c)
+    {
+        var boxes = c.QuerySelectorAll("input[type=checkbox]").ToList();
+        return new Block
+        {
+            Type = "checks", Name = boxes.FirstOrDefault()?.GetAttribute("name"), Label = Text(c.QuerySelector("label.form-label")), Hint = Null(Text(c.QuerySelector("p"))),
+            Options = boxes.Select(i => new Option(i.GetAttribute("value") ?? "", Text(i.Closest("label")), i.HasAttribute("checked") ? new[] { "on" } : null, null)).ToList()
+        };
     }
 
     private static Block Field(IElement c, string label)

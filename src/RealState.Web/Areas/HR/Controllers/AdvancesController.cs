@@ -28,13 +28,13 @@ public class AdvancesController : Controller
     public async Task<IActionResult> Index(DateTime? from, DateTime? to, string? q, CancellationToken ct)
     {
         (from, to) = DateFilterDefaults.TodayIfFresh(Request, from, to);
-        var empNames = await _db.Employees.ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
+        var empNames = await _db.Employees.Where(e => e.IsActive).ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
         var advances = await _db.Advances.ToListAsync(ct);
         var repaid = (await _db.AdvanceRepayments.Where(r => r.Status == PayStatus.Paid)
             .GroupBy(r => r.AdvanceId).Select(g => new { g.Key, Sum = g.Sum(x => x.Amount) }).ToListAsync(ct))
             .ToDictionary(x => x.Key, x => x.Sum);
 
-        var rows = advances.Select(a => new AdvanceRow
+        var rows = advances.Where(a => empNames.ContainsKey(a.EmployeeId)).Select(a => new AdvanceRow
         {
             Id = a.Id, Number = a.Number, Employee = empNames.GetValueOrDefault(a.EmployeeId, "—"), Date = a.Date,
             Amount = a.Amount, RepaymentMethod = a.RepaymentMethod, Status = a.Status, Repaid = repaid.GetValueOrDefault(a.Id, 0)

@@ -13,7 +13,7 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace RealState.Web.Api.Mobile;
 
 /// <summary>
-/// المالية والمحاسبة in the mobile app: <c>/api/mobile/web/{the web path}</c> runs the website's own action — same
+/// المالية والمحاسبة and الموظفون in the mobile app: <c>/api/mobile/web/{the web path}</c> runs the website's own action — same
 /// permissions, validation and journal entries — for the bearer-token user, and answers its page or popup form as JSON
 /// (<see cref="MobileWebPage"/>) that the app draws natively. So a change to one of these web pages reaches the app too.
 /// Files (Excel, attachments) pass through as they are. Printing: the app asks <c>POST /api/mobile/web-ticket</c> for a
@@ -36,11 +36,13 @@ public static class MobileWebBridge
     public static bool IsBridge(HttpContext ctx) => ctx.Items.ContainsKey(Item);
     private static bool IsOpen(HttpContext ctx) => ctx.Items[Item] is "open";
 
-    /// <summary>Pages the bridge may run: المالية والمحاسبة + بنود المصروفات والإيرادات.</summary>
+    /// <summary>Pages the bridge may run: المالية والمحاسبة + بنود المصروفات والإيرادات + الموظفون (with an employee's monthly report).</summary>
     public static bool Allowed(string path)
     {
         var p = path.Trim('/').Split('/');
         return p.Length >= 1 && p[0].Equals("TxnCategories", StringComparison.OrdinalIgnoreCase)
+            || p.Length >= 2 && p[0].Equals("Hr", StringComparison.OrdinalIgnoreCase)
+                && (p[1].Equals("Employees", StringComparison.OrdinalIgnoreCase) || p[1].Equals("EmployeeReport", StringComparison.OrdinalIgnoreCase))
             || p.Length >= 2 && p[0].Equals("Accounting", StringComparison.OrdinalIgnoreCase)
                 && !p[1].Equals("BalanceAdjustments", StringComparison.OrdinalIgnoreCase);   // opened from the customer / supplier statements only
     }
@@ -53,7 +55,7 @@ public static class MobileWebBridge
     public static string Action(string path)
     {
         var p = path.Trim('/').Split('/');
-        var i = p[0].Equals("Accounting", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+        var i = p[0].Equals("Accounting", StringComparison.OrdinalIgnoreCase) || p[0].Equals("Hr", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
         return p.Length > i ? p[i] : "Index";
     }
 

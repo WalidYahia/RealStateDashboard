@@ -1,0 +1,8 @@
+@model (Guid Id, string Name, bool IsActive, string ReturnUrl)
+@* تفعيل / تعطيل — shown only with the HR.Employees.Activate permission. *@
+@{
+    var confirm = Model.IsActive
+        ? $"تعطيل الموظف «{Model.Name}»؟ لن يظهر في أي صفحة ما عدا قائمة الموظفين، ولن يدخل في كشوف الرواتب الجديدة. يمكنك تفعيله مرة أخرى في أي وقت."
+        : $"تفعيل الموظف «{Model.Name}»؟ سيظهر مرة أخرى في كل الصفحات وكشوف الرواتب الجديدة.";
+}
+<form asp-area="Hr" asp-controller="Employees" asp-action="SetActive" asp-route-id="@Model.Id" method="post" style="display:inline;" data-confirm="@confirm">@Html.AntiForgeryToken()<input type="hidden" name="active" value="@(Model.IsActive ? "false" : "true")" /><input type="hidden" name="returnUrl" value="@Model.ReturnUrl" /><button type="submit" class="btn-sm">@(Model.IsActive ? "⏸ تعطيل" : "▶ تفعيل")</button></form>

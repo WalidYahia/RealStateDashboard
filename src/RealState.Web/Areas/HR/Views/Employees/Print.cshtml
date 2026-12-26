@@ -6,7 +6,8 @@
     var withNationalId = ViewBag.WithNationalId as bool? ?? false;
     string N(decimal v) => v.ToString("N0", RealState.Web.AppCulture.Ar);
     var totalSalary = Model.Sum(e => e.BasicSalary);
-    var baseCols = 7 + (withNationalId ? 1 : 0);   // # + الاسم + الهاتف + الموقع / الفرع + القسم + الوظيفة + نوع التعاقد (+ الرقم القومي)
+    var withStatus = Model.Any(e => !e.IsActive);
+    var baseCols = 7 + (withStatus ? 1 : 0) + (withNationalId ? 1 : 0);   // # + الاسم + الهاتف + الموقع / الفرع + القسم + الوظيفة + نوع التعاقد (+ الرقم القومي)
 }
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -35,6 +36,7 @@
         <thead>
             <tr>
                 <th>#</th><th>الاسم</th><th>الهاتف</th><th>الموقع / الفرع</th><th>القسم</th><th>الوظيفة</th><th>نوع التعاقد</th>
+                @if (withStatus) { <th>الحالة</th> }
                 @if (withNationalId) { <th>الرقم القومي</th> }
                 @if (withSalary) { <th>الراتب الأساسي</th> }
             </tr>
@@ -51,6 +53,7 @@
                 <td>@e.Department</td>
                 <td>@e.Role</td>
                 <td>@e.EmploymentType</td>
+                @if (withStatus) { <td>@(e.IsActive ? "نشط" : "غير نشط")</td> }
                 @if (withNationalId) { <td dir="ltr" style="text-align:right;">@e.NationalId</td> }
                 @if (withSalary) { <td>@N(e.BasicSalary)</td> }
             </tr>

@@ -74,7 +74,7 @@ public class MissionsController : HrRequestController
     {
         var me = await ActorAsync(ct);
         var visible = await _flow.VisibleEmployeeIdsAsync(me, ct);
-        var emps = await _db.Employees.AsNoTracking().ToDictionaryAsync(e => e.Id, ct);
+        var emps = await _db.Employees.AsNoTracking().Where(e => e.IsActive).ToDictionaryAsync(e => e.Id, ct);
         var depts = await _db.Departments.AsNoTracking().ToDictionaryAsync(d => d.Id, d => d.Name, ct);
         var query = _db.Missions.AsNoTracking();
         if (visible is not null) query = query.Where(v => visible.Contains(v.EmployeeId));

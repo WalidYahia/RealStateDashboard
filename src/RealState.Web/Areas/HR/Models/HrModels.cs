@@ -160,6 +160,26 @@ public class EmployeeListItem
     public string EmploymentType { get; set; } = string.Empty;
     public decimal BasicSalary { get; set; }
     public string? NationalId { get; set; }
+    public bool IsActive { get; set; }
+}
+
+/// <summary>The employees list's filters (query string).</summary>
+public class EmployeeListFilter
+{
+    /// <summary>"active" | "inactive"; empty = both.</summary>
+    public string? Status { get; set; }
+    public Guid? BranchId { get; set; }
+    public Guid? DepartmentId { get; set; }
+    public Guid? JobRoleId { get; set; }
+}
+
+public class EmployeeListVm
+{
+    public List<EmployeeListItem> Rows { get; set; } = new();
+    public EmployeeListFilter Filter { get; set; } = new();
+    public List<SelectListItem> Branches { get; set; } = new();
+    public List<SelectListItem> Departments { get; set; } = new();
+    public List<SelectListItem> Roles { get; set; } = new();
 }
 
 // ---------- Vacations ----------

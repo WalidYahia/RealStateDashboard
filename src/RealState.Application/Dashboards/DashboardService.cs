@@ -63,7 +63,7 @@ public class DashboardService : IDashboardService
 
         // --- People / marketing ---
         vm.CustomersCount = await _db.Customers.CountAsync(ct);
-        vm.SalespersonsCount = await _db.Employees.CountAsync(e => e.Type == EmployeeType.Salesperson, ct);
+        vm.SalespersonsCount = await _db.Employees.CountAsync(e => e.IsActive && e.Type == EmployeeType.Salesperson, ct);
         vm.CampaignsCount = await _db.Campaigns.CountAsync(ct);
         vm.CampaignsLeads = await _db.CampaignUpdates.SumAsync(u => (int?)u.Leads, ct) ?? 0;
 

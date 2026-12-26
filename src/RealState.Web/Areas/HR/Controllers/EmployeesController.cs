@@ -29,20 +29,36 @@ public class EmployeesController : Controller
     private bool CanManage() => User.HasClaim("permission", PermissionNames.HrManage);
     private const long MaxFileBytes = 15 * 1024 * 1024;
 
-    public async Task<IActionResult> Index(CancellationToken ct)
+    private bool CanActivate() => User.HasClaim("permission", PermissionNames.HrEmployeesActivate);
+
+    public async Task<IActionResult> Index(EmployeeListFilter filter, CancellationToken ct)
     {
-        var rows = await ListAsync(ct);
+        var rows = await ListAsync(filter, ct);
         ViewData["CanManage"] = CanManage();
-        return View(rows);
+        ViewData["CanActivate"] = CanActivate();
+        static SelectListItem Item(Guid id, string name) => new() { Value = id.ToString(), Text = name };
+        return View(new EmployeeListVm
+        {
+            Rows = rows, Filter = filter,
+            Branches = (await _db.Branches.OrderBy(b => b.Number).Select(b => new { b.Id, b.Name }).ToListAsync(ct)).Select(x => Item(x.Id, x.Name)).ToList(),
+            Departments = (await _db.Departments.OrderBy(d => d.Name).Select(d => new { d.Id, d.Name }).ToListAsync(ct)).Select(x => Item(x.Id, x.Name)).ToList(),
+            Roles = (await _db.JobRoles.OrderBy(r => r.Name).Select(r => new { r.Id, r.Name }).ToListAsync(ct)).Select(x => Item(x.Id, x.Name)).ToList()
+        });
     }
 
-    private async Task<List<EmployeeListItem>> ListAsync(CancellationToken ct)
+    /// <summary>The only list that also shows the inactive employees (so they can be activated again).</summary>
+    private async Task<List<EmployeeListItem>> ListAsync(EmployeeListFilter f, CancellationToken ct)
     {
         await HrBranches.EnsureDefaultAsync(_db, ct);   // every employee is on a branch
         var branches = await _db.Branches.ToDictionaryAsync(b => b.Id, b => b.Name, ct);
         var deps = await _db.Departments.ToDictionaryAsync(d => d.Id, d => d.Name, ct);
         var roles = await _db.JobRoles.ToDictionaryAsync(r => r.Id, r => r.Name, ct);
-        return (await _db.Employees.OrderBy(e => e.FullName).ToListAsync(ct)).Select(e => new EmployeeListItem
+        var q = _db.Employees.AsNoTracking();
+        if (f.Status is "active" or "inactive") { var on = f.Status == "active"; q = q.Where(e => e.IsActive == on); }
+        if (f.BranchId is Guid b0) q = q.Where(e => e.BranchId == b0);
+        if (f.DepartmentId is Guid d0) q = q.Where(e => e.DepartmentId == d0);
+        if (f.JobRoleId is Guid r0) q = q.Where(e => e.JobRoleId == r0);
+        return (await q.OrderByDescending(e => e.IsActive).ThenBy(e => e.FullName).ToListAsync(ct)).Select(e => new EmployeeListItem
         {
             Id = e.Id, Code = e.Code, Name = e.FullName, Phone = e.Phone,
             Branch = e.BranchId.HasValue ? branches.GetValueOrDefault(e.BranchId.Value, "—") : "—",
@@ -50,14 +66,15 @@ public class EmployeesController : Controller
             Role = e.JobRoleId.HasValue ? roles.GetValueOrDefault(e.JobRoleId.Value, "—") : "—",
             EmploymentType = e.EmploymentType.Ar(),
             BasicSalary = e.BasicSalary,
-            NationalId = e.NationalId
+            NationalId = e.NationalId,
+            IsActive = e.IsActive
         }).ToList();
     }
 
     [HttpGet]
-    public async Task<IActionResult> Print(bool withSalary, bool withNationalId, CancellationToken ct)
+    public async Task<IActionResult> Print(bool withSalary, bool withNationalId, EmployeeListFilter filter, CancellationToken ct)
     {
-        var rows = await ListAsync(ct);
+        var rows = await ListAsync(filter, ct);
         ViewBag.TenantId = _currentUser.TenantId;
         ViewBag.WithSalary = withSalary;
         ViewBag.WithNationalId = withNationalId;
@@ -202,10 +219,38 @@ public class EmployeesController : Controller
         return e;
     }
 
+    private IActionResult Back(string? returnUrl) => Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl!) : RedirectToAction(nameof(Index));
+
+    /// <summary>تفعيل / تعطيل — its own permission, apart from <see cref="PermissionNames.HrManage"/>. See <see cref="Employee.IsActive"/>.</summary>
+    [HttpPost]
+    [Authorize(Policy = PermissionNames.HrEmployeesActivate)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetActive(Guid id, bool active, string? returnUrl, CancellationToken ct)
+    {
+        var e = await _db.Employees.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null) return NotFound();
+        e.IsActive = active;
+        await _db.SaveChangesAsync(ct);
+        var message = active ? $"تم تفعيل الموظف «{e.FullName}»." : $"تم تعطيل الموظف «{e.FullName}» — لن يظهر إلا في قائمة الموظفين وكشوف الرواتب السابقة.";
+        if (!active)
+        {
+            // What he still holds of the company's isn't settled by deactivating him.
+            var open = new List<string>();
+            if (await _db.Advances.AnyAsync(a => a.EmployeeId == id && a.Status == DisbursementStatus.Disbursed
+                    && a.Amount > (_db.AdvanceRepayments.Where(p => p.AdvanceId == a.Id && p.Status == PayStatus.Paid).Sum(p => (decimal?)p.Amount) ?? 0), ct))
+                open.Add("سلف لم تُسدَّد بالكامل");
+            if (await _db.FinancialCustodies.AnyAsync(c => c.EmployeeId == id && c.Status == FinancialCustodyStatus.Open, ct)) open.Add("عُهد مالية مفتوحة");
+            if (await _db.MaterialCustodies.AnyAsync(c => c.EmployeeId == id && c.Status == MaterialCustodyStatus.HandedOver, ct)) open.Add("عُهد عينية لم تُستلم");
+            if (open.Count > 0) message += $" ⚠ ما زال عليه: {string.Join("، ", open)}.";
+        }
+        TempData["StatusMessage"] = message;
+        return Back(returnUrl);
+    }
+
     [HttpPost]
     [Authorize(Policy = PermissionNames.HrManage)]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Delete(Guid id, string? returnUrl, CancellationToken ct)
     {
         var e = await _db.Employees.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (e is null) return NotFound();
@@ -214,8 +259,8 @@ public class EmployeesController : Controller
             || await _db.Missions.AnyAsync(m => m.EmployeeId == id, ct)
             || await _db.MaterialCustodies.AnyAsync(c => c.EmployeeId == id, ct) || await _db.FinancialCustodies.AnyAsync(c => c.EmployeeId == id, ct))
         {
-            TempData["ErrorMessage"] = "لا يمكن حذف موظف لديه إجازات أو أذونات أو مأموريات أو سلف أو مكافآت أو عُهد.";
-            return RedirectToAction(nameof(Index));
+            TempData["ErrorMessage"] = "لا يمكن حذف موظف لديه إجازات أو أذونات أو مأموريات أو سلف أو مكافآت أو عُهد — يمكن تعطيله بدلًا من حذفه.";
+            return Back(returnUrl);
         }
         var atts = await _db.EmployeeAttachments.Where(a => a.EmployeeId == id).ToListAsync(ct);
         foreach (var a in atts) _db.EmployeeAttachments.Remove(a);
@@ -231,7 +276,7 @@ public class EmployeesController : Controller
         }
 
         TempData["StatusMessage"] = $"تم حذف الموظف «{e.FullName}»" + (e.UserId is not null ? " وحسابه المرتبط." : ".");
-        return RedirectToAction(nameof(Index));
+        return Back(returnUrl);
     }
 
     // ---------- Details + attachments ----------
@@ -250,6 +295,7 @@ public class EmployeesController : Controller
             ? await _db.MobileSessions.Where(s => s.UserId == uid && s.RevokedAt == null).OrderByDescending(s => s.LastSeenAt).ToListAsync(ct)
             : new List<MobileSession>();
         ViewData["CanManage"] = CanManage();
+        ViewData["CanActivate"] = CanActivate();
 
         // «العُهد» section — each list only for users who may view that custody register.
         if (User.HasClaim("permission", PermissionNames.FinancialCustodyView))

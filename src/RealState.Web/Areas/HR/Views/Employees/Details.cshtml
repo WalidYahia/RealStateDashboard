@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = Model.FullName;
     var canManage = ViewData["CanManage"] as bool? ?? false;
+    var canActivate = ViewData["CanActivate"] as bool? ?? false;
     var attachments = ViewBag.Attachments as List<EmployeeAttachment> ?? new();
     string N(decimal v) => v.ToString("N0", RealState.Web.AppCulture.Ar);
     string D(DateTime? d) => RealState.Web.AppCulture.When(d);   // date + time when it has one
@@ -10,12 +11,13 @@
 <div class="page-head">
     <div>
         <h1>@Model.FullName</h1>
-        <p style="color:var(--muted);margin:2px 0 0;">@(Model.JobRole?.Name ?? "—") · @(Model.Department?.Name ?? "—") · @Model.EmploymentType.Ar()</p>
+        <p style="color:var(--muted);margin:2px 0 0;">@(Model.JobRole?.Name ?? "—") · @(Model.Department?.Name ?? "—") · @Model.EmploymentType.Ar() <span class="badge-state @(Model.IsActive ? "state-on" : "state-off")">@(Model.IsActive ? "نشط" : "غير نشط")</span></p>
     </div>
     <div style="display:flex;gap:8px;">
         <a class="btn-sm" asp-action="Index" onclick="if (history.length > 1) { history.back(); return false; }">رجوع</a>
-        <a class="btn-sm" asp-controller="EmployeeReport" asp-action="Index" asp-route-employeeId="@Model.Id">📊 التقرير الشهري</a>
+        @if (Model.IsActive) { <a class="btn-sm" asp-controller="EmployeeReport" asp-action="Index" asp-route-employeeId="@Model.Id">📊 التقرير الشهري</a> }
         @if (canManage) { <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("Form", new { id = Model.Id })', 'تعديل الموظف', 'xl')">✏️ تعديل</button> }
+        @if (canActivate) { <partial name="_ActiveButton" model="(Model.Id, Model.FullName, Model.IsActive, Context.Request.Path.ToString())" /> }
         @if (canManage)
         {
             <form asp-action="Delete" asp-route-id="@Model.Id" method="post" style="display:inline;" data-confirm="حذف الموظف «@Model.FullName»؟ سيُحذف حساب الدخول المرتبط به (إن وجد) أيضًا." data-danger>@Html.AntiForgeryToken()<button type="submit" class="btn-sm btn-danger">🗑 حذف الموظف</button></form>
@@ -119,7 +121,7 @@
     </p>
     @if (canManage)
     {
-        <form asp-action="GeoFence" method="post" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px;">
+        <form asp-action="GeoFence" method="post" data-app-title="✏️ تعديل التقييد" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px;">
             @Html.AntiForgeryToken()
             <input type="hidden" name="employeeId" value="@Model.Id" />
             <label class="form-check" style="display:inline-flex;gap:8px;align-items:center;width:fit-content;margin-bottom:8px;">
@@ -245,7 +247,7 @@
     <div class="card-head"><h3>المرفقات</h3></div>
     @if (canManage)
     {
-        <form asp-action="AttachmentUpload" method="post" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-bottom:14px;">
+        <form asp-action="AttachmentUpload" method="post" data-app-title="⬆ رفع مرفق" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-bottom:14px;">
             @Html.AntiForgeryToken()
             <input type="hidden" name="employeeId" value="@Model.Id" />
             <div><label class="form-label">النوع</label><select name="kind" class="form-control" style="margin:0;" asp-items="RealState.Web.ArabicLabels.AttachmentKindOptions()"></select></div>

@@ -110,6 +110,10 @@ public class Employee : AuditableEntity, ITenantEntity
     public string? Phone { get; set; }
     public string? Email { get; set; }
     public EmployeeType Type { get; set; } = EmployeeType.Salesperson;
+    /// <summary>
+    /// نشط / غير نشط. An inactive employee is listed on the employees page only (to activate him again): not in HR lists,
+    /// choices or new salary sheets. Salary sheets that already include him and company records (tasks, custodies, vouchers) keep him.
+    /// </summary>
     public bool IsActive { get; set; } = true;
     public DateTime? HireDate { get; set; } // start date
 

@@ -211,7 +211,7 @@ public class LeadsController : Controller
             NewLeadsThisMonth = leads.Count(l => l.CreatedAt >= monthStart),
             TotalCustomers = await _db.Customers.CountAsync(c => !c.IsLead, ct),
             NewCustomersThisMonth = await _db.Customers.CountAsync(c => !c.IsLead && c.CreatedAt >= monthStart, ct),
-            Salespersons = await _db.Employees.CountAsync(e => e.Type == EmployeeType.Salesperson, ct),
+            Salespersons = await _db.Employees.CountAsync(e => e.IsActive && e.Type == EmployeeType.Salesperson, ct),
             BySource = leads.GroupBy(l => l.SourceLabel(campNames))
                 .Select(g => new CountRow(g.Key, g.Count())).OrderByDescending(r => r.Count).ToList(),
             BySalesperson = leads

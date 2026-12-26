@@ -112,7 +112,7 @@ public sealed class MobileHrController : MobileApiController
         string? effect, string? q, CancellationToken ct)
     {
         if (!CanView) return NoView();
-        var emps = await _db.Employees.AsNoTracking().Select(e => new { e.Id, e.FullName, e.Code }).ToDictionaryAsync(e => e.Id, ct);
+        var emps = await _db.Employees.AsNoTracking().Where(e => e.IsActive).Select(e => new { e.Id, e.FullName, e.Code }).ToDictionaryAsync(e => e.Id, ct);
         var varNames = await _db.HrVariables.AsNoTracking().ToDictionaryAsync(v => v.Id, v => v.Name, ct);
 
         var query = _db.EmployeeVariables.AsNoTracking().AsQueryable();
@@ -122,7 +122,7 @@ public sealed class MobileHrController : MobileApiController
         if (variableId.HasValue) query = query.Where(v => v.HrVariableId == variableId);
         if (ParseEffect(effect) is HrVariableEffect eff) query = query.Where(v => v.Effect == eff);
 
-        var rows = (await query.ToListAsync(ct)).Select(v => new EmployeeVariableDto(
+        var rows = (await query.ToListAsync(ct)).Where(v => emps.ContainsKey(v.EmployeeId)).Select(v => new EmployeeVariableDto(
             v.Id, VAR(v.Number), At(v.Date), v.EmployeeId,
             emps.TryGetValue(v.EmployeeId, out var e) ? e.FullName : "—", e?.Code,
             v.HrVariableId, varNames.GetValueOrDefault(v.HrVariableId, "—"), Code(v.Effect), v.Amount, v.Notes));
@@ -181,7 +181,8 @@ public sealed class MobileHrController : MobileApiController
         var variable = await _db.HrVariables.FirstOrDefaultAsync(v => v.Id == input.HrVariableId, ct);
         // An inactive variable can't be picked for a new entry — an existing entry may keep the one it already has.
         if (variable is null || (!variable.IsActive && existing?.HrVariableId != variable.Id)) return Invalid("المتغير غير متاح.");
-        if (!await _db.Employees.AnyAsync(e => e.Id == input.EmployeeId, ct)) return Invalid("الموظف غير موجود.");
+        var keepEmp = existing?.EmployeeId;
+        if (!await _db.Employees.AnyAsync(e => e.Id == input.EmployeeId && (e.IsActive || e.Id == keepEmp), ct)) return Invalid("الموظف غير موجود.");
 
         var date = input.Date ?? ClientTime.Now;
         date = DateTime.SpecifyKind(date, DateTimeKind.Unspecified);

@@ -165,7 +165,7 @@ public sealed class MobileAttendanceController : MobileApiController
     private async Task<Employee?> MyEmployeeAsync(CancellationToken ct)
     {
         if (_currentUser.UserId is not Guid uid) return null;
-        return await _db.Employees.AsNoTracking().Include(x => x.Branch).FirstOrDefaultAsync(x => x.UserId == uid, ct);
+        return await _db.Employees.AsNoTracking().Include(x => x.Branch).FirstOrDefaultAsync(x => x.UserId == uid && x.IsActive, ct);
     }
 
     private async Task<AttendanceSetting> SettingsAsync(CancellationToken ct) =>
@@ -190,5 +190,5 @@ public sealed class MobileAttendanceController : MobileApiController
 
     private static string Hm(TimeSpan t) => $"{t.Hours:D2}:{t.Minutes:D2}";
 
-    private IActionResult NoEmployee() => Error(403, "no_employee", "حسابك غير مرتبط بسجل موظف.");
+    private IActionResult NoEmployee() => Error(403, "no_employee", "حسابك غير مرتبط بسجل موظف نشط.");
 }

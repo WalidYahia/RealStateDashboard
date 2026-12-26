@@ -434,7 +434,8 @@ public sealed class MobileMarketingController : MobileApiController
         if (m.SalesPersonId is Guid sp)
         {
             var roles = await SalesRoleIdsAsync(ct);
-            if (!await _db.Employees.AnyAsync(e => e.Id == sp && e.JobRoleId != null && roles.Contains(e.JobRoleId.Value), ct))
+            var keep = c?.SalesPersonId;   // a lead may stay with a deactivated salesperson, not be given to one
+            if (!await _db.Employees.AnyAsync(e => e.Id == sp && (e.IsActive || e.Id == keep) && e.JobRoleId != null && roles.Contains(e.JobRoleId.Value), ct))
                 return Invalid("المندوب المحدد غير موجود.");
         }
         if (m.Channel == LeadChannel.Salesperson && m.SalesPersonId is null)
@@ -587,7 +588,7 @@ public sealed class MobileMarketingController : MobileApiController
     {
         if (!Has(PermissionNames.SalespersonsView)) return Forbidden("عرض المناديب");
         var roles = await SalesRoleIdsAsync(ct);
-        var list = await _db.Employees.Where(e => e.JobRoleId != null && roles.Contains(e.JobRoleId.Value)).OrderBy(e => e.FullName).ToListAsync(ct);
+        var list = await _db.Employees.Where(e => e.IsActive && e.JobRoleId != null && roles.Contains(e.JobRoleId.Value)).OrderBy(e => e.FullName).ToListAsync(ct);
         var depts = await _db.Departments.ToDictionaryAsync(d => d.Id, d => d.Name, ct);
         var roleNames = await _db.JobRoles.ToDictionaryAsync(r => r.Id, r => r.Name, ct);
         var ids = list.Select(e => (Guid?)e.Id).ToList();

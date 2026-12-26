@@ -6,7 +6,8 @@ using RealState.Application.Interfaces;
 namespace RealState.Web.Areas.Hr.Controllers;
 
 /// <summary>
-/// كشف الرواتب — builds a salary month's lines for the active employees:
+/// كشف الرواتب — builds a salary month's lines for the active employees (and, when re-calculating a sheet,
+/// those already on it even if deactivated since):
 /// <list type="bullet">
 /// <item>الراتب = الراتب الأساسي + الحوافز والعمولات (fixed; working hours / days from attendance are shown for information);</item>
 /// <item>متغيرات (+) = addition variables dated in the month + «مع الراتب» rewards not paid yet (dated by the month's end);</item>
@@ -48,7 +49,8 @@ internal static class HrPayroll
         Guid? employeeId, CancellationToken ct)
     {
         var end = to.Date.AddDays(1);   // date-time fields: [from, end)
-        var empQ = db.Employees.AsNoTracking().Where(e => e.IsActive);
+        var empQ = db.Employees.AsNoTracking().Where(e => e.IsActive
+            || (sheetId != null && db.SalarySheetLines.Any(l => l.SheetId == sheetId && l.EmployeeId == e.Id)));
         if (employeeId is Guid only) empQ = empQ.Where(e => e.Id == only);
         var employees = await empQ.OrderBy(e => e.Code).ThenBy(e => e.FullName).ToListAsync(ct);
         var ids = employees.Select(e => e.Id).ToList();

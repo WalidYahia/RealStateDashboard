@@ -59,11 +59,11 @@ public class EmployeeVariablesController : Controller
     private async Task<EmployeeVariableListVm> BuildListAsync(DateTime? from, DateTime? to, Guid? employeeId, Guid? variableId,
         HrVariableEffect? effect, string? q, CancellationToken ct)
     {
-        var empNames = await _db.Employees.ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
+        var empNames = await _db.Employees.Where(e => e.IsActive).ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
         var variables = await _db.HrVariables.OrderBy(v => v.Name).ToListAsync(ct);
         var varNames = variables.ToDictionary(v => v.Id, v => v.Name);
 
-        var rows = (await _db.EmployeeVariables.AsNoTracking().ToListAsync(ct)).Select(v => new EmployeeVariableRow
+        var rows = (await _db.EmployeeVariables.AsNoTracking().ToListAsync(ct)).Where(v => empNames.ContainsKey(v.EmployeeId)).Select(v => new EmployeeVariableRow
         {
             Id = v.Id, Number = v.Number, Date = v.Date,
             EmployeeId = v.EmployeeId, Employee = empNames.GetValueOrDefault(v.EmployeeId, "—"),
@@ -89,7 +89,7 @@ public class EmployeeVariablesController : Controller
         {
             Rows = rows.OrderByDescending(r => r.Date).ThenByDescending(r => r.Number).ToList(),
             From = from, To = to, EmployeeId = employeeId, VariableId = variableId, Effect = effect, Q = q,
-            Employees = await _db.Employees.OrderBy(e => e.FullName)
+            Employees = await _db.Employees.Where(e => e.IsActive).OrderBy(e => e.FullName)
                 .Select(e => new SelectListItem { Value = e.Id.ToString(), Text = e.FullName }).ToListAsync(ct),
             Variables = variables.Select(v => new SelectListItem { Value = v.Id.ToString(), Text = $"{v.Name} ({v.Effect.Sign()})" }).ToList()
         };
@@ -127,7 +127,8 @@ public class EmployeeVariablesController : Controller
         // An inactive variable can't be picked for a new entry — an existing entry may keep the one it already has.
         if (model.HrVariableId.HasValue && (variable is null || (!variable.IsActive && existing?.HrVariableId != variable.Id)))
             ModelState.AddModelError(nameof(model.HrVariableId), "المتغير غير متاح.");
-        if (model.EmployeeId is Guid eid && !await _db.Employees.AnyAsync(e => e.Id == eid, ct))
+        var keepEmp = existing?.EmployeeId;
+        if (model.EmployeeId is Guid eid && !await _db.Employees.AnyAsync(e => e.Id == eid && (e.IsActive || e.Id == keepEmp), ct))
             ModelState.AddModelError(nameof(model.EmployeeId), "الموظف غير موجود.");
         if (!ModelState.IsValid) return PartialView("_EmployeeVariableForm", await FillAsync(model, existing, ct));
 

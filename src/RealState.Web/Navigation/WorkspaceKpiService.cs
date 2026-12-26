@@ -91,7 +91,7 @@ public sealed class WorkspaceKpiService : IWorkspaceKpiService
             if (count > 0) k[key] = new($"{N(count)} مسودة غير مُرحّلة", "warn");
         if (Has("safes")) k["safes"] = new($"{N(await _db.Safes.CountAsync(s => s.IsActive, ct))} خزنة");
         if (Has("campaigns")) k["campaigns"] = new($"{N(await _db.Campaigns.CountAsync(ct))} حملة");
-        if (Has("employees")) k["employees"] = new($"{N(await _db.Employees.CountAsync(ct))} موظف");
+        if (Has("employees")) k["employees"] = new($"{N(await _db.Employees.CountAsync(e => e.IsActive, ct))} موظف");
         return k;
     }
 }

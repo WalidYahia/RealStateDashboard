@@ -48,7 +48,7 @@ public abstract class HrRequestController : Controller
         var me = await ActorAsync(ct);
         var visible = await _flow.VisibleEmployeeIdsAsync(me, ct);
         if (visible is not null && !visible.Contains(r.EmployeeId)) return null;
-        var emp = await _db.Employees.FirstOrDefaultAsync(e => e.Id == r.EmployeeId, ct);
+        var emp = await _db.Employees.FirstOrDefaultAsync(e => e.Id == r.EmployeeId && e.IsActive, ct);
         return emp is null ? null : (r, emp);
     }
 

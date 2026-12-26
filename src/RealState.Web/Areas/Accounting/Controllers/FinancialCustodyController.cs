@@ -94,7 +94,7 @@ public class FinancialCustodyController : Controller
         {
             Rows = filtered.OrderByDescending(r => r.Number).ToList(),
             From = from, To = to, EmployeeId = employeeId, Status = status, Q = q,
-            Employees = await EmployeeOptionsAsync(activeOnly: false, ct),
+            Employees = await EmployeeOptionsAsync(activeOnly: true, ct),
             OpenCount = open.Count,
             HeldByEmployees = open.Where(r => r.Balance > 0).Sum(r => r.Balance),
             OwedToEmployees = -open.Where(r => r.Balance < 0).Sum(r => r.Balance),

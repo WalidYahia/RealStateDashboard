@@ -44,7 +44,7 @@ public sealed class HrRequestWorkflow
     }
 
     /// <summary>Who is acting and what the flow lets him do.</summary>
-    /// <param name="EmployeeId">The employee record linked to the user's login (null = not an employee).</param>
+    /// <param name="EmployeeId">The employee record linked to the user's login (null = not an active employee).</param>
     /// <param name="HeadOfDepartmentIds">The departments the user actively heads («رئيس قسم») — empty when none.</param>
     /// <param name="DecideOwn">Holds <see cref="PermissionNames.HrRequestsDecideOwn"/>: may accept / refuse his own requests.</param>
     public sealed record Actor(
@@ -68,8 +68,7 @@ public sealed class HrRequestWorkflow
         var uid = _currentUser.UserId;
         var name = user.FindFirst("full_name")?.Value ?? user.Identity?.Name ?? "—";
         var emp = uid is Guid u
-            ? await _db.Employees.AsNoTracking().Where(e => e.UserId == u)
-                .OrderByDescending(e => e.IsActive)
+            ? await _db.Employees.AsNoTracking().Where(e => e.UserId == u && e.IsActive)
                 .Select(e => new { e.Id })
                 .FirstOrDefaultAsync(ct)
             : null;
@@ -101,7 +100,7 @@ public sealed class HrRequestWorkflow
     {
         if (a.HeadOfDepartmentIds.Count == 0) return new();
         var depts = a.HeadOfDepartmentIds.ToList();
-        return await _db.Employees.Where(e => e.DepartmentId != null && depts.Contains(e.DepartmentId.Value))
+        return await _db.Employees.Where(e => e.IsActive && e.DepartmentId != null && depts.Contains(e.DepartmentId.Value))
             .Select(e => e.Id).ToListAsync(ct);
     }
 

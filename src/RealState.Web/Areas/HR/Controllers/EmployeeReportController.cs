@@ -42,13 +42,13 @@ public class EmployeeReportController : Controller
         {
             EmployeeId = employeeId, MonthStartDay = settings.MonthStartDay,
             From = (from ?? period.From).Date, To = (to ?? period.To).Date,
-            Employees = await _db.Employees.OrderBy(e => e.FullName)
+            Employees = await _db.Employees.Where(e => e.IsActive).OrderBy(e => e.FullName)
                 .Select(e => new SelectListItem { Value = e.Id.ToString(), Text = e.FullName + " — " + e.Code }).ToListAsync(ct)
         };
         if (vm.To < vm.From) (vm.From, vm.To) = (vm.To, vm.From);
         if (employeeId is not Guid id) return vm;
 
-        var emp = await _db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
+        var emp = await _db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id && e.IsActive, ct);
         if (emp is null) { vm.EmployeeId = null; return vm; }
         vm.Employee = emp;
         vm.Branch = emp.BranchId is Guid b ? await _db.Branches.Where(x => x.Id == b).Select(x => x.Name).FirstOrDefaultAsync(ct) : null;

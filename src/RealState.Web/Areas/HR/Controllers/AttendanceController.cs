@@ -64,11 +64,11 @@ public class AttendanceController : Controller
         // A fresh open shows the current salary month.
         if (Request.Query.Count == 0) (from, to) = HrSalary.PeriodOf(ClientTime.Today, settings.MonthStartDay);
 
-        var employees = await _db.Employees.AsNoTracking().OrderBy(e => e.FullName)
+        var employees = await _db.Employees.AsNoTracking().Where(e => e.IsActive).OrderBy(e => e.FullName)
             .Select(e => new { e.Id, e.FullName, e.Code }).ToListAsync(ct);
         var byId = employees.ToDictionary(e => e.Id);
 
-        var q = _db.AttendanceRecords.AsNoTracking().AsQueryable();
+        var q = _db.AttendanceRecords.AsNoTracking().Where(a => _db.Employees.Any(e => e.Id == a.EmployeeId && e.IsActive));
         if (from.HasValue) { var f = from.Value.Date; q = q.Where(a => a.Date >= f); }
         if (to.HasValue) { var t = to.Value.Date; q = q.Where(a => a.Date <= t); }
         if (employeeId.HasValue) q = q.Where(a => a.EmployeeId == employeeId);
@@ -126,8 +126,8 @@ public class AttendanceController : Controller
         if (!CanManage()) return Forbid();
         if (!model.IsEdit && model.TimeIn is null && model.TimeOut is null)
             ModelState.AddModelError(nameof(model.TimeIn), "أدخل وقت الحضور أو الانصراف.");
-        var emp = model.EmployeeId is Guid eid ? await _db.Employees.FirstOrDefaultAsync(e => e.Id == eid, ct) : null;
-        if (model.EmployeeId.HasValue && emp is null) ModelState.AddModelError(nameof(model.EmployeeId), "الموظف غير موجود.");
+        var emp = model.EmployeeId is Guid eid ? await _db.Employees.FirstOrDefaultAsync(e => e.Id == eid && e.IsActive, ct) : null;
+        if (model.EmployeeId.HasValue && emp is null) ModelState.AddModelError(nameof(model.EmployeeId), "الموظف غير موجود أو غير نشط.");
         if (!ModelState.IsValid) return PartialView("_ManualForm", await FillManualAsync(model, ct));
 
         var day = model.Date!.Value.Date;
@@ -183,7 +183,7 @@ public class AttendanceController : Controller
         return PartialView("_ImportForm", new AttendanceImportFormModel
         {
             Settings = await HrSalary.EnsureSettingsAsync(_db, ct),
-            Employees = await _db.Employees.OrderBy(e => e.FullName)
+            Employees = await _db.Employees.Where(e => e.IsActive).OrderBy(e => e.FullName)
                 .Select(e => new SelectListItem { Value = e.Id.ToString(), Text = e.FullName + " — " + e.Code }).ToListAsync(ct)
         });
     }
@@ -200,7 +200,7 @@ public class AttendanceController : Controller
         if (rows is null) return Json(new { ok = false, error });
 
         // Employees by code (trimmed, case-insensitive) — optionally only the chosen one.
-        var employees = await _db.Employees.Where(e => employeeId == null || e.Id == employeeId).ToListAsync(ct);
+        var employees = await _db.Employees.Where(e => e.IsActive && (employeeId == null || e.Id == employeeId)).ToListAsync(ct);
         var byCode = employees.GroupBy(e => e.Code.Trim(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
@@ -246,7 +246,7 @@ public class AttendanceController : Controller
         var parts = new List<string> { $"تم استيراد {added} حركة حضور / انصراف" };
         if (duplicates > 0) parts.Add($"تم تجاهل {duplicates} حركة مسجلة من قبل");
         if (unknown.Count > 0)
-            parts.Add($"أكواد غير موجودة ({unknown.Count}): " + string.Join("، ", unknown.Take(10)) + (unknown.Count > 10 ? " …" : ""));
+            parts.Add($"أكواد غير موجودة أو لموظفين غير نشطين ({unknown.Count}): " + string.Join("، ", unknown.Take(10)) + (unknown.Count > 10 ? " …" : ""));
         var bad = rows.Where(r => r.Error is not null).ToList();
         if (bad.Count > 0)
             parts.Add($"صفوف لم تُقرأ ({bad.Count}): " + string.Join("، ", bad.Take(8).Select(r => $"صف {r.RowNumber} ({r.Error})")) + (bad.Count > 8 ? " …" : ""));

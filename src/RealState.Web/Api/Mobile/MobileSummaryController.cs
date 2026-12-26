@@ -42,7 +42,7 @@ public sealed class MobileSummaryController : MobileApiController
     public async Task<IActionResult> Get(DateOnly? from, DateOnly? to, CancellationToken ct)
     {
         var me = await _flow.ActorAsync(User, ct);
-        if (me.EmployeeId is not Guid empId) return Error(403, "no_employee", "حسابك غير مرتبط بسجل موظف.");
+        if (me.EmployeeId is not Guid empId) return Error(403, "no_employee", "حسابك غير مرتبط بسجل موظف نشط.");
         var emp = await _db.Employees.AsNoTracking().FirstAsync(e => e.Id == empId, ct);
         var dept = emp.DepartmentId is Guid d ? await _db.Departments.Where(x => x.Id == d).Select(x => x.Name).FirstOrDefaultAsync(ct) : null;
 

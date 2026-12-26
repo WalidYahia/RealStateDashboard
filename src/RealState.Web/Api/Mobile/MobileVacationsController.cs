@@ -26,8 +26,8 @@ public sealed class MobileVacationsController : MobileApiController
     public async Task<IActionResult> List(DateTime? from, DateTime? to, CancellationToken ct)
     {
         if (_currentUser.UserId is not Guid uid) return Error(401, "no_session", "Session not found.");
-        var employeeId = await _db.Employees.Where(e => e.UserId == uid).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
-        if (employeeId is null) return Error(403, "no_employee", "حسابك غير مرتبط بسجل موظف.");
+        var employeeId = await _db.Employees.Where(e => e.UserId == uid && e.IsActive).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
+        if (employeeId is null) return Error(403, "no_employee", "حسابك غير مرتبط بسجل موظف نشط.");
 
         var year = ClientTime.Today.Year;
         var start = (from ?? new DateTime(year, 1, 1)).Date;

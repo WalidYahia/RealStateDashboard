@@ -191,7 +191,7 @@ public class OwnersController : OwnersControllerBase
 
     private async Task<IActionResult> FormViewAsync(OwnerForm m, CancellationToken ct)
     {
-        m.Employees = await Db.Employees.OrderBy(e => e.FullName).Select(e => new SelectListItem(e.FullName, e.Id.ToString())).ToListAsync(ct);
+        m.Employees = await Db.Employees.Where(e => e.IsActive || e.Id == m.EmployeeId).OrderBy(e => e.FullName).Select(e => new SelectListItem(e.FullName, e.Id.ToString())).ToListAsync(ct);
         return PartialView("_OwnerForm", m);
     }
 
