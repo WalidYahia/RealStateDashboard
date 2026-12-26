@@ -127,6 +127,7 @@ public interface IApplicationDbContext
     DbSet<Attachment> Attachments { get; }
 
     DbSet<WorkTask> WorkTasks { get; }
+    DbSet<WorkTaskStatusDef> WorkTaskStatuses { get; }
     DbSet<WorkTaskLog> WorkTaskLogs { get; }
     DbSet<WorkTaskAttachment> WorkTaskAttachments { get; }
     DbSet<FixedAsset> FixedAssets { get; }

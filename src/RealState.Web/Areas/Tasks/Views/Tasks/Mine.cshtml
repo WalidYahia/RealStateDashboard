@@ -3,9 +3,9 @@
     ViewData["Title"] = "مهامي";
     var canCreate = ViewData["CanCreate"] as bool? ?? false;
     string? F(DateTime? d) => d?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-    var statusValues = Model.Status.Select(s => ((int)s).ToString()).ToList();
+    var statusValues = Model.Status.Select(s => s.ToString()).ToList();
     var severityValues = Model.Severity.Select(v => ((int)v).ToString()).ToList();
-    var statusItems = Enum.GetValues<WorkTaskStatus>().Select(st => new SelectListItem(st.Ar(), ((int)st).ToString())).ToList();
+    var statusItems = Model.StatusOptions;
     var severityItems = Enum.GetValues<TaskSeverity>().Select(sv => new SelectListItem(sv.Ar(), ((int)sv).ToString())).ToList();
     // One shared filter bar per tab (the hidden «tab» keeps the user on the same tab after searching / resetting).
     FilterBarVm TabFilter(string tab) => FilterBarVm.For(Url.Action("Mine")).Hide("tab", tab)

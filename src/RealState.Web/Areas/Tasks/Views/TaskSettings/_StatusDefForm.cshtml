@@ -1,0 +1,43 @@
+@model TaskStatusFormModel
+@using RealState.Application.Enums
+<form id="appModalForm" asp-area="Tasks" asp-controller="TaskSettings" asp-action="StatusForm" method="post">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    <input type="hidden" asp-for="Id" />
+    <div class="form-grid">
+        <div class="full">
+            <label asp-for="Name" class="form-label"></label>
+            <input asp-for="Name" class="form-control" maxlength="100" />
+            <span asp-validation-for="Name" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="Color" class="form-label"></label>
+            <input asp-for="Color" type="color" class="form-control" style="height:42px;padding:4px;" />
+            <span asp-validation-for="Color" class="field-validation-error"></span>
+        </div>
+        <div>
+            <label asp-for="SortOrder" class="form-label"></label>
+            <input asp-for="SortOrder" class="form-control" type="number" dir="ltr" />
+        </div>
+        <div class="full">
+            <label asp-for="Kind" class="form-label"></label>
+            <select asp-for="Kind" class="form-control">
+                @foreach (var k in Enum.GetValues<WorkTaskStatus>())
+                {
+                    <option value="@k" selected="@(k == Model.Kind)">@RealState.Web.Areas.Tasks.TaskStatuses.KindAr(k)</option>
+                }
+            </select>
+            <span style="color:var(--muted);font-size:12px;">لم تبدأ / جارية = المهمة مفتوحة · منتهية = المهمة مغلقة (لا تُحسب متأخرة)</span>
+            <span asp-validation-for="Kind" class="field-validation-error"></span>
+        </div>
+        <div class="full">
+            <label class="form-check"><input asp-for="IsDefault" type="checkbox" /> الحالة الافتراضية للمهام الجديدة</label>
+            <span asp-validation-for="IsDefault" class="field-validation-error"></span>
+        </div>
+        <div class="full">
+            <label class="form-check"><input asp-for="IsActive" type="checkbox" /> مفعّلة (الحالة المتوقفة لا يمكن اختيارها، وتبقى على المهام التي فيها)</label>
+            <span asp-validation-for="IsActive" class="field-validation-error"></span>
+        </div>
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:12px;">💾 حفظ</button>
+</form>

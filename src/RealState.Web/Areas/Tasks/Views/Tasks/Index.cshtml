@@ -9,7 +9,7 @@
     string Trunc(string s) => s.Length > 60 ? s[..60] + "…" : s;
 }
 @{
-    var statusValues = Model.Status.Select(s => ((int)s).ToString()).ToList();
+    var statusValues = Model.Status.Select(s => s.ToString()).ToList();
     var severityValues = Model.Severity.Select(v => ((int)v).ToString()).ToList();
     // Multi-choice filters go on the query string as repeated name=value pairs.
     var multiQs = string.Concat(statusValues.Select(v => "&status=" + v).Concat(severityValues.Select(v => "&severity=" + v)));
@@ -29,7 +29,7 @@
         .Select("departmentId", "القسم", Model.Departments, Model.DepartmentId)
         .Select("assigneeId", "المُكلَّف", Model.Employees, Model.AssigneeId)
         .Select("assignedBy", "أسندها", Model.Assigners, Model.AssignedBy)
-        .Checks("status", "الحالة", Enum.GetValues<WorkTaskStatus>().Select(st => new SelectListItem(st.Ar(), ((int)st).ToString())), statusValues)
+        .Checks("status", "الحالة", Model.StatusOptions, statusValues)
         .Checks("severity", "الأهمية", Enum.GetValues<TaskSeverity>().Select(sv => new SelectListItem(sv.Ar(), ((int)sv).ToString())), severityValues)
         .Print(Url.Action("PrintList", new { from = F(Model.From), to = F(Model.To), departmentId = Model.DepartmentId, assigneeId = Model.AssigneeId, assignedBy = Model.AssignedBy, withLog = "false" }) + multiQs, "طباعة القائمة")
         .Print(Url.Action("PrintList", new { from = F(Model.From), to = F(Model.To), departmentId = Model.DepartmentId, assigneeId = Model.AssigneeId, assignedBy = Model.AssignedBy, withLog = "true" }) + multiQs, "طباعة مع السجل");
@@ -57,7 +57,7 @@
                 <td dir="ltr" style="text-align:right;">@D(r.DueAt)</td>
                 <td title="@r.Description">@Trunc(r.Description)</td>
                 <td><span class="badge-role" style="color:@r.Severity.Color()">@r.Severity.Ar()</span></td>
-                <td><span class="badge-role" style="color:@r.Status.Color()">@r.Status.Ar()</span></td>
+                <td><span class="badge-role" style="color:@r.StatusColor">@r.StatusName</span></td>
                 <td style="white-space:nowrap;">
                     <a class="btn-sm" asp-action="Details" asp-route-id="@r.Id">التفاصيل</a>
                     @if (canEdit) { <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("Form", new { id = r.Id })', 'تعديل المهمة T-@r.Number')">✏️ تعديل</button> }

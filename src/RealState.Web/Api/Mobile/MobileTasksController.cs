@@ -18,7 +18,10 @@ public sealed record TaskDto(
     Guid Id, string Number, DateOnly AssignedOn, DateOnly? DueAt, DateTimeOffset? StartAt, string Description,
     string Severity, string Status, TaskPersonDto? Assignee, TaskByDto AssignedBy, bool HasAttachments,
     bool CanAct, bool CanEdit, bool CanDelete,
-    IReadOnlyList<TaskLogDto>? Logs = null, IReadOnlyList<TaskAttachmentDto>? Attachments = null);
+    IReadOnlyList<TaskLogDto>? Logs = null, IReadOnlyList<TaskAttachmentDto>? Attachments = null,
+    Guid? StatusId = null, string? StatusName = null, string? StatusColor = null);
+/// <summary>A tenant-defined task status («إعدادات المهام»). Kind: todo | inProgress | completed.</summary>
+public sealed record TaskStatusDto(Guid Id, string Name, string Color, string Kind, bool IsDefault, bool IsActive, int SortOrder);
 public sealed record TaskPage(IReadOnlyList<TaskDto> Items, int Page, int PageSize, int Total);
 public sealed record AssigneeDto(Guid Id, string Name, string? Department);
 
@@ -34,8 +37,10 @@ public sealed class TaskInputRequest
 
 public sealed class TaskStatusRequest
 {
-    /// <summary>"todo" | "inProgress" | "completed".</summary>
-    [Required] public string Status { get; set; } = string.Empty;
+    /// <summary>The new status (GET /api/mobile/tasks/statuses).</summary>
+    public Guid? StatusId { get; set; }
+    /// <summary>Older apps: "todo" | "inProgress" | "completed" — the first status of that kind.</summary>
+    public string? Status { get; set; }
     [StringLength(2000)] public string? Note { get; set; }
 }
 
@@ -75,7 +80,14 @@ public sealed class MobileTasksController : MobileApiController
     private Task<List<Guid>> MyEmployeeIdsAsync(CancellationToken ct) =>
         Me is Guid uid ? _db.Employees.Where(e => e.UserId == uid).Select(e => e.Id).ToListAsync(ct) : Task.FromResult(new List<Guid>());
 
-    /// <summary>GET /api/mobile/tasks?tab=assigned|delegated|self|all&amp;status=todo,inProgress&amp;severity=urgent&amp;from&amp;to&amp;page&amp;pageSize</summary>
+    /// <summary>GET /api/mobile/tasks/statuses — the tenant's task statuses, in order (inactive ones too: tasks may
+    /// still be in them, but they can't be chosen).</summary>
+    [HttpGet("statuses")]
+    public async Task<IActionResult> Statuses(CancellationToken ct) =>
+        Ok((await TaskStatuses.AllAsync(_db, ct)).Select(s =>
+            new TaskStatusDto(s.Id, s.Name, s.Color, TaskNotifications.StatusCode(s.Kind), s.IsDefault, s.IsActive, s.SortOrder)).ToList());
+
+    /// <summary>GET /api/mobile/tasks?tab=assigned|delegated|self|all&amp;status=todo,inProgress|{statusId},…&amp;severity=urgent&amp;from&amp;to&amp;page&amp;pageSize</summary>
     [HttpGet]
     public async Task<IActionResult> List(string? tab, string? status, string? severity, DateTime? from, DateTime? to,
         int page = 1, int pageSize = 20, CancellationToken ct = default)
@@ -97,11 +109,18 @@ public sealed class MobileTasksController : MobileApiController
             default: return Error(400, "invalid_tab", "tab must be assigned, delegated, self or all.");
         }
 
-        // No status filter = open tasks (to-do + in progress), like the web «مهامي».
-        var statuses = ParseList(status, ParseStatus);
-        if (statuses is null) return Error(400, "invalid_status", "Unknown status.");
-        if (statuses.Count == 0) statuses = new() { WorkTaskStatus.Todo, WorkTaskStatus.InProgress };
-        q = q.Where(t => statuses.Contains(t.Status));
+        // status = kinds (todo / inProgress / completed) and / or status ids. None = open tasks (every status that
+        // isn't a finished one), like the web «مهامي».
+        var kinds = new List<WorkTaskStatus>();
+        var statusIds = new List<Guid>();
+        foreach (var part in (status ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (Guid.TryParse(part, out var sid)) statusIds.Add(sid);
+            else if (ParseStatus(part) is WorkTaskStatus k) kinds.Add(k);
+            else return Error(400, "invalid_status", "Unknown status.");
+        }
+        if (kinds.Count == 0 && statusIds.Count == 0) q = q.Where(t => t.Status != WorkTaskStatus.Completed);
+        else q = q.Where(t => kinds.Contains(t.Status) || (t.StatusId != null && statusIds.Contains(t.StatusId.Value)));
         var severities = ParseList(severity, ParseSeverity);
         if (severities is null) return Error(400, "invalid_severity", "Unknown severity.");
         if (severities.Count > 0) q = q.Where(t => severities.Contains(t.Severity));
@@ -143,11 +162,13 @@ public sealed class MobileTasksController : MobileApiController
         long lo = YearSerial.Base(assignedOn.Year, 4), hi = YearSerial.End(assignedOn.Year, 4);
         var number = (int)YearSerial.Next(
             await _db.WorkTasks.Where(x => x.Number > lo && x.Number < hi).MaxAsync(x => (int?)x.Number, ct), assignedOn.Year, 4);
+        var startStatus = TaskStatuses.DefaultOf(await TaskStatuses.AllAsync(_db, ct));
         var t = new WorkTask
         {
+            StatusId = startStatus.Id,
             Number = number, AssignedOn = assignedOn, DepartmentId = deptId,
             AssigneeEmployeeId = req.AssigneeEmployeeId!.Value, DueAt = req.DueAt?.Date,
-            Description = req.Description.Trim(), Severity = severity, Status = WorkTaskStatus.Todo,
+            Description = req.Description.Trim(), Severity = severity, Status = startStatus.Kind,
             AssignedByUserId = Me, AssignedByName = MyName
         };
         _db.WorkTasks.Add(t);
@@ -200,18 +221,24 @@ public sealed class MobileTasksController : MobileApiController
     [HttpPost("{id:guid}/status")]
     public async Task<IActionResult> SetStatus(Guid id, TaskStatusRequest req, CancellationToken ct)
     {
-        if (ParseStatus(req.Status) is not WorkTaskStatus status) return Error(400, "invalid_status", "Unknown status.");
+        var all = await TaskStatuses.AllAsync(_db, ct);
+        var next = req.StatusId is Guid sid ? all.FirstOrDefault(s => s.Id == sid)
+            : ParseStatus(req.Status) is WorkTaskStatus kind ? TaskStatuses.FirstOfKind(all, kind) : null;
+        if (next is null) return Error(400, "invalid_status", "Unknown status.");
         var (t, error) = await LoadForActAsync(id, ct);
         if (error is not null) return error;
-        if (t!.Status != status)
+        if (!next.IsActive && next.Id != t!.StatusId) return Error(400, "inactive_status", "هذه الحالة متوقفة.");
+        if (t!.StatusId != next.Id)
         {
-            var old = t.Status;
-            t.Status = status;
-            var text = $"تغيير الحالة من «{old.Ar()}» إلى «{status.Ar()}»";
+            var oldKind = t.Status;
+            var oldName = TaskStatuses.NameOf(t.StatusId, t.Status, all.ToDictionary(s => s.Id));
+            t.StatusId = next.Id;
+            t.Status = next.Kind;
+            var text = $"تغيير الحالة من «{oldName}» إلى «{next.Name}»";
             if (!string.IsNullOrWhiteSpace(req.Note)) text += $" — {req.Note.Trim()}";
             AddLog(t.Id, text);
             await _db.SaveChangesAsync(ct);
-            await _notify.StatusChangedAsync(t, old, MyName, ct);
+            await _notify.StatusChangedAsync(t, oldKind, oldName, next.Name, MyName, ct);
         }
         else if (!string.IsNullOrWhiteSpace(req.Note))
         {
@@ -358,6 +385,7 @@ public sealed class MobileTasksController : MobileApiController
             .ToDictionaryAsync(e => e.Id, ct);
         var withFiles = (await _db.WorkTaskAttachments.AsNoTracking().Where(a => ids.Contains(a.WorkTaskId))
             .Select(a => a.WorkTaskId).Distinct().ToListAsync(ct)).ToHashSet();
+        var statuses = await TaskStatuses.MapAsync(_db, ct);
         return tasks.Select(t =>
         {
             var e = emps.GetValueOrDefault(t.AssigneeEmployeeId);
@@ -367,7 +395,9 @@ public sealed class MobileTasksController : MobileApiController
                 t.Severity == TaskSeverity.Urgent ? "urgent" : "normal", TaskNotifications.StatusCode(t.Status),
                 e is null ? null : new TaskPersonDto(e.Id, e.FullName, e.Dept),
                 new TaskByDto(t.AssignedByUserId, string.IsNullOrWhiteSpace(t.AssignedByName) ? "—" : t.AssignedByName),
-                withFiles.Contains(t.Id), CanAct(t, myEmp), CanEdit, CanDelete);
+                withFiles.Contains(t.Id), CanAct(t, myEmp), CanEdit, CanDelete,
+                StatusId: t.StatusId, StatusName: TaskStatuses.NameOf(t.StatusId, t.Status, statuses),
+                StatusColor: TaskStatuses.ColorOf(t.StatusId, t.Status, statuses));
         }).ToList();
     }
 

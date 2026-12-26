@@ -36,10 +36,32 @@ public class WorkTask : AuditableEntity, ITenantEntity
 
     public string Description { get; set; } = string.Empty;
     public TaskSeverity Severity { get; set; } = TaskSeverity.Normal;
+    /// <summary>The status's kind (not started / in progress / finished), kept in step with <see cref="StatusId"/>:
+    /// open-task counts, overdue and alerts go by it.</summary>
     public WorkTaskStatus Status { get; set; } = WorkTaskStatus.Todo;
+
+    /// <summary>The task's status, one of the tenant's statuses («إعدادات المهام»).</summary>
+    public Guid? StatusId { get; set; }
+    public WorkTaskStatusDef? StatusRef { get; set; }
 
     public ICollection<WorkTaskLog> Logs { get; set; } = new List<WorkTaskLog>();
     public ICollection<WorkTaskAttachment> Attachments { get; set; } = new List<WorkTaskAttachment>();
+}
+
+/// <summary>A task status the tenant defines in «إعدادات المهام» (name, color, order). <see cref="Kind"/> says what it
+/// means for the task: not started, in progress, or finished (a finished task is no longer open or overdue).</summary>
+public class WorkTaskStatusDef : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    /// <summary>Badge color (#rrggbb).</summary>
+    public string Color { get; set; } = "#64748b";
+    public WorkTaskStatus Kind { get; set; } = WorkTaskStatus.Todo;
+    public int SortOrder { get; set; }
+    /// <summary>New tasks start in this status (one per tenant).</summary>
+    public bool IsDefault { get; set; }
+    /// <summary>Inactive statuses can't be chosen any more; tasks already in them keep them.</summary>
+    public bool IsActive { get; set; } = true;
 }
 
 /// <summary>A single time-log entry on a task (status change or a manual note).</summary>

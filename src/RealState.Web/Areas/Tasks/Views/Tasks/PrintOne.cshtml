@@ -30,7 +30,7 @@
     <div class="sub">طُبع @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")</div>
 
     <table>
-        <tr><th style="width:170px;">الحالة</th><td>@Model.Status.Ar()</td></tr>
+        <tr><th style="width:170px;">الحالة</th><td>@Model.StatusName()</td></tr>
         <tr><th>الأهمية</th><td>@Model.Severity.Ar()</td></tr>
         <tr><th>تاريخ الإسناد</th><td>@D(Model.AssignedOn)</td></tr>
         <tr><th>أسندها</th><td>@(string.IsNullOrWhiteSpace(Model.AssignedByName) ? "—" : Model.AssignedByName)</td></tr>

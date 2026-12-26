@@ -231,6 +231,7 @@ public static class PermissionNames
     public const string TasksCreate = "Tasks.Create";
     public const string TasksEdit = "Tasks.Edit";
     public const string TasksDelete = "Tasks.Delete";
+    public const string TasksSettings = "Tasks.Settings"; // «إعدادات المهام»: define the task statuses
 
     // ----- Marketing: campaigns -----
     public const string CampaignsView = "Campaigns.View";
@@ -421,6 +422,7 @@ public static class PermissionNames
         new PermissionInfo(TasksCreate, "إسناد / إنشاء مهمة", GTasks),
         new PermissionInfo(TasksEdit,   "تعديل المهام", GTasks),
         new PermissionInfo(TasksDelete, "حذف المهام", GTasks),
+        new PermissionInfo(TasksSettings, "إعدادات المهام (تعريف حالات المهام)", GTasks),
 
         new PermissionInfo(HrView,   "عرض الموارد البشرية (الموظفون، الإجازات، السلف، المكافآت)", GHr),
         new PermissionInfo(HrManage, "إدارة الموارد البشرية والإعدادات",                        GHr),

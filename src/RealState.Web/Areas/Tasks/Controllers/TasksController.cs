@@ -42,7 +42,7 @@ public class TasksController : Controller
     // ---------------- List of all tasks ----------------
     [Authorize(Policy = PermissionNames.TasksView)]
     public async Task<IActionResult> Index(DateTime? from, DateTime? to, Guid? assigneeId, string? assignedBy,
-        Guid? departmentId, List<WorkTaskStatus>? status, List<TaskSeverity>? severity, CancellationToken ct)
+        Guid? departmentId, List<Guid>? status, List<TaskSeverity>? severity, CancellationToken ct)
     {
         (from, to) = DateFilterDefaults.TodayIfFresh(Request, from, to);
         var empNames = await _db.Employees.ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
@@ -51,10 +51,12 @@ public class TasksController : Controller
         var query = await ScopeToVisibleAsync(
             FilterTasks(from, to, assigneeId, assignedBy, departmentId, status, severity), ct);
         var tasks = await query.OrderByDescending(t => t.Number).ToListAsync(ct);
+        var statuses = await TaskStatuses.AllAsync(_db, ct);
 
         var vm = new TaskListVm
         {
             Rows = await BuildRowsAsync(tasks, empNames, depNames, ct),
+            StatusOptions = TaskStatuses.Options(statuses),
             From = from, To = to, AssigneeId = assigneeId, AssignedBy = assignedBy, DepartmentId = departmentId,
             Status = status ?? new(), Severity = severity ?? new(),
             Employees = await EmployeeOptionsAsync(ct),
@@ -79,7 +81,7 @@ public class TasksController : Controller
 
     // Shared filter for the all-tasks list and its print.
     private IQueryable<WorkTask> FilterTasks(DateTime? from, DateTime? to, Guid? assigneeId, string? assignedBy,
-        Guid? departmentId, List<WorkTaskStatus>? status, List<TaskSeverity>? severity)
+        Guid? departmentId, List<Guid>? status, List<TaskSeverity>? severity)
     {
         var q = _db.WorkTasks.AsNoTracking().AsQueryable();
         if (from.HasValue) q = q.Where(t => t.AssignedOn >= from.Value.Date);
@@ -87,7 +89,7 @@ public class TasksController : Controller
         if (assigneeId.HasValue) q = q.Where(t => t.AssigneeEmployeeId == assigneeId.Value);
         if (!string.IsNullOrEmpty(assignedBy)) q = q.Where(t => t.AssignedByName == assignedBy);
         if (departmentId.HasValue) q = q.Where(t => t.DepartmentId == departmentId.Value);
-        if (status is { Count: > 0 }) q = q.Where(t => status.Contains(t.Status));
+        if (status is { Count: > 0 }) q = q.Where(t => t.StatusId != null && status.Contains(t.StatusId.Value));
         if (severity is { Count: > 0 }) q = q.Where(t => severity.Contains(t.Severity));
         return q;
     }
@@ -96,13 +98,14 @@ public class TasksController : Controller
     [HttpGet]
     [Authorize(Policy = PermissionNames.TasksView)]
     public async Task<IActionResult> PrintList(DateTime? from, DateTime? to, Guid? assigneeId, string? assignedBy,
-        Guid? departmentId, List<WorkTaskStatus>? status, List<TaskSeverity>? severity, bool withLog, CancellationToken ct)
+        Guid? departmentId, List<Guid>? status, List<TaskSeverity>? severity, bool withLog, CancellationToken ct)
     {
         var empNames = await _db.Employees.ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
         var depNames = await _db.Departments.ToDictionaryAsync(d => d.Id, d => d.Name, ct);
         var query = await ScopeToVisibleAsync(
             FilterTasks(from, to, assigneeId, assignedBy, departmentId, status, severity), ct);
         var tasks = await query.OrderBy(t => t.Number).ToListAsync(ct);
+        var stMap = await TaskStatuses.MapAsync(_db, ct);
 
         var logsByTask = new Dictionary<Guid, List<WorkTaskLog>>();
         if (withLog)
@@ -122,6 +125,7 @@ public class TasksController : Controller
                 Assignee = empNames.GetValueOrDefault(t.AssigneeEmployeeId, "—"),
                 Department = t.DepartmentId.HasValue ? depNames.GetValueOrDefault(t.DepartmentId.Value, "—") : "—",
                 StartAt = t.StartAt, DueAt = t.DueAt, Description = t.Description, Severity = t.Severity, Status = t.Status,
+                StatusName = TaskStatuses.NameOf(t.StatusId, t.Status, stMap),
                 Logs = logsByTask.GetValueOrDefault(t.Id, new()).Select(l => new TaskLogLine(l.At, RealState.Web.Areas.Tasks.TaskVoice.Describe(l), l.ByName)).ToList()
             }).ToList()
         };
@@ -138,20 +142,22 @@ public class TasksController : Controller
         t.Department = t.DepartmentId.HasValue ? await _db.Departments.FirstOrDefaultAsync(x => x.Id == t.DepartmentId, ct) : null;
         t.Assignee = await _db.Employees.FirstOrDefaultAsync(x => x.Id == t.AssigneeEmployeeId, ct);
         t.Logs = await _db.WorkTaskLogs.Where(l => l.WorkTaskId == id).OrderBy(l => l.At).ToListAsync(ct);
+        t.StatusRef = t.StatusId.HasValue ? await _db.WorkTaskStatuses.FirstOrDefaultAsync(x => x.Id == t.StatusId, ct) : null;
         ViewBag.TenantId = _currentUser.TenantId;
         return View("PrintOne", t);
     }
 
     // ---------------- My tasks (three tabs) ----------------
     public async Task<IActionResult> Mine(DateTime? from, DateTime? to, string? assignedBy, Guid? assignedToId,
-        List<WorkTaskStatus>? status, List<TaskSeverity>? severity, string? tab, CancellationToken ct)
+        List<Guid>? status, List<TaskSeverity>? severity, string? tab, CancellationToken ct)
     {
         // Fresh open (nothing but the tab in the query — menus, the bell, «مسح الفلاتر»): every date, only open
-        // tasks (to-do + in progress), any severity. A submitted filter is respected as-is.
+        // tasks (every status that isn't a finished one), any severity. A submitted filter is respected as-is.
+        var statuses = await TaskStatuses.AllAsync(_db, ct);
         if (Request.Query.Keys.All(k => k.Equals("tab", StringComparison.OrdinalIgnoreCase)))
         {
             from = to = null;
-            status = new() { WorkTaskStatus.Todo, WorkTaskStatus.InProgress };
+            status = TaskStatuses.OpenIds(statuses);
         }
         var empNames = await _db.Employees.ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
         var depNames = await _db.Departments.ToDictionaryAsync(d => d.Id, d => d.Name, ct);
@@ -163,7 +169,7 @@ public class TasksController : Controller
         {
             if (from.HasValue) q = q.Where(t => t.AssignedOn >= from.Value.Date);
             if (to.HasValue) q = q.Where(t => t.AssignedOn < to.Value.Date.AddDays(1));
-            if (status is { Count: > 0 }) q = q.Where(t => status.Contains(t.Status));
+            if (status is { Count: > 0 }) q = q.Where(t => t.StatusId != null && status.Contains(t.StatusId.Value));
             if (severity is { Count: > 0 }) q = q.Where(t => severity.Contains(t.Severity));
             return q;
         }
@@ -190,6 +196,7 @@ public class TasksController : Controller
             Assigned = await BuildRowsAsync(assigned, empNames, depNames, ct),
             Delegated = await BuildRowsAsync(delegated, empNames, depNames, ct),
             SelfAssigned = await BuildRowsAsync(self, empNames, depNames, ct),
+            StatusOptions = TaskStatuses.Options(statuses),
             From = from, To = to, AssignedBy = assignedBy, AssignedToId = assignedToId, Status = status ?? new(), Severity = severity ?? new(),
             Assigners = await AssignerOptionsAsync(ct),
             Assignees = await EmployeeOptionsAsync(ct),
@@ -209,6 +216,7 @@ public class TasksController : Controller
         t.Department = t.DepartmentId.HasValue ? await _db.Departments.FirstOrDefaultAsync(x => x.Id == t.DepartmentId, ct) : null;
         t.Assignee = await _db.Employees.FirstOrDefaultAsync(x => x.Id == t.AssigneeEmployeeId, ct);
         t.Logs = await _db.WorkTaskLogs.Where(l => l.WorkTaskId == id).OrderByDescending(l => l.At).ToListAsync(ct);
+        t.StatusRef = t.StatusId.HasValue ? await _db.WorkTaskStatuses.FirstOrDefaultAsync(x => x.Id == t.StatusId, ct) : null;
         t.Attachments = await _db.WorkTaskAttachments.Where(x => x.WorkTaskId == id).OrderBy(x => x.FileName)
             .Select(x => new WorkTaskAttachment { Id = x.Id, WorkTaskId = x.WorkTaskId, FileName = x.FileName, ContentType = x.ContentType, Size = x.Size })
             .ToListAsync(ct);
@@ -270,11 +278,13 @@ public class TasksController : Controller
             long lo = YearSerial.Base(model.AssignedOn.Year, 4), hi = YearSerial.End(model.AssignedOn.Year, 4);
             var number = (int)YearSerial.Next(
                 await _db.WorkTasks.Where(x => x.Number > lo && x.Number < hi).MaxAsync(x => (int?)x.Number, ct), model.AssignedOn.Year, 4);
+            var startStatus = TaskStatuses.DefaultOf(await TaskStatuses.AllAsync(_db, ct));
             var t = new WorkTask
             {
+                StatusId = startStatus.Id,
                 Number = number, AssignedOn = model.AssignedOn, DepartmentId = deptId,
                 AssigneeEmployeeId = model.AssigneeEmployeeId!.Value, DueAt = model.DueAt,
-                Description = model.Description, Severity = model.Severity, Status = WorkTaskStatus.Todo,
+                Description = model.Description, Severity = model.Severity, Status = startStatus.Kind,
                 AssignedByUserId = _currentUser.UserId, AssignedByName = CurrentName()
             };
             _db.WorkTasks.Add(t);
@@ -310,7 +320,7 @@ public class TasksController : Controller
         var t = await _db.WorkTasks.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return NotFound();
         if (!await CanActAsync(t, ct)) return Forbid();
-        return PartialView("_StatusForm", new StatusFormModel { TaskId = t.Id, Status = t.Status });
+        return PartialView("_StatusForm", await StatusFormAsync(new StatusFormModel { TaskId = t.Id, StatusId = t.StatusId }, ct));
     }
 
     [HttpPost]
@@ -321,16 +331,24 @@ public class TasksController : Controller
         if (t is null) return NotFound();
         if (!await CanActAsync(t, ct)) return Forbid();
 
-        if (t.Status != model.Status)
+        var map = await TaskStatuses.MapAsync(_db, ct);
+        if (model.StatusId is not Guid newId || !map.TryGetValue(newId, out var next) || (!next.IsActive && newId != t.StatusId))
         {
-            var old = t.Status;
-            t.Status = model.Status;
+            ModelState.AddModelError(nameof(model.StatusId), "اختر الحالة.");
+            return PartialView("_StatusForm", await StatusFormAsync(model, ct));
+        }
+        if (t.StatusId != newId)
+        {
+            var oldKind = t.Status;
+            var oldName = TaskStatuses.NameOf(t.StatusId, t.Status, map);
+            t.StatusId = next.Id;
+            t.Status = next.Kind;
             // Changing the status auto-adds one log record.
-            var text = $"تغيير الحالة من «{old.Ar()}» إلى «{model.Status.Ar()}»";
+            var text = $"تغيير الحالة من «{oldName}» إلى «{next.Name}»";
             if (!string.IsNullOrWhiteSpace(model.Note)) text += $" — {model.Note.Trim()}";
             AddLog(t.Id, text);
             await _db.SaveChangesAsync(ct);
-            await _notify.StatusChangedAsync(t, old, CurrentName(), ct);   // in-app + push to the assigner and assignee
+            await _notify.StatusChangedAsync(t, oldKind, oldName, next.Name, CurrentName(), ct);   // in-app + push to the assigner and assignee
             TempData["StatusMessage"] = $"تم تحديث حالة المهمة T-{t.Number}.";
         }
         return Json(new { ok = true });
@@ -445,8 +463,11 @@ public class TasksController : Controller
     }
 
     // ---------------- helpers ----------------
-    private static TaskRow Row(WorkTask t, IReadOnlyDictionary<Guid, string> empNames, IReadOnlyDictionary<Guid, string> depNames) => new()
+    private static TaskRow Row(WorkTask t, IReadOnlyDictionary<Guid, string> empNames, IReadOnlyDictionary<Guid, string> depNames,
+        IReadOnlyDictionary<Guid, WorkTaskStatusDef> statuses) => new()
     {
+        StatusName = TaskStatuses.NameOf(t.StatusId, t.Status, statuses),
+        StatusColor = TaskStatuses.ColorOf(t.StatusId, t.Status, statuses),
         Id = t.Id, Number = t.Number, AssignedOn = t.AssignedOn,
         AssignedBy = string.IsNullOrWhiteSpace(t.AssignedByName) ? "—" : t.AssignedByName,
         Assignee = empNames.GetValueOrDefault(t.AssigneeEmployeeId, "—"),
@@ -459,11 +480,12 @@ public class TasksController : Controller
         IReadOnlyDictionary<Guid, string> empNames, IReadOnlyDictionary<Guid, string> depNames, CancellationToken ct)
     {
         var ids = tasks.Select(t => t.Id).ToList();
+        var statuses = await TaskStatuses.MapAsync(_db, ct);
         var withAttachments = (await _db.WorkTaskAttachments
             .Where(a => ids.Contains(a.WorkTaskId)).Select(a => a.WorkTaskId).Distinct().ToListAsync(ct)).ToHashSet();
         return tasks.Select(t =>
         {
-            var r = Row(t, empNames, depNames);
+            var r = Row(t, empNames, depNames, statuses);
             r.HasAttachments = withAttachments.Contains(t.Id);
             return r;
         }).ToList();
@@ -485,6 +507,15 @@ public class TasksController : Controller
         if (t.AssignedByUserId == _currentUser.UserId) return true;
         var myEmpIds = await MyEmployeeIdsAsync(ct);
         return myEmpIds.Contains(t.AssigneeEmployeeId);
+    }
+
+    /// <summary>The status popup's choices: active statuses, plus the task's current one if it was stopped.</summary>
+    private async Task<StatusFormModel> StatusFormAsync(StatusFormModel m, CancellationToken ct)
+    {
+        var all = await TaskStatuses.AllAsync(_db, ct);
+        m.Options = all.Where(s => s.IsActive || s.Id == m.StatusId)
+            .Select(s => new SelectListItem(s.Name, s.Id.ToString(), s.Id == m.StatusId)).ToList();
+        return m;
     }
 
     /// <summary>Adds a log entry by the current user (saved with the caller's SaveChanges).</summary>

@@ -239,25 +239,31 @@
     const chunks = s => s.split(/(?<=[.!؟?،:])\s+/).reduce((a, p) => { const last = a[a.length - 1];
         if (last && last.length < 40) a[a.length - 1] = last + ' ' + p; else a.push(p); return a; }, []).filter(Boolean);
     // Server voice: an answer is sent in parts of a few sentences (each part is one audio file, fetched just ahead of time).
+    // The first part is kept short (~one sentence) so playback starts quickly; the next part is made while it plays.
     const voiceParts = s => s.split(/(?<=[.!؟?])\s+/).reduce((a, p) => { const last = a[a.length - 1];
-        if (last && last.length + p.length < 320) a[a.length - 1] = last + ' ' + p; else a.push(p); return a; }, []).filter(Boolean);
+        const max = a.length === 1 ? 140 : 320;
+        if (last && last.length + p.length < max) a[a.length - 1] = last + ' ' + p; else a.push(p); return a; }, []).filter(Boolean);
     const audioCache = new Map();
     function audioFor(text) {
         if (!audioCache.has(text)) audioCache.set(text, (async () => {
             const r = await fetch('/api/assistant/voice', { method: 'POST', headers: H, credentials: 'same-origin', noLoader: true, body: JSON.stringify({ text }) });
-            if (!r.ok) throw new Error('voice ' + r.status);
+            if (!r.ok) { let msg = ''; try { msg = (await r.json()).error || ''; } catch { } throw new Error(msg || 'تعذّر تشغيل الصوت الآن. حاول بعد قليل.'); }
             return URL.createObjectURL(await r.blob());
         })().catch(e => { audioCache.delete(text); throw e; }));
         return audioCache.get(text);
     }
     const prepared = new Map();
-    async function speechFor(text) {
-        if (prepared.has(text)) return prepared.get(text);
-        try {
-            const r = await fetch('/api/assistant/speech', { method: 'POST', headers: H, credentials: 'same-origin', noLoader: true, body: JSON.stringify({ text }) });
-            if (r.ok) { const j = await r.json(); if (j.text) { prepared.set(text, j.text); return j.text; } }
-        } catch { }
-        return text;
+    // One request per answer (the early prepare and the play button share it); a failure is retried next time.
+    function speechFor(text) {
+        if (!prepared.has(text)) prepared.set(text, (async () => {
+            try {
+                const r = await fetch('/api/assistant/speech', { method: 'POST', headers: H, credentials: 'same-origin', noLoader: true, body: JSON.stringify({ text }) });
+                if (r.ok) { const j = await r.json(); if (j.text) return j.text; }
+            } catch { }
+            prepared.delete(text);
+            return text;
+        })());
+        return prepared.get(text);
     }
 
     const CPS = 13, SPEEDS = [1, 1.25, 1.5, 2, 0.75], RATE = { 0.75: 0.75, 1: 0.95, 1.25: 1.18, 1.5: 1.4, 2: 1.85 };
@@ -276,6 +282,8 @@
             <span class="aw-vp-time">0:00</span>
             <button type="button" class="aw-vp-speed" title="السرعة">${speed}×</button>`;
         el.appendChild(box);
+        // Prepare the spoken text (tashkeel) now, so pressing play only waits for the first short audio part.
+        if (serverVoice) speechFor(text).catch(() => { });
         const playBtn = box.querySelector('.aw-vp-play'), bar = box.querySelector('.aw-vp-bar'), time = box.querySelector('.aw-vp-time');
         let parts = null, starts = [], total = 0, pos = 0, playing = false, gen = 0, dragging = false, tick = null;
         let useServer = serverVoice, audio = null;
@@ -305,10 +313,11 @@
                 if (i >= parts.length) { playing = false; pos = 0; icon('play'); if (active === api) active = null; show(); return; }
                 let url;
                 try { url = await audioFor(parts[i]); }
-                catch {
+                catch (e) {
+                    // Never switch to another voice mid-answer: say why and let the user press play again later.
                     if (my !== gen) return;
-                    if (tts) { useServer = false; parts = null; await load(); ttsPlayFrom(Math.min(pos, total)); }   // fall back to the browser's voice
-                    else { playing = false; icon('play'); window.appToast?.('تعذّر تشغيل الصوت الآن. حاول بعد قليل.', 'info'); }
+                    playing = false; icon('play');
+                    window.appToast?.(e?.message || 'تعذّر تشغيل الصوت الآن. حاول بعد قليل.', 'info');
                     return;
                 }
                 if (my !== gen) return;

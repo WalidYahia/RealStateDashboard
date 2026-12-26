@@ -511,6 +511,10 @@ public static class ArabicLabels
         _ => "var(--muted)"
     };
 
+    /// <summary>A task's status name / color (its tenant-defined status, or the built-in kind if it has none).</summary>
+    public static string StatusName(this WorkTask t) => t.StatusRef?.Name ?? t.Status.Ar();
+    public static string StatusColor(this WorkTask t) => t.StatusRef?.Color ?? t.Status.Color();
+
     public static List<SelectListItem> WorkTaskStatusOptions(WorkTaskStatus? s = null) => Options<WorkTaskStatus>(Ar, s);
 
     public static string Ar(this TaskSeverity s) => s switch

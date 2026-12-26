@@ -4,8 +4,9 @@
     <input type="hidden" asp-for="TaskId" />
     <div class="form-grid">
         <div class="full">
-            <label asp-for="Status" class="form-label"></label>
-            <select asp-for="Status" class="form-control" asp-items="ArabicLabels.WorkTaskStatusOptions()"></select>
+            <label asp-for="StatusId" class="form-label"></label>
+            <select asp-for="StatusId" class="form-control" asp-items="Model.Options"></select>
+            <span asp-validation-for="StatusId" class="field-validation-error"></span>
         </div>
         <div class="full">
             <label asp-for="Note" class="form-label"></label>

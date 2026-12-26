@@ -41,6 +41,8 @@ public class TaskRow
     public string Description { get; set; } = string.Empty;
     public TaskSeverity Severity { get; set; }
     public WorkTaskStatus Status { get; set; }
+    public string StatusName { get; set; } = string.Empty;
+    public string StatusColor { get; set; } = string.Empty;
     public bool HasAttachments { get; set; }
 }
 
@@ -52,7 +54,8 @@ public class TaskListVm
     public Guid? AssigneeId { get; set; }
     public string? AssignedBy { get; set; }
     public Guid? DepartmentId { get; set; }
-    public List<WorkTaskStatus> Status { get; set; } = new();   // multi-choice; empty = any
+    public List<Guid> Status { get; set; } = new();   // status ids, multi-choice; empty = any
+    public List<SelectListItem> StatusOptions { get; set; } = new();
     public List<TaskSeverity> Severity { get; set; } = new();   // multi-choice; empty = any
 
     public List<SelectListItem> Employees { get; set; } = new();
@@ -70,7 +73,8 @@ public class MyTasksVm
     public DateTime? To { get; set; }
     public string? AssignedBy { get; set; }   // tab 1 filter: who assigned to me (by name)
     public Guid? AssignedToId { get; set; }   // tab 2 filter: who I assigned to
-    public List<WorkTaskStatus> Status { get; set; } = new();   // multi-choice; empty = any
+    public List<Guid> Status { get; set; } = new();   // status ids, multi-choice; empty = any
+    public List<SelectListItem> StatusOptions { get; set; } = new();
     public List<TaskSeverity> Severity { get; set; } = new();   // multi-choice; empty = any
 
     public List<SelectListItem> Assigners { get; set; } = new();
@@ -93,6 +97,7 @@ public class TaskPrintRow
     public string Description { get; set; } = string.Empty;
     public TaskSeverity Severity { get; set; }
     public WorkTaskStatus Status { get; set; }
+    public string StatusName { get; set; } = string.Empty;
     public List<TaskLogLine> Logs { get; set; } = new();
 }
 
@@ -125,6 +130,35 @@ public class AttachFormModel
 public class StatusFormModel
 {
     public Guid TaskId { get; set; }
-    [Display(Name = "الحالة")] public WorkTaskStatus Status { get; set; }
+    [Display(Name = "الحالة")] public Guid? StatusId { get; set; }
+    public List<SelectListItem> Options { get; set; } = new();
     [Display(Name = "ملاحظة (اختياري)")] public string? Note { get; set; }
 }
+
+/// <summary>«إعدادات المهام»: add / edit a task status.</summary>
+public class TaskStatusFormModel
+{
+    public Guid Id { get; set; }
+
+    [Required(ErrorMessage = "اسم الحالة مطلوب")][StringLength(100)][Display(Name = "اسم الحالة")]
+    public string Name { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "اللون مطلوب")]
+    [RegularExpression("^#[0-9a-fA-F]{6}$", ErrorMessage = "اختر لونًا.")]
+    [Display(Name = "اللون")]
+    public string Color { get; set; } = "#2563eb";
+
+    [Display(Name = "نوع الحالة")]
+    public WorkTaskStatus Kind { get; set; } = WorkTaskStatus.InProgress;
+
+    [Display(Name = "الترتيب")]
+    public int SortOrder { get; set; }
+
+    [Display(Name = "الحالة الافتراضية للمهام الجديدة")]
+    public bool IsDefault { get; set; }
+
+    [Display(Name = "مفعّلة")]
+    public bool IsActive { get; set; } = true;
+}
+
+public record TaskStatusRow(RealState.Application.Entities.WorkTaskStatusDef Status, int TaskCount);

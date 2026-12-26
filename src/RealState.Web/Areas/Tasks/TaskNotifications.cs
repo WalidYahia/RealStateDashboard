@@ -40,14 +40,14 @@ public sealed class TaskNotifications
     }
 
     /// <summary>A task's status changed → tell its assigner and its assignee.</summary>
-    public async Task StatusChangedAsync(WorkTask t, WorkTaskStatus from, string byName, CancellationToken ct)
+    public async Task StatusChangedAsync(WorkTask t, WorkTaskStatus from, string fromName, string toName, string byName, CancellationToken ct)
     {
         var assigneeUser = await UserOfEmployeeAsync(t.AssigneeEmployeeId, ct);
         var data = new Dictionary<string, string>(Data(t)) { ["oldStatus"] = StatusCode(from), ["newStatus"] = StatusCode(t.Status) };
         await SendAsync(new[] { t.AssignedByUserId, assigneeUser }, new NotificationDraft(
             NotificationKinds.TaskStatusChanged,
             $"تحديث حالة المهمة T-{t.Number}",
-            $"{byName}: «{from.Ar()}» ← «{t.Status.Ar()}» — {Short(t.Description, 60)}",
+            $"{byName}: «{fromName}» ← «{toName}» — {Short(t.Description, 60)}",
             t.Id, NotificationLevel.Info, data), ct);
     }
 

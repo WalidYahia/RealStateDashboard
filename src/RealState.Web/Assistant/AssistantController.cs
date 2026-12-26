@@ -38,10 +38,12 @@ public sealed class AssistantController : ControllerBase
     private readonly IChatModelRouter _router;
     private readonly IMemoryCache _cache;
     private readonly ILogger<AssistantController> _log;
+    private readonly IWebHostEnvironment _env;
 
     public AssistantController(AssistantService assistant, INavigationService navigation, IOptionsMonitor<AssistantOptions> options,
-        IChatModelRouter router, IMemoryCache cache, ILogger<AssistantController> log)
+        IChatModelRouter router, IMemoryCache cache, ILogger<AssistantController> log, IWebHostEnvironment env)
     {
+        _env = env;
         _assistant = assistant;
         _navigation = navigation;
         _options = options;
@@ -137,8 +139,10 @@ public sealed class AssistantController : ControllerBase
 
     /// <summary>
     /// Speech audio (WAV) of an already-prepared text (from <c>speech</c>) in the server's male Arabic voice. Clients send a
-    /// long answer in parts and play them in order. Same text → same audio for an hour (cached).
-    /// Errors: 503 voice_off (use the device's voice instead), 429 / 503 unavailable.
+    /// long answer in parts and play them in order. Same text → the same audio, kept on disk (App_Data/assistant-voice), so
+    /// playing a reply again costs no speech quota.
+    /// Errors: 503 voice_off, 429 voice_quota (out of speech quota for now), 503 unavailable. Clients don't switch to another
+    /// voice on an error: they say so and let the user try again.
     /// </summary>
     [HttpPost("voice")]
     public async Task<IActionResult> Voice([FromBody] SpeechRequestDto body, CancellationToken ct)
@@ -151,22 +155,48 @@ public sealed class AssistantController : ControllerBase
         if (string.IsNullOrEmpty(text)) return Error(400, "bad_request", "أرسل النص المطلوب قراءته.");
         if (text.Length > o.Voice.MaxChars) return Error(400, "too_long", $"النص أطول من {o.Voice.MaxChars} حرف.");
 
-        var cacheKey = "assistant-voice:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes($"{o.Voice.Model}|{o.Voice.VoiceName}|{o.Voice.Style}|{text}")));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{o.Voice.VoiceName}|{o.Voice.Style}|{text}")));
+        var cacheKey = "assistant-voice:" + hash;
         if (_cache.TryGetValue(cacheKey, out SynthesizedSpeech? cached) && cached is not null)
             return File(cached.Audio, cached.ContentType);
+        var dir = Path.Combine(_env.ContentRootPath, "App_Data", "assistant-voice");
+        var file = Path.Combine(dir, hash + ".wav");
+        if (System.IO.File.Exists(file))
+        {
+            var saved = new SynthesizedSpeech(await System.IO.File.ReadAllBytesAsync(file, ct), "audio/wav");
+            _cache.Set(cacheKey, saved, TimeSpan.FromHours(1));
+            return File(saved.Audio, saved.ContentType);
+        }
         if (!TakeQuota(VoicePerMinuteLimit, "voice")) return Error(429, "rate_limited", "طلبات صوت كثيرة في وقت قصير. انتظر دقيقة.");
         try
         {
             var audio = await _assistant.SynthesizeAsync(text, ct);
-            _cache.Set(cacheKey, audio, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1), Size = null });
+            _cache.Set(cacheKey, audio, TimeSpan.FromHours(1));
+            if (audio.ContentType == "audio/wav") SaveVoice(dir, file, audio.Audio);
             return File(audio.Audio, audio.ContentType);
         }
         catch (ChatModelException ex)
         {
             _log.LogWarning("Assistant voice failed: {Kind} {Message}", ex.Kind, ex.Message);
-            return Error(ex.Kind == ChatModelErrorKind.RateLimited ? 429 : 503, "unavailable", "تعذّر توليد الصوت.");
+            return ex.Kind == ChatModelErrorKind.RateLimited
+                ? Error(429, "voice_quota", "الصوت غير متاح الآن: انتهت حصة الصوت المتاحة من Google لهذه الفترة. حاول لاحقًا.")
+                : Error(503, "unavailable", "تعذّر توليد الصوت الآن. حاول مرة أخرى.");
         }
+    }
+
+    /// <summary>Keeps a generated voice part on disk (the newest 3000 files).</summary>
+    private void SaveVoice(string dir, string file, byte[] audio)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+            System.IO.File.WriteAllBytes(file, audio);
+            var files = new DirectoryInfo(dir).GetFiles("*.wav");
+            if (files.Length > 3000)
+                foreach (var old in files.OrderBy(f => f.LastWriteTimeUtc).Take(files.Length - 3000)) old.Delete();
+        }
+        catch (Exception ex) { _log.LogWarning(ex, "Could not keep the voice file."); }
     }
 
     /// <summary>A small per-user budget so one user can't run up the model bill.</summary>

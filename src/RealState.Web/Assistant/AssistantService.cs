@@ -182,7 +182,9 @@ public sealed class AssistantService
 
     /// <summary>
     /// The prepared (diacritized) text as speech in the configured server voice (Assistant:Voice), so every device hears
-    /// the same male Arabic voice. Busy / out of quota → <see cref="VoiceOptions.FallbackModel"/>.
+    /// the same male Arabic voice (<see cref="VoiceOptions.VoiceName"/>, on every model). Busy / out of quota →
+    /// <see cref="VoiceOptions.FallbackModel"/> with the same voice. A model that hit its quota is skipped until it resets
+    /// (at most an hour, then tried again), so a reply never waits on a request that is bound to fail.
     /// </summary>
     public async Task<SynthesizedSpeech> SynthesizeAsync(string text, CancellationToken ct = default)
     {
@@ -191,17 +193,36 @@ public sealed class AssistantService
         var synth = _synthesizers.FirstOrDefault(x => string.Equals(x.Name, voice.Provider, StringComparison.OrdinalIgnoreCase))
             ?? throw new ChatModelException(ChatModelErrorKind.NotConfigured, $"No speech provider '{voice.Provider}'.");
         var key = o.Providers.TryGetValue(voice.Provider, out var p) ? p.ApiKey : null;
-        try
+        var models = new[] { voice.Model, voice.FallbackModel }.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct().Select(m => m!).ToList();
+
+        ChatModelException? last = null;
+        foreach (var model in models)
         {
-            return await synth.SynthesizeAsync(voice, voice.Model, key, text, ct);
+            if (VoiceResting.TryGetValue(model, out var until) && until > DateTime.UtcNow)
+            {
+                last ??= new ChatModelException(ChatModelErrorKind.RateLimited, $"Voice model {model} is out of quota until {until:HH:mm} UTC.", 429);
+                continue;
+            }
+            try
+            {
+                return await synth.SynthesizeAsync(voice, model, key, text, ct);
+            }
+            catch (ChatModelException ex) when (ex.Kind is ChatModelErrorKind.RateLimited or ChatModelErrorKind.Unavailable)
+            {
+                if (ex.Kind == ChatModelErrorKind.RateLimited)
+                {
+                    var rest = ex.RetryAfter is TimeSpan r && r > TimeSpan.Zero ? (r > TimeSpan.FromHours(1) ? TimeSpan.FromHours(1) : r) : TimeSpan.FromMinutes(1);
+                    VoiceResting[model] = DateTime.UtcNow + rest;
+                }
+                _log.LogInformation("Voice model {Model} failed ({Kind}).", model, ex.Kind);
+                last = last is { Kind: ChatModelErrorKind.RateLimited } ? last : ex;
+            }
         }
-        catch (ChatModelException ex) when (ex.Kind is ChatModelErrorKind.RateLimited or ChatModelErrorKind.Unavailable
-                                            && !string.IsNullOrWhiteSpace(voice.FallbackModel))
-        {
-            _log.LogInformation("Voice model {Model} failed ({Kind}); using {Fallback}.", voice.Model, ex.Kind, voice.FallbackModel);
-            return await synth.SynthesizeAsync(voice, voice.FallbackModel!, key, text, ct);
-        }
+        throw last ?? new ChatModelException(ChatModelErrorKind.NotConfigured, "Assistant:Voice:Model is not set.");
     }
+
+    /// <summary>Voice models out of quota → when to try them again (shared by every request).</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> VoiceResting = new();
 
     private const string SpeechPrompt = """
         You are a senior Arabic linguist (نحو وصرف وضبط بالشكل). You prepare an answer to be READ ALOUD by an Arabic voice, so every

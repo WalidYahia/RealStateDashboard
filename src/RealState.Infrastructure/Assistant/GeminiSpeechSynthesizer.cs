@@ -99,7 +99,10 @@ public sealed class GeminiSpeechSynthesizer : ISpeechSynthesizer
                     HttpStatusCode.BadRequest => ChatModelErrorKind.BadRequest,
                     _ => ChatModelErrorKind.Unavailable,
                 };
-                throw new ChatModelException(kind, $"Gemini speech failed ({status}).", status);
+                // Out of quota: Gemini says how long until it resets (RetryInfo.retryDelay, e.g. "55770s" for the daily limit).
+                TimeSpan? retry = Regex.Match(json, "\"retryDelay\"\\s*:\\s*\"(\\d+(?:\\.\\d+)?)s\"") is { Success: true } d
+                    ? TimeSpan.FromSeconds(double.Parse(d.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)) : null;
+                throw new ChatModelException(kind, $"Gemini speech failed ({status}).", status) { RetryAfter = retry };
             }
 
             using var doc = JsonDocument.Parse(json);

@@ -18,7 +18,7 @@
             <td dir="ltr" style="text-align:right;">@D(r.DueAt)</td>
             <td title="@r.Description">@Trunc(r.Description)</td>
             <td><span class="badge-role" style="color:@r.Severity.Color()">@r.Severity.Ar()</span></td>
-            <td><span class="badge-role" style="color:@r.Status.Color()">@r.Status.Ar()</span></td>
+            <td><span class="badge-role" style="color:@r.StatusColor">@r.StatusName</span></td>
             <td style="white-space:nowrap;">
                 <a class="btn-sm" asp-action="Details" asp-route-id="@r.Id">التفاصيل</a>
                 <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("StatusForm", new { id = r.Id })', 'تحديث الحالة')">الحالة</button>

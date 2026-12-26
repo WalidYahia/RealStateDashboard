@@ -72,6 +72,8 @@ public sealed class ChatModelException : Exception
 {
     public ChatModelErrorKind Kind { get; }
     public int? StatusCode { get; }
+    /// <summary>Rate limited: how long the provider says to wait (its RetryInfo), when it says.</summary>
+    public TimeSpan? RetryAfter { get; init; }
     public ChatModelException(ChatModelErrorKind kind, string message, int? statusCode = null, Exception? inner = null)
         : base(message, inner) { Kind = kind; StatusCode = statusCode; }
 }

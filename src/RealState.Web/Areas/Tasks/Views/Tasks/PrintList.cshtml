@@ -50,7 +50,7 @@
                     <td>@r.Department</td>
                     <td>@D(r.DueAt)</td>
                     <td>@r.Severity.Ar()</td>
-                    <td>@r.Status.Ar()</td>
+                    <td>@r.StatusName</td>
                     <td>@r.Description</td>
                 </tr>
             }
@@ -63,7 +63,7 @@
         @foreach (var r in Model.Rows)
         {
             <div class="task">
-                <div class="th">T-@r.Number — @r.Assignee — @r.Status.Ar() — @r.Severity.Ar()</div>
+                <div class="th">T-@r.Number — @r.Assignee — @r.StatusName — @r.Severity.Ar()</div>
                 <div class="meta">
                     تاريخ الإسناد @D(r.AssignedOn) · أسندها @r.AssignedBy · القسم @r.Department · البدء @DT(r.StartAt) · الاستحقاق @D(r.DueAt)
                 </div>

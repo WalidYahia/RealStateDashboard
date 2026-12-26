@@ -12,7 +12,7 @@
     <div>
         <h1>مهمة <span class="proj-code">T-@Model.Number</span></h1>
         <p style="color:var(--muted);margin:2px 0 0;">
-            <span style="color:@Model.Status.Color()">@Model.Status.Ar()</span> ·
+            <span style="color:@Model.StatusColor()">@Model.StatusName()</span> ·
             <span style="color:@Model.Severity.Color()">@Model.Severity.Ar()</span> ·
             المُكلَّف: @Model.Assignee?.FullName
         </p>
@@ -46,7 +46,7 @@
                 <tr><td class="muted">وقت البدء</td><td dir="ltr" style="text-align:right;">@DT(Model.StartAt)</td></tr>
                 <tr><td class="muted">الاستحقاق</td><td dir="ltr" style="text-align:right;">@D(Model.DueAt)</td></tr>
                 <tr><td class="muted">الأهمية</td><td><span class="badge-role" style="color:@Model.Severity.Color()">@Model.Severity.Ar()</span></td></tr>
-                <tr><td class="muted">الحالة</td><td><span class="badge-role" style="color:@Model.Status.Color()">@Model.Status.Ar()</span></td></tr>
+                <tr><td class="muted">الحالة</td><td><span class="badge-role" style="color:@Model.StatusColor()">@Model.StatusName()</span></td></tr>
             </tbody>
         </table>
         <div style="margin-top:12px;">

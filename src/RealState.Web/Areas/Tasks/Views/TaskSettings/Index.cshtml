@@ -1,0 +1,48 @@
+@model List<TaskStatusRow>
+@{
+    ViewData["Title"] = "إعدادات المهام";
+}
+<div class="page-head">
+    <h1>إعدادات المهام</h1>
+    <button type="button" class="btn-new-tenant" onclick="appOpenModal('@Url.Action("StatusForm")', 'حالة جديدة')">➕ حالة جديدة</button>
+</div>
+
+<p style="color:var(--muted);font-size:13px;margin-top:-6px;">
+    حالات المهام التي تظهر عند تغيير حالة المهمة وفي الفلاتر والتقارير، على الويب وتطبيق الموبايل.
+    «نوع الحالة» يحدد معناها: <b>لم تبدأ</b> و<b>جارية</b> تبقى المهمة فيهما مفتوحة (وتُحسب متأخرة بعد الاستحقاق)، و<b>منتهية</b> تُغلق المهمة.
+</p>
+
+@if (TempData["StatusMessage"] is string status) { <div class="status-message">@status</div> }
+@if (TempData["ErrorMessage"] is string err) { <div class="status-message" style="background:#fde8e8;color:#a11;">@err</div> }
+
+<div class="card-tile">
+    <h3 style="margin-top:0;">حالات المهام</h3>
+    <div class="table-scroll">
+    <table class="rs-table">
+        <thead><tr><th>الترتيب</th><th>الحالة</th><th>النوع</th><th>المهام</th><th>التفعيل</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model)
+        {
+            var s = r.Status;
+            <tr>
+                <td dir="ltr" style="text-align:right;">@s.SortOrder</td>
+                <td>
+                    <span class="badge-role" style="color:@s.Color">@s.Name</span>
+                    @if (s.IsDefault) { <span class="muted" style="font-size:12px;">· الافتراضية للمهام الجديدة</span> }
+                </td>
+                <td>@RealState.Web.Areas.Tasks.TaskStatuses.KindAr(s.Kind)</td>
+                <td dir="ltr" style="text-align:right;">@r.TaskCount</td>
+                <td><span class="badge-state @(s.IsActive ? "state-on" : "state-off")">@(s.IsActive ? "مفعّلة" : "متوقفة")</span></td>
+                <td style="white-space:nowrap;">
+                    <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("StatusForm", new { id = s.Id })', 'تعديل الحالة')">✏️ تعديل</button>
+                    <form asp-action="StatusDelete" asp-route-id="@s.Id" method="post" style="display:inline;" data-confirm="حذف الحالة «@s.Name»؟" data-danger>
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn-sm btn-danger">حذف</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+</div>

@@ -145,6 +145,7 @@ public class ApplicationDbContext
     public DbSet<Attachment> Attachments => Set<Attachment>();
 
     public DbSet<WorkTask> WorkTasks => Set<WorkTask>();
+    public DbSet<WorkTaskStatusDef> WorkTaskStatuses => Set<WorkTaskStatusDef>();
     public DbSet<WorkTaskLog> WorkTaskLogs => Set<WorkTaskLog>();
     public DbSet<WorkTaskAttachment> WorkTaskAttachments => Set<WorkTaskAttachment>();
     public DbSet<FixedAsset> FixedAssets => Set<FixedAsset>();
@@ -475,6 +476,10 @@ public class ApplicationDbContext
         // attachments cascade with their parent task.
         builder.Entity<WorkTask>().HasOne(t => t.Department).WithMany().HasForeignKey(t => t.DepartmentId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<WorkTask>().HasOne(t => t.Assignee).WithMany().HasForeignKey(t => t.AssigneeEmployeeId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<WorkTask>().HasOne(t => t.StatusRef).WithMany().HasForeignKey(t => t.StatusId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<WorkTaskStatusDef>().Property(s => s.Name).HasMaxLength(100);
+        builder.Entity<WorkTaskStatusDef>().Property(s => s.Color).HasMaxLength(20);
+        builder.Entity<WorkTaskStatusDef>().HasIndex(s => new { s.TenantId, s.SortOrder });
         builder.Entity<WorkTaskLog>().HasOne(l => l.Task).WithMany(t => t.Logs).HasForeignKey(l => l.WorkTaskId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<WorkTaskAttachment>().HasOne(a => a.Task).WithMany(t => t.Attachments).HasForeignKey(a => a.WorkTaskId).OnDelete(DeleteBehavior.Cascade);
 

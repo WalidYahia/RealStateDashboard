@@ -99,6 +99,7 @@ public static class NavigationCatalog
         new("dashboard", "لوحة التحكم", "المؤشرات والرسوم والتنبيهات", "dashboard", "home", "", "Dashboard", "Index", P(DashboardView)),
         new("my-tasks", "مهامي", "المهام المسندة إليّ ومنّي", "tasks", "home", "Tasks", "Tasks", "Mine", Everyone),
         new("tasks", "قائمة المهام", "كل المهام وإسنادها ومتابعتها", "list-checks", "home", "Tasks", "Tasks", "Index", P(TasksView)),
+        new("task-settings", "إعدادات المهام", "حالات المهام وألوانها وترتيبها", "settings", "home", "Tasks", "TaskSettings", "Index", P(TasksSettings)),
         new("notifications", "سجل الإشعارات", "إشعاراتي وإحصاءاتها", "bell", "home", "Admin", "Notifications", "Index", Everyone),
         new("change-password", "تغيير كلمة المرور", "تحديث كلمة مرور حسابك", "key", "home", "", "Account", "ChangePassword", Everyone),
 
