@@ -176,7 +176,7 @@
     if (!SR) micBtn.disabled = true;
     else {
         const note = $('.aw-note'), noteText = note.textContent;
-        let rec = null, listening = false, before = '', done = '', session = '', settleTimer = null, endTimer = null;
+        let rec = null, listening = false, before = '', done = '', session = '', settleTimer = null, endTimer = null, pending = false;
         const show = () => {
             micBtn.classList.toggle('on', voiceMode); micBtn.innerHTML = voiceMode ? ICON.close : ICON.mic;
             micBtn.title = voiceMode ? 'إلغاء التسجيل' : 'تحدّث بدل الكتابة'; micBtn.disabled = finishing;
@@ -195,21 +195,21 @@
         // Send: close the mic, wait for its last words, then ask.
         sendVoice = () => {
             finishing = true; listening = false; show();
-            if (!rec) { finish(); return; }
-            endTimer = setTimeout(finish, 2500);
+            if (!rec || !pending) { finish(); return; }   // every word is already confirmed
+            endTimer = setTimeout(finish, 600);
             rec.stop();
         };
         const start = () => {
             const me = rec = new SR(); me.lang = 'ar-EG'; me.interimResults = true; me.continuous = true;
-            session = '';
+            session = ''; pending = false;
             me.onresult = e => {
                 if (me !== rec) return;
                 let fin = '', interim = '';
                 for (const r of e.results) r.isFinal ? (fin += r[0].transcript + ' ') : (interim += r[0].transcript);
-                session = fin + interim;
+                session = fin + interim; pending = !!interim;
                 input.value = (before + done + session).replace(/\s+/g, ' ').trimStart(); autosize();
-                // Complete = the browser confirmed every word; some never confirm, so 2 quiet seconds count too.
-                clearTimeout(settleTimer); settled = false; settleTimer = setTimeout(settle, interim ? 2000 : 400);
+                // Complete = the browser confirmed every word; some never confirm, so a quiet second counts too.
+                clearTimeout(settleTimer); settled = false; settleTimer = setTimeout(settle, interim ? 1000 : 150);
                 show();
             };
             me.onerror = e => {
