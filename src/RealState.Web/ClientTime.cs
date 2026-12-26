@@ -71,5 +71,8 @@ public static class ClientTime
 
     /// <summary>Bounds [from, to) of a day range picked in a filter (to is inclusive of its whole day).</summary>
     public static (DateTime? From, DateTime? To) DayRange(DateTime? fromDay, DateTime? toDay)
-        => (fromDay?.Date, toDay?.Date.AddDays(1));
+        => (Day(fromDay), Day(toDay)?.AddDays(1));
+
+    /// <summary>A picked day kept inside 1900–2100, so a mistyped year (0001, 9999) can't overflow date arithmetic or the UTC conversion.</summary>
+    public static DateTime? Day(DateTime? day) => day is not DateTime d ? null : d.Year < 1900 ? new DateTime(1900, 1, 1) : d.Year > 2100 ? new DateTime(2100, 12, 31) : d.Date;
 }

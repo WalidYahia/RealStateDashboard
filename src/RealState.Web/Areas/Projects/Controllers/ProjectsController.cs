@@ -445,6 +445,14 @@ public class ProjectsController : Controller
             return RedirectToAction(nameof(Details), new { id });
         }
 
+        // Partnerships, their partners' money and distributed profits stay readable: the project can't go from under them.
+        if (await _db.PartnershipAgreements.AnyAsync(x => x.ProjectId == id, ct) || await _db.ProfitDistributions.AnyAsync(x => x.ProjectId == id, ct)
+            || await _db.ProfitSharingAgreements.AnyAsync(x => x.ProjectId == id, ct) || await _db.CompanyInvestments.AnyAsync(x => x.ProjectId == id, ct))
+        {
+            TempData["ErrorMessage"] = $"لا يمكن حذف المشروع «{p.Name}» لارتباطه باتفاقية شراكة أو توزيع أرباح أو استثمار للشركة.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
         // Purchase invoices are supplier obligations (with journal entries + payments) — they must be handled first.
         var invoiceCount = await _db.PurchaseInvoices.CountAsync(i => i.ProjectId == id, ct);
         if (invoiceCount > 0)

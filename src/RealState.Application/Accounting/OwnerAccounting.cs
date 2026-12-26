@@ -10,7 +10,7 @@ namespace RealState.Application.Accounting;
 public sealed record ProfitShare(PartnerType Type, Guid? OwnerId, Guid? ExternalPartnerId, decimal Percentage);
 
 /// <summary>A calendar year's result: its net profit without closing entries, and what is still on revenue / expense accounts.</summary>
-public sealed record YearResult(int Year, decimal Revenue, decimal Expense, decimal Remaining)
+public sealed record YearResult(int Year, decimal Revenue, decimal Expense, decimal Remaining, bool HasOpen)
 {
     public decimal NetProfit => Revenue - Expense;
 }
@@ -240,7 +240,7 @@ public sealed class OwnerAccounting : IOwnerAccounting
         {
             var rows = await ResultAccountsAsync(y, ct);
             result.Add(new YearResult(y, rows.Where(r => r.Type == AccountType.Revenue).Sum(r => r.NetBeforeClosing),
-                -rows.Where(r => r.Type == AccountType.Expense).Sum(r => r.NetBeforeClosing), rows.Sum(r => r.Net)));
+                -rows.Where(r => r.Type == AccountType.Expense).Sum(r => r.NetBeforeClosing), rows.Sum(r => r.Net), rows.Any(r => Math.Round(r.Net, 2) != 0m)));
         }
         return result;
     }

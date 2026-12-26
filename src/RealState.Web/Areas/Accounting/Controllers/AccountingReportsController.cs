@@ -19,17 +19,6 @@ public class AccountingReportsController : Controller
 
     private static string N(decimal v) => v.ToString("N2", RealState.Web.AppCulture.Ar);
 
-    // ======================= الموازنة (Budget) — not built yet =======================
-    [HttpGet]
-    public IActionResult Budget()
-    {
-        ViewData["Title"] = "الموازنة";
-        ViewData["Message"] = "إعداد الموازنة التقديرية للإيرادات والمصروفات ومقارنتها بالفعلي قيد التطوير وستتوفر قريبًا.";
-        ViewData["BackText"] = "قائمة الدخل";
-        ViewData["BackUrl"] = Url.Action(nameof(IncomeStatement));
-        return View("~/Views/Shared/ComingSoon.cshtml");
-    }
-
     // ======================= ميزان المراجعة (Trial Balance) =======================
     public async Task<IActionResult> TrialBalance(DateTime? from, DateTime? to, CancellationToken ct)
         => View(await BuildTrialBalanceAsync(from, to, ct));
@@ -228,7 +217,7 @@ public class AccountingReportsController : Controller
     private async Task<BalanceSheetVm> BuildBalanceSheetAsync(DateTime? asOf, CancellationToken ct)
     {
         await _engine.EnsureChartAsync(ct);
-        var day = (asOf ?? ClientTime.Today).Date;
+        var day = ClientTime.Day(asOf) ?? ClientTime.Today;
         var (_, end) = ClientTime.DayRange(day, day);
         var accounts = await _db.Accounts.Select(a => new { a.Id, a.Code, a.Name, a.ParentId, a.Type, a.SortOrder }).ToListAsync(ct);
         var net = await (from l in _db.JournalLines

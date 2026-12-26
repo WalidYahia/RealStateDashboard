@@ -222,7 +222,7 @@ public class PartnershipsController : OwnersControllerBase
 
     private async Task<IActionResult> FormViewAsync(PartnershipForm m, CancellationToken ct)
     {
-        m.Parties = await PartyOptionsAsync(ct); m.Projects = await ProjectOptionsAsync(ct); m.Investments = await InvestmentOptionsAsync(ct);
+        m.Parties = await PartyOptionsAsync(m.Lines, ct); m.Projects = await ProjectOptionsAsync(ct); m.Investments = await InvestmentOptionsAsync(ct);
         return PartialView("_PartnershipForm", m);
     }
 
@@ -263,16 +263,18 @@ public class PartnershipsController : OwnersControllerBase
         if (m.Scope != OwnerScope.Investment) m.InvestmentId = null;
         if (m.Scope == OwnerScope.Project && !await Db.Projects.AnyAsync(p => p.Id == m.ProjectId, ct)) ModelState.AddModelError(nameof(m.ProjectId), "اختر المشروع.");
         if (m.Scope == OwnerScope.Investment && !await Db.CompanyInvestments.AnyAsync(p => p.Id == m.InvestmentId, ct)) ModelState.AddModelError(nameof(m.InvestmentId), "اختر الاستثمار.");
-        if (m.EffectiveFrom.Year < 2000 || m.AgreementDate.Year < 2000) ModelState.AddModelError("", "أدخل تواريخ صحيحة.");
-        if (m.EffectiveTo is DateTime end && end.Date < m.EffectiveFrom.Date) ModelState.AddModelError(nameof(m.EffectiveTo), "تاريخ النهاية قبل البداية.");
+        if (m.EffectiveFrom.Year is < 2000 or > 2100 || m.AgreementDate.Year is < 2000 or > 2100) ModelState.AddModelError("", "أدخل تواريخ صحيحة.");
+        if (m.EffectiveTo is DateTime end && (end.Date < m.EffectiveFrom.Date || end.Year > 2100)) ModelState.AddModelError(nameof(m.EffectiveTo), "تاريخ النهاية قبل البداية أو غير صحيح.");
         var lines = await CheckLinesAsync(m.Lines, l => l.Value, percent: true, ct);
         foreach (var (label, pick) in new (string, Func<OwnLine, decimal?>)[] { ("الربح", l => l.Profit), ("الخسارة", l => l.Loss) })
         {
             // Left empty on every line: same as the partnership %. Filled on some: they must make 100% by themselves.
-            if (lines.Any(l => pick(l) is not null) && Math.Round(lines.Sum(l => pick(l) ?? 0), 4) != 100m)
+            if (lines.Any(l => pick(l) is > 999999m)) { ModelState.AddModelError("", $"نسبة {label} غير صحيحة."); continue; }
+            if (lines.Any(l => pick(l) is decimal v && decimal.Round(v, 4) != v)) ModelState.AddModelError("", "النسبة تقبل 4 أرقام عشرية بحد أقصى.");
+            if (lines.Any(l => pick(l) is not null) && lines.Sum(l => pick(l) ?? 0) != 100m)
                 ModelState.AddModelError("", $"مجموع نسب {label} يجب أن يساوي 100% (أو اتركها كلها فارغة لتساوي نسب الشراكة).");
         }
-        if (lines.Any(l => l.Profit < 0 || l.Loss < 0 || l.Capital < 0)) ModelState.AddModelError("", "لا يُسمح بقيم سالبة.");
+        if (lines.Any(l => l.Profit < 0 || l.Loss < 0 || l.Capital is < 0 or > 999999999999m)) ModelState.AddModelError("", "لا يُسمح بقيم سالبة أو أكبر من المسموح.");
         if (isNew && m.Scope != OwnerScope.Other && ModelState.IsValid)
         {
             DateTime from = m.EffectiveFrom.Date, to = m.EffectiveTo?.Date ?? DateTime.MaxValue.Date;

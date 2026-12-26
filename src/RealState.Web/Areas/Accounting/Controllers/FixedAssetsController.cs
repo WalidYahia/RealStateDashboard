@@ -412,6 +412,7 @@ public class FixedAssetsController : Controller
         string? why = a.IsDisposed ? "الأصل مُستبعد — ألغِ الاستبعاد أولًا."
             : await _db.MaterialCustodies.AnyAsync(c => c.FixedAssetId == id, ct) ? "للأصل سجل عُهد — يمكن إخراجه من الخدمة بدلًا من حذفه."
             : await _db.FixedAssetDepreciations.AnyAsync(d => d.FixedAssetId == id, ct) ? "للأصل إهلاك مسجَّل — احذف قيود إهلاكه أولًا."
+            : await _db.OwnerCapitalTransactions.AnyAsync(x => x.FixedAssetId == id && x.Status == OwnerDocStatus.Posted, ct) ? "الأصل مسجَّل كمساهمة عينية في رأس المال — ألغِ المساهمة من صفحة «رأس المال» أولًا."
             : null;
         if (why is not null)
         {

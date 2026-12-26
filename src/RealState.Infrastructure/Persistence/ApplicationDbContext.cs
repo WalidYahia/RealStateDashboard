@@ -533,6 +533,12 @@ public class ApplicationDbContext
 
         // Owners & investments: numbers unique per tenant, parties restricted (handled in code), lines go with their document,
         // percentages keep 4 decimals.
+        // Two saves at the same moment: one owner / partner per name, one ownership split per day.
+        builder.Entity<CompanyOwner>().Property(x => x.Name).HasMaxLength(200);
+        builder.Entity<ExternalPartner>().Property(x => x.Name).HasMaxLength(200);
+        builder.Entity<CompanyOwner>().HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<ExternalPartner>().HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("[IsDeleted] = 0");
+        builder.Entity<OwnershipChange>().HasIndex(x => new { x.TenantId, x.EffectiveDate }).IsUnique().HasFilter("[IsDeleted] = 0 AND [Status] = 0");
         builder.Entity<CompanyCapitalChange>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
         builder.Entity<OwnerCapitalTransaction>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
         builder.Entity<OwnershipChange>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");

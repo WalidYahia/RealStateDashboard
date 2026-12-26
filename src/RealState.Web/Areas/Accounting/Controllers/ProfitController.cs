@@ -51,7 +51,7 @@ public class ProfitSharingController : OwnersControllerBase
 
     private async Task<IActionResult> FormViewAsync(ProfitSharingForm m, CancellationToken ct)
     {
-        m.Parties = await PartyOptionsAsync(ct); m.Projects = await ProjectOptionsAsync(ct); m.Investments = await InvestmentOptionsAsync(ct);
+        m.Parties = await PartyOptionsAsync(m.Lines, ct); m.Projects = await ProjectOptionsAsync(ct); m.Investments = await InvestmentOptionsAsync(ct);
         return PartialView("_ProfitSharingForm", m);
     }
 
@@ -80,8 +80,8 @@ public class ProfitSharingController : OwnersControllerBase
         if (m.Scope == OwnerScope.Project && !await Db.Projects.AnyAsync(p => p.Id == m.ProjectId, ct)) ModelState.AddModelError(nameof(m.ProjectId), "اختر المشروع.");
         if (m.Scope == OwnerScope.Investment && !await Db.CompanyInvestments.AnyAsync(p => p.Id == m.InvestmentId, ct)) ModelState.AddModelError(nameof(m.InvestmentId), "اختر الاستثمار.");
         if (m.Scope == OwnerScope.Company && m.Basis == ProfitBasis.Partnership) ModelState.AddModelError(nameof(m.Basis), "أرباح الشركة لا تتبع اتفاقية شراكة — اختر نسب الملكية أو نسبًا مخصصة.");
-        if (m.EffectiveFrom.Year < 2000) ModelState.AddModelError(nameof(m.EffectiveFrom), "أدخل تاريخًا صحيحًا.");
-        if (m.EffectiveTo is DateTime end && end.Date < m.EffectiveFrom.Date) ModelState.AddModelError(nameof(m.EffectiveTo), "تاريخ النهاية قبل البداية.");
+        if (m.EffectiveFrom.Year is < 2000 or > 2100) ModelState.AddModelError(nameof(m.EffectiveFrom), "أدخل تاريخًا صحيحًا.");
+        if (m.EffectiveTo is DateTime end && (end.Date < m.EffectiveFrom.Date || end.Year > 2100)) ModelState.AddModelError(nameof(m.EffectiveTo), "تاريخ النهاية قبل البداية أو غير صحيح.");
         var lines = m.Basis == ProfitBasis.Custom ? await CheckLinesAsync(m.Lines, l => l.Value, percent: true, ct) : new List<OwnLine>();
         if (!ModelState.IsValid) return await FormViewAsync(m, ct);
         ProfitSharingAgreement? a;
@@ -294,11 +294,18 @@ public class ProfitDistributionsController : OwnersControllerBase
         return r;
     }
 
-    /// <summary>Amounts rounded to piasters; the last line takes the rounding remainder so they total the amount exactly.</summary>
+    /// <summary>Shares in piasters that total the amount exactly and are never negative: each takes the rounded running total less what went before it.</summary>
     private static List<ProfitDistributionLine> Split(List<ProfitShare> shares, decimal amount)
     {
-        var lines = shares.Select(s => new ProfitDistributionLine { PartnerType = s.Type, OwnerId = s.OwnerId, ExternalPartnerId = s.ExternalPartnerId, Percentage = s.Percentage, Amount = Math.Round(amount * s.Percentage / 100m, 2) }).ToList();
-        lines[^1].Amount += amount - lines.Sum(l => l.Amount);
+        decimal pct = 0, given = 0;
+        var lines = new List<ProfitDistributionLine>();
+        foreach (var s in shares)
+        {
+            pct += s.Percentage;
+            var upTo = lines.Count == shares.Count - 1 ? amount : Math.Round(amount * pct / 100m, 2, MidpointRounding.AwayFromZero);
+            lines.Add(new ProfitDistributionLine { PartnerType = s.Type, OwnerId = s.OwnerId, ExternalPartnerId = s.ExternalPartnerId, Percentage = s.Percentage, Amount = upTo - given });
+            given = upTo;
+        }
         return lines;
     }
 
@@ -482,7 +489,7 @@ public class YearCloseController : OwnersControllerBase
                 {
                     var closed = closings.Any(c => c.Year == y.Year && c.Status == OwnerDocStatus.Posted);
                     var over = y.Year < ClientTime.Today.Year;
-                    var open = Math.Round(y.Remaining, 2) != 0;
+                    var open = y.HasOpen;
                     var badge = !over ? new OwnBadge("السنة الجارية", "badge-role") : !closed ? new OwnBadge("غير مقفلة", "state-warn") : open ? new OwnBadge("تحتاج إقفالًا تكميليًا", "state-warn") : new OwnBadge("مقفلة", "state-on");
                     return new OwnRow { Cells = new object?[] { y.Year.ToString(), y.Revenue, y.Expense, y.NetProfit, y.Remaining, badge } }
                         .Add(over && (open || !closed) && (y.Revenue != 0 || y.Expense != 0), Post(closed ? "🔒 إقفال تكميلي" : "🔒 إقفال", Url.Action("Close", new { year = y.Year }), $"إقفال سنة {y.Year}: ترحيل {N(y.Remaining)} ج.م إلى الأرباح المحتجزة بقيد تاريخه 31/12/{y.Year}؟"))
@@ -513,6 +520,7 @@ public class YearCloseController : OwnersControllerBase
             TempData["StatusMessage"] = $"تم إقفال سنة {year}: {(c.NetProfit >= 0 ? "ربح" : "خسارة")} {N(Math.Abs(c.NetProfit))} ج.م رُحِّل إلى الأرباح المحتجزة.";
         }
         catch (InvalidOperationException ex) { return Refuse(ex.Message); }
+        catch (DbUpdateException) { return Refuse("تعذّر الإقفال لأن بيانات تغيّرت في نفس اللحظة. أعد المحاولة."); }
         return RedirectToAction(nameof(Index));
     }
 

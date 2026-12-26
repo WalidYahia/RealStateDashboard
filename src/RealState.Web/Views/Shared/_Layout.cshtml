@@ -488,7 +488,7 @@
     }
     @if (TempData["ErrorMessage"] is string appErr)
     {
-        <script>window.__appError = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(appErr));</script>
+        <script>window.__appError = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(System.Net.WebUtility.HtmlEncode(appErr)));</script>
     }
     @await RenderSectionAsync("Scripts", required: false)
 </body>

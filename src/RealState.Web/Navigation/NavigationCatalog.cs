@@ -168,7 +168,6 @@ public static class NavigationCatalog
         new("income-statement", "قائمة الدخل", "الإيرادات والمصروفات وصافي الربح", "chart", "finance", "Accounting", "AccountingReports", "IncomeStatement", P(AccountsView), AlsoIn: new[] { "reports" }, Group: GAccounting),
         new("trial-balance", "ميزان المراجعة", "أرصدة الحسابات", "scale", "finance", "Accounting", "AccountingReports", "TrialBalance", P(AccountsView), AlsoIn: new[] { "reports" }, Group: GAccounting),
         new("balance-sheet", "قائمة المركز المالي", "الأصول والخصوم وحقوق الملكية في تاريخ معيّن", "scale", "finance", "Accounting", "AccountingReports", "BalanceSheet", P(AccountsView), AlsoIn: new[] { "reports" }, Group: GAccounting),
-        new("budget", "الموازنة", "قريبًا", "pie", "finance", "Accounting", "AccountingReports", "Budget", P(AccountsView), Soon: true, Group: GAccounting),
         // Fixed assets + material custody: implemented, held as «قريبًا» until their final review.
         new("fixed-assets", "الأصول الثابتة", "سجل الأصول وتكلفتها وإهلاكها وقيمتها الدفترية", "package", "finance", "Accounting", "FixedAssets", "Index", P(FixedAssetsView), Group: GAssets),
         new("fixed-asset-depreciation", "إهلاك الأصول الثابتة", "تسجيل الإهلاك يدويًا على الأصول وسجله", "trend-down", "finance", "Accounting", "FixedAssetDepreciation", "Index", P(FixedAssetsView), Group: GAssets),

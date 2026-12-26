@@ -21,7 +21,7 @@ public class OwnershipController : OwnersControllerBase
     [HttpGet]
     public async Task<IActionResult> Index(DateTime? asOf, string? export, CancellationToken ct)
     {
-        var day = (asOf ?? ClientTime.Today).Date;
+        var day = ClientTime.Day(asOf) ?? ClientTime.Today;
         var names = await PartyNamesAsync(ct);
         var lines = await Own.OwnershipOnAsync(day, ct);
         var changes = await Db.OwnershipChanges.Include(c => c.Lines).OrderByDescending(c => c.EffectiveDate).ThenByDescending(c => c.Number).ToListAsync(ct);

@@ -59,7 +59,7 @@ public class OwnerReportsController : OwnersControllerBase
         var filter = FilterBarVm.For(Url.Action("Show", new { id }));
         page.Filter = filter;
         var (f, t) = ClientTime.DayRange(from, to);
-        var day = (asOf ?? ClientTime.Today).Date;
+        var day = ClientTime.Day(asOf) ?? ClientTime.Today;
         var names = await PartyNamesAsync(ct);
         OwnTable? table = null;
 

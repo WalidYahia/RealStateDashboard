@@ -127,7 +127,7 @@ public class CompanyInvestmentsController : OwnersControllerBase
         if (!Can(isNew ? PermissionNames.InvestmentsCreate : PermissionNames.InvestmentsEdit)) return Forbid();
         if (!Enum.IsDefined(m.Classification) || !Enum.IsDefined(m.Status)) return BadRequest();
         if (m.ProjectId is Guid p && !await Db.Projects.AnyAsync(x => x.Id == p, ct)) ModelState.AddModelError(nameof(m.ProjectId), "المشروع غير موجود.");
-        if (m.StartDate.Year < 2000) ModelState.AddModelError(nameof(m.StartDate), "أدخل تاريخًا صحيحًا.");
+        if (m.StartDate.Year is < 2000 or > 2100) ModelState.AddModelError(nameof(m.StartDate), "أدخل تاريخًا صحيحًا.");
         if (!isNew && m.Status == InvestmentStatus.Ended && await CarryingAsync(m.Id, ct) != 0) ModelState.AddModelError(nameof(m.Status), "لا يُنهى استثمار له قيمة دفترية — سجّل بيعه / استبعاده أولًا.");
         if (!ModelState.IsValid) return await FormViewAsync(m, ct);
         CompanyInvestment? i;
@@ -206,7 +206,7 @@ public class CompanyInvestmentsController : OwnersControllerBase
         if (type == InvestmentTxnType.Initial && await Db.InvestmentTransactions.AnyAsync(t => t.InvestmentId == i.Id && t.Type == type && t.Status == OwnerDocStatus.Posted, ct))
             ModelState.AddModelError(nameof(m.Type), "المساهمة الأولية مسجَّلة — استخدم «مساهمة إضافية».");
         if (type is InvestmentTxnType.Refund or InvestmentTxnType.AdjustDown && m.Amount > carrying) ModelState.AddModelError(nameof(m.Amount), $"المبلغ أكبر من القيمة الدفترية ({N(carrying)}).");
-        var cost = disposal ? Math.Round(m.CostAmount ?? carrying, 2) : 0;
+        var cost = disposal ? Math.Round(Math.Min(m.CostAmount ?? carrying, 999999999999m), 2) : 0;
         if (disposal && (cost <= 0 || cost > carrying)) ModelState.AddModelError(nameof(m.CostAmount), $"أدخل تكلفة أكبر من صفر ولا تتعدى القيمة الدفترية ({N(carrying)}).");
         if (!ModelState.IsValid) return await MoveViewAsync(m, i, ct);
 
@@ -257,7 +257,8 @@ public class CompanyInvestmentsController : OwnersControllerBase
         if (x is null) return NotFound();
         m.PostUrl = Url.Action("MoveCancel")!; m.What = What(x);
         if (x.CarryingChange > 0 && await CarryingAsync(x.InvestmentId, ct) < x.CarryingChange) return Fail("لا يمكن الإلغاء: القيمة الدفترية الحالية أقل من هذا المبلغ (بيع أو استرداد لاحق). ألغِ الحركة اللاحقة أولًا.");
-        if (x.Type == InvestmentTxnType.Disposal && x.Investment!.Status == InvestmentStatus.Ended && m.Reason?.Trim().Length > 0) x.Investment.Status = InvestmentStatus.Active;
+        // Value comes back to an ended investment (a sale, refund or write-down undone): it's active again.
+        if (x.CarryingChange < 0 && x.Status == OwnerDocStatus.Posted && x.Investment!.Status == InvestmentStatus.Ended) x.Investment.Status = InvestmentStatus.Active;
         return await CancelDocAsync(x, m, $"تم إلغاء حركة الاستثمار IVT-{x.Number} بقيد عكسي.", ct);
     }
 }

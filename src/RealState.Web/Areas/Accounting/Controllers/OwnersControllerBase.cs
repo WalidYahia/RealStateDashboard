@@ -59,7 +59,7 @@ public abstract class OwnersControllerBase : Controller
 
     protected static OwnAction Modal(string text, string? url, string title, bool primary = false, bool danger = false, bool xl = false)
         => new(text, url!, OwnActionKind.Modal, title, primary, danger, Xl: xl);
-    protected static OwnAction Post(string text, string? url, string confirm, bool danger = false) => new(text, url!, OwnActionKind.Post, confirm, Danger: danger);
+    protected static OwnAction Post(string text, string? url, string confirm, bool danger = false) => new(text, url!, OwnActionKind.Post, System.Net.WebUtility.HtmlEncode(confirm), Danger: danger);
     protected static OwnAction Link(string text, string? url, bool newTab = false) => new(text, url!, NewTab: newTab);
 
     protected IActionResult Done(string message) { TempData["StatusMessage"] = message; return Json(new { ok = true }); }
@@ -98,11 +98,13 @@ public abstract class OwnersControllerBase : Controller
         await Db.CompanyInvestments.OrderByDescending(i => i.Number).Select(i => new SelectListItem("CIV-" + i.Number + " — " + i.Name, i.Id.ToString())).ToListAsync(ct);
 
     /// <summary>Who can share a partnership / rule: the company, the owners, the external partners.</summary>
-    protected async Task<List<SelectListItem>> PartyOptionsAsync(CancellationToken ct)
+    /// <summary><paramref name="current"/>: the form's lines — a party stopped since then stays selectable in them.</summary>
+    protected async Task<List<SelectListItem>> PartyOptionsAsync(IEnumerable<OwnLine> current, CancellationToken ct)
     {
+        var keep = current.Select(l => ParseParty(l.Party)).Where(p => p is not null).Select(p => p!.Value.OwnerId ?? p.Value.PartnerId ?? Guid.Empty).ToList();
         var list = new List<SelectListItem> { new("الشركة", "c") };
-        list.AddRange((await OwnerOptionsAsync(ct, activeOnly: true)).Select(o => new SelectListItem($"{o.Text} (مالك)", "o:" + o.Value)));
-        list.AddRange((await Db.ExternalPartners.Where(p => p.IsActive).OrderBy(p => p.Name).Select(p => new { p.Id, p.Name }).ToListAsync(ct))
+        list.AddRange((await Db.CompanyOwners.Where(o => o.IsActive || keep.Contains(o.Id)).OrderBy(o => o.Name).Select(o => new { o.Id, o.Name }).ToListAsync(ct)).Select(o => new SelectListItem($"{o.Name} (مالك)", "o:" + o.Id)));
+        list.AddRange((await Db.ExternalPartners.Where(p => p.IsActive || keep.Contains(p.Id)).OrderBy(p => p.Name).Select(p => new { p.Id, p.Name }).ToListAsync(ct))
             .Select(p => new SelectListItem($"{p.Name} (شريك خارجي)", "p:" + p.Id)));
         return list;
     }
@@ -144,6 +146,8 @@ public abstract class OwnersControllerBase : Controller
         var parsed = used.Select(l => ParseParty(l.Party)).ToList();
         var ownerIds = parsed.Where(p => p?.OwnerId != null).Select(p => p!.Value.OwnerId!.Value).Distinct().ToList();
         var partnerIds = parsed.Where(p => p?.PartnerId != null).Select(p => p!.Value.PartnerId!.Value).Distinct().ToList();
+        if (used.Any(l => value(l) > 999999999999m)) { ModelState.AddModelError("", "القيمة أكبر من المسموح."); return used; }
+        if (percent && used.Any(l => decimal.Round(value(l)!.Value, 4) != value(l))) ModelState.AddModelError("", "النسبة تقبل 4 أرقام عشرية بحد أقصى.");
         if (parsed.Any(p => p is null) || await Db.CompanyOwners.CountAsync(o => ownerIds.Contains(o.Id), ct) != ownerIds.Count
             || await Db.ExternalPartners.CountAsync(p => partnerIds.Contains(p.Id), ct) != partnerIds.Count)
             ModelState.AddModelError("", "أحد الأطراف غير موجود.");
@@ -156,7 +160,8 @@ public abstract class OwnersControllerBase : Controller
     protected async Task RenameAccountsAsync(Guid partyId, string oldName, string newName, CancellationToken ct)
     {
         if (oldName == newName) return;
-        foreach (var a in await Db.Accounts.Where(a => a.SubRefId == partyId).ToListAsync(ct)) a.Name = a.Name.Replace(oldName, newName);
+        foreach (var a in await Db.Accounts.Where(a => a.SubRefId == partyId).ToListAsync(ct))
+            if (a.Name.EndsWith(oldName, StringComparison.Ordinal)) a.Name = a.Name[..^oldName.Length] + newName;
     }
 
     // ---------- Money form ----------
@@ -178,6 +183,7 @@ public abstract class OwnersControllerBase : Controller
     /// <summary>Common checks: a positive amount, no future date, an active safe that can pay when money goes out.</summary>
     protected async Task CheckMoneyAsync(OwnMoneyForm m, bool usesSafe, decimal cashOut, CancellationToken ct, bool amountRequired = true)
     {
+        if (m.Amount > 999999999999m) { m.Amount = 0; ModelState.AddModelError(nameof(m.Amount), "المبلغ أكبر من المسموح."); }
         m.Amount = Math.Round(m.Amount, 2);
         if (amountRequired ? m.Amount <= 0 : m.Amount < 0) ModelState.AddModelError(nameof(m.Amount), "أدخل مبلغًا أكبر من صفر.");
         CheckDate(m.Date, nameof(m.Date));
