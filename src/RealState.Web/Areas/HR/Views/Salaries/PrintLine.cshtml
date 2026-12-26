@@ -22,7 +22,7 @@
     @await Component.InvokeAsync("ReportBackground", new { part = "open" })
     <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
     <h1>مفردات راتب شهر @Model.MonthLabel</h1>
-    <div class="sub">الفترة @AppCulture.Day(Model.PeriodFrom) — @AppCulture.Day(Model.PeriodTo)@(Model.Status == DisbursementStatus.Disbursed ? " · تم الصرف" : " · لم يُصرف") · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")</div>
+    <div class="sub">الفترة @AppCulture.Day(Model.PeriodFrom) — @AppCulture.Day(Model.PeriodTo)@(Model.Status is DisbursementStatus st ? " · " + st.Ar() + (st == DisbursementStatus.PartiallyDisbursed ? $" (المصروف {Model.Paid:N2} — المتبقي {Model.Remaining:N2})" : "") : "") · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")</div>
 
     <table class="kv">
         <tr><th>الكود</th><td dir="ltr">@l.EmployeeCode</td></tr>

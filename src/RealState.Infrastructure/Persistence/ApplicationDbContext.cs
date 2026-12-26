@@ -95,6 +95,7 @@ public class ApplicationDbContext
     public DbSet<SalarySheet> SalarySheets => Set<SalarySheet>();
     public DbSet<SalarySheetLine> SalarySheetLines => Set<SalarySheetLine>();
     public DbSet<SalarySheetItem> SalarySheetItems => Set<SalarySheetItem>();
+    public DbSet<SalarySheetPayment> SalarySheetPayments => Set<SalarySheetPayment>();
     public DbSet<SaleContract> SaleContracts => Set<SaleContract>();
     public DbSet<Installment> Installments => Set<Installment>();
     public DbSet<Safe> Safes => Set<Safe>();
@@ -460,6 +461,9 @@ public class ApplicationDbContext
         builder.Entity<SalarySheetLine>().Property(l => l.Branch).HasMaxLength(200);
         builder.Entity<SalarySheetItem>().HasOne(i => i.Line).WithMany(l => l.Items).HasForeignKey(i => i.LineId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<SalarySheetItem>().Property(i => i.Label).HasMaxLength(300);
+        builder.Entity<SalarySheetPayment>().HasIndex(p => p.SheetId);
+        builder.Entity<SalarySheetPayment>().HasIndex(p => p.LineId);
+        builder.Entity<SalarySheetPayment>().HasIndex(p => p.TxnId);
         builder.Entity<AdvanceRepayment>().HasIndex(r => r.SalarySheetId);
         builder.Entity<Reward>().HasIndex(r => r.SalarySheetId);
 

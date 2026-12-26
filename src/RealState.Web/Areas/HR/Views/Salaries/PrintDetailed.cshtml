@@ -30,7 +30,7 @@
     <h1>كشف رواتب شهر @Model.Label — تفصيلي</h1>
     <div class="sub">
         الفترة @AppCulture.Day(s.PeriodFrom) — @AppCulture.Day(s.PeriodTo) · @Model.Lines.Count موظف ·
-        @(s.Status == DisbursementStatus.Disbursed ? "تم الصرف" + (s.PaidAt is DateTime p ? " " + AppCulture.Day(p) : "") : "لم يُصرف") ·
+        @s.Status.Ar()@(s.Status == DisbursementStatus.PartiallyDisbursed ? $" (المصروف {s.PaidTotal:N2} من {s.Total:N2})" : "")@(s.PaidAt is DateTime p && s.Status != DisbursementStatus.NotDisbursed ? " " + AppCulture.Day(p) : "") ·
         @(Model.IsGrouped ? (Model.Grouping == SalaryGrouping.Branch ? "مجمّع حسب المواقع والفروع · " : "مجمّع حسب القسم · ") : "")مرتب حسب @SalaryDepartments.SortLabel(Model.Sort) ·@ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
     </div>
     <table>

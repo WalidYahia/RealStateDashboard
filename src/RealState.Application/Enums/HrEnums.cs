@@ -76,6 +76,7 @@ public enum DisbursementStatus
 {
     NotDisbursed = 0,  // لم يُصرف
     Disbursed = 1,     // تم الصرف
+    PartiallyDisbursed = 2,   // صُرف جزئيًا (salary sheets: some employees / amounts paid)
 }
 
 /// <summary>Paid / not-paid status for repayments and reward payouts.</summary>

@@ -231,6 +231,7 @@
             var isExpense = form.getAttribute('data-txn-expense') === '1';
             if (v === '0') { if (amt) { amt.readOnly = false; } }
             else if (amt) { amt.readOnly = isExpense; if (isExpense) amt.value = 0; }
+            if (v === '3' && isExpense) window.txnSalarySum(form);
         };
         // The picked customer / supplier / contractor's current balance, shown beside the picker's hint.
         window.txnPartyBalance = function (sel) {
@@ -257,6 +258,52 @@
             var amt = form.querySelector('#txnAmount');
             var val = map[sel.value];
             if (amt && val != null) amt.value = val;
+        };
+        // البند «رواتب»: the picked sheet's employees — tick who this expense pays (amount = the sum of the ticked amounts).
+        window.txnSalarySheet = function (sel) {
+            var form = sel.form, box = form.querySelector('.txn-salary-lines');
+            box.innerHTML = '';
+            window.txnSalarySum(form);
+            if (!sel.value) return;
+            var picked = sel.value;
+            fetch(sel.getAttribute('data-lines-url') + '?sheetId=' + encodeURIComponent(picked), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (r) { return r.ok ? r.text() : ''; })
+                .then(function (html) { if (sel.value !== picked) return; box.innerHTML = html; window.txnSalarySum(form); });
+        };
+        window.txnSalaryAll = function (cb) {
+            var form = cb.form;
+            form.querySelectorAll('.salpay-table tbody tr').forEach(function (tr) {
+                var pick = tr.querySelector('.salpay-pick'), amt = tr.querySelector('.salpay-amt');
+                if (!pick) return;
+                pick.checked = cb.checked;
+                if (cb.checked && amt) amt.value = amt.getAttribute('data-max');
+            });
+            window.txnSalarySum(form);
+        };
+        window.txnSalaryFilter = function (inp) {
+            var q = inp.value.trim().toLowerCase();
+            inp.form.querySelectorAll('.salpay-table tbody tr').forEach(function (tr) {
+                tr.style.display = !q || (tr.getAttribute('data-q') || '').toLowerCase().indexOf(q) >= 0 ? '' : 'none';
+            });
+        };
+        window.txnSalarySum = function (form) {
+            if (!form) return;
+            var total = 0, count = 0, all = true, any = false;
+            form.querySelectorAll('.salpay-table tbody tr').forEach(function (tr) {
+                var pick = tr.querySelector('.salpay-pick'), amt = tr.querySelector('.salpay-amt');
+                if (!pick || !amt) return;
+                any = true;
+                var max = parseFloat(amt.getAttribute('data-max')) || 0, v = parseFloat(amt.value) || 0;
+                amt.classList.toggle('input-invalid', pick.checked && (v <= 0 || v > max + 0.001));
+                tr.classList.toggle('salpay-on', pick.checked);
+                if (pick.checked) { total += v; count++; if (Math.abs(v - max) > 0.001) all = false; } else all = false;
+            });
+            var allBox = form.querySelector('.salpay-all'); if (allBox) allBox.checked = any && all;
+            var c = form.querySelector('.salpay-count'), t = form.querySelector('.salpay-total');
+            if (c) c.textContent = count;
+            if (t) t.textContent = total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            var amtBox = form.querySelector('#txnAmount');
+            if (amtBox) amtBox.value = Math.round(total * 100) / 100;
         };
     </script>
 }

@@ -25,6 +25,11 @@
         <tr><th>استقطاعات</th><td style="color:var(--critical);font-weight:700;">− @N(l.Deductions)</td></tr>
         <tr><th>سداد سلفة</th><td style="color:var(--critical);font-weight:700;">− @N(l.AdvanceRepayment)</td></tr>
         <tr><th>الراتب المستحق</th><td style="font-size:16px;font-weight:800;">@N(l.NetSalary) ج.م</td></tr>
+        @if (Model.IsSaved && Model.Status is DisbursementStatus st)
+        {
+            <tr><th>المصروف</th><td>@N(Model.Paid) ج.م — <span class="@(st == DisbursementStatus.Disbursed ? "badge-state state-on" : st == DisbursementStatus.PartiallyDisbursed ? "sal-state-part" : "badge-role")">@st.Ar()</span></td></tr>
+            <tr><th>المتبقي</th><td style="font-weight:700;">@N(Model.Remaining) ج.م</td></tr>
+        }
     </tbody>
 </table>
 

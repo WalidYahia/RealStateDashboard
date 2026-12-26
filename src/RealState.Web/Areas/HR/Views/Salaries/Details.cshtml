@@ -3,7 +3,7 @@
     var s = Model.Sheet;
     ViewData["Title"] = $"رواتب شهر {Model.Label}";
     string N(decimal v) => v.ToString("N2", AppCulture.Ar);
-    var paid = s.Status == DisbursementStatus.Disbursed;
+    var paid = s.Status != DisbursementStatus.NotDisbursed;   // anything paid locks recalculating / deleting
 }
 <div class="page-head">
     <div>
@@ -50,20 +50,33 @@
 <div class="sal-head-grid">
     <div><span class="k">عدد الموظفين</span><span class="v">@Model.Lines.Count</span></div>
     <div><span class="k">إجمالي الرواتب المستحقة</span><span class="v">@N(s.Total) ج.م</span></div>
+    <div><span class="k">المصروف</span><span class="v">@N(s.PaidTotal) ج.م</span></div>
+    <div><span class="k">المتبقي</span><span class="v">@N(Model.Remaining) ج.م</span></div>
     <div>
         <span class="k">الحالة</span>
-        @if (paid) { <span class="badge-state state-on">تم الصرف</span> }
+        @if (s.Status == DisbursementStatus.Disbursed) { <span class="badge-state state-on">تم الصرف</span> }
+        else if (s.Status == DisbursementStatus.PartiallyDisbursed) { <span class="sal-state-part">صُرف جزئيًا</span> }
         else { <span class="badge-role">لم يُصرف</span> }
-    </div>
-    <div>
-        <span class="k">الصرف</span>
-        @if (paid)
-        {
-            <span class="v">@(s.PaidAt is DateTime p ? AppCulture.Day(p) : "—")@(Model.PaymentSerial is long n ? $" · مصروف رقم {n:D4}" : "")@(Model.PaymentSafe is string safe ? $" · {safe}" : "")</span>
-        }
-        else { <span class="v" style="font-weight:400;color:var(--muted);">من صفحة المصروفات (البند: رواتب)</span> }
+        @if (s.Status != DisbursementStatus.Disbursed) { <span class="muted" style="font-size:12px;display:block;">يُصرف من صفحة المصروفات (البند: رواتب) — لموظف أو عدة موظفين أو كل المتبقي</span> }
     </div>
 </div>
+
+@if (Model.Payments.Count > 0)
+{
+    <div class="card-tile">
+        <div class="card-head"><h3>مصروفات الصرف (@Model.Payments.Count)</h3></div>
+        <ul class="sal-paid-list">
+            @foreach (var p in Model.Payments)
+            {
+                <li>
+                    <span><strong>مصروف رقم @p.Serial.ToString("D4")</strong> · @AppCulture.Day(p.Date)@(p.Safe is string sf ? " · " + sf : "")</span>
+                    <span class="muted">@p.Description · @p.Employees موظف</span>
+                    <strong>@N(p.Amount) ج.م</strong>
+                </li>
+            }
+        </ul>
+    </div>
+}
 
 <div class="card-tile">
     <div class="card-head">
@@ -76,7 +89,7 @@
         </form>
     </div>
     <table class="rs-table sal-table">
-        <thead><tr><th>الكود</th><th>الاسم</th><th>القسم</th><th>الموقع</th><th>الراتب الأساسي</th><th>الحوافز والعمولات</th><th>إضافات</th><th>استقطاعات</th><th>سداد سلفة</th><th>الراتب المستحق</th><th></th></tr></thead>
+        <thead><tr><th>الكود</th><th>الاسم</th><th>القسم</th><th>الموقع</th><th>الراتب الأساسي</th><th>الحوافز والعمولات</th><th>إضافات</th><th>استقطاعات</th><th>سداد سلفة</th><th>الراتب المستحق</th><th>المصروف</th><th>المتبقي</th><th>الحالة</th><th></th></tr></thead>
         <tbody>
         @foreach (var l in Model.Lines)
         {
@@ -91,14 +104,21 @@
                 <td data-label="استقطاعات" class="tag-down">@N(l.Deductions)</td>
                 <td data-label="سداد سلفة" class="tag-down">@N(l.AdvanceRepayment)</td>
                 <td data-label="الراتب المستحق" class="sal-net">@N(l.NetSalary)</td>
+                <td data-label="المصروف">@N(Model.PaidOf(l))</td>
+                <td data-label="المتبقي">@N(Model.RemainingOf(l))</td>
+                <td data-label="الحالة">
+                    @if (Model.RemainingOf(l) == 0) { <span class="badge-state state-on">تم الصرف</span> }
+                    else if (Model.PaidOf(l) > 0) { <span class="sal-state-part">صُرف جزئيًا</span> }
+                    else { <span class="badge-role">لم يُصرف</span> }
+                </td>
                 <td class="sal-actions" style="white-space:nowrap;">
                     <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("LineDetails", new { id = l.Id })', 'تفاصيل راتب @l.EmployeeName')">التفاصيل</button>
                     <a class="btn-sm" asp-action="PrintLine" asp-route-id="@l.Id" target="_blank" title="طباعة تفاصيل راتب الموظف">🖨 طباعة</a>
                 </td>
             </tr>
         }
-        @if (Model.Lines.Count == 0) { <tr><td colspan="11" style="color:var(--muted)">لا توجد بنود.</td></tr> }
+        @if (Model.Lines.Count == 0) { <tr><td colspan="14" style="color:var(--muted)">لا توجد بنود.</td></tr> }
         </tbody>
     </table>
-    <div class="sal-total">إجمالي الرواتب المستحقة: <strong>@N(s.Total) ج.م</strong></div>
+    <div class="sal-total">إجمالي الرواتب المستحقة: <strong>@N(s.Total) ج.م</strong> · المصروف: <strong>@N(s.PaidTotal) ج.م</strong> · المتبقي: <strong>@N(Model.Remaining) ج.م</strong></div>
 </div>

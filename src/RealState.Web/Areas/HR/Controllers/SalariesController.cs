@@ -49,7 +49,7 @@ public class SalariesController : Controller
             .Select(s => new SalarySheetRow
             {
                 Id = s.Id, Year = s.Year, Month = s.Month, PeriodFrom = s.PeriodFrom, PeriodTo = s.PeriodTo, Total = s.Total,
-                Status = s.Status, PaidAt = s.PaidAt, Employees = s.Lines.Count()
+                Status = s.Status, PaidAt = s.PaidAt, PaidTotal = s.PaidTotal, Employees = s.Lines.Count()
             }).ToListAsync(ct);
         foreach (var s in sheets) s.Label = HrPayroll.MonthLabel(s.Year, s.Month);
         return new SalarySheetListVm
@@ -120,7 +120,7 @@ public class SalariesController : Controller
         if (!Can(PermissionNames.SalariesEdit)) return Forbid();
         var sheet = await _db.SalarySheets.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (sheet is null) return NotFound();
-        if (sheet.Status == DisbursementStatus.Disbursed) return Locked(sheet, "تعديل");
+        if (sheet.Status != DisbursementStatus.NotDisbursed) return Locked(sheet, "تعديل");
         var settings = await HrSalary.EnsureSettingsAsync(_db, ct);
         var (from, to) = HrPayroll.PeriodOf(sheet.Year, sheet.Month, settings.MonthStartDay);
         var vm = new SalaryBuildVm
@@ -139,7 +139,7 @@ public class SalariesController : Controller
         if (!Can(PermissionNames.SalariesEdit)) return Forbid();
         var sheet = await _db.SalarySheets.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (sheet is null) return NotFound();
-        if (sheet.Status == DisbursementStatus.Disbursed) return Locked(sheet, "تعديل");
+        if (sheet.Status != DisbursementStatus.NotDisbursed) return Locked(sheet, "تعديل");
 
         var settings = await HrSalary.EnsureSettingsAsync(_db, ct);
         (sheet.PeriodFrom, sheet.PeriodTo) = HrPayroll.PeriodOf(sheet.Year, sheet.Month, settings.MonthStartDay);
@@ -162,7 +162,7 @@ public class SalariesController : Controller
         if (!Can(PermissionNames.SalariesDelete)) return Forbid();
         var sheet = await _db.SalarySheets.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (sheet is null) return RedirectToAction(nameof(Index));
-        if (sheet.Status == DisbursementStatus.Disbursed) return Locked(sheet, "حذف");
+        if (sheet.Status != DisbursementStatus.NotDisbursed) return Locked(sheet, "حذف");
         await ReleaseAsync(sheet.Id, ct);
         await RemoveLinesAsync(sheet.Id, ct);
         await _accounting.RemoveObligationAsync(AccountingSources.SalarySheet, sheet.Id, ct);   // the accrual entry
@@ -273,7 +273,7 @@ public class SalariesController : Controller
     // ---------- helpers ----------
     private IActionResult Locked(SalarySheet sheet, string verb)
     {
-        TempData["ErrorMessage"] = $"لا يمكن {verb} كشف رواتب شهر {HrPayroll.MonthLabel(sheet.Year, sheet.Month)} — تم صرفه. احذف مصروف صرفه من صفحة المصروفات أولًا.";
+        TempData["ErrorMessage"] = $"لا يمكن {verb} كشف رواتب شهر {HrPayroll.MonthLabel(sheet.Year, sheet.Month)} — صُرف منه (كليًا أو جزئيًا). احذف مصروفات صرفه من صفحة المصروفات أولًا.";
         HttpContext.Items[RealState.Web.Filters.ActivityLogFilter.SkipItem] = true;   // refused — nothing changed
         return RedirectToAction(nameof(Details), new { id = sheet.Id });
     }
@@ -362,12 +362,19 @@ public class SalariesController : Controller
             Sort = sort, Grouping = grouping,
             Lines = SalaryDepartments.Order(await _db.SalarySheetLines.AsNoTracking().Where(l => l.SheetId == id).ToListAsync(ct), sort)
         };
-        if (sheet.PaymentTxnId is Guid tid
-            && await _db.SafeTransactions.AsNoTracking().Where(t => t.Id == tid).Select(t => new { t.Serial, t.SafeId }).FirstOrDefaultAsync(ct) is { } pay)
+        vm.PaidByLine = await RealState.Web.Areas.Hr.SalaryPayments.PaidByLineAsync(_db, id, ct);
+        // The expenses that paid it (each: how much, how many employees).
+        var shares = await _db.SalarySheetPayments.AsNoTracking().Where(p => p.SheetId == id)
+            .GroupBy(p => p.TxnId).Select(g => new { TxnId = g.Key, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToListAsync(ct);
+        var txnIds = shares.Select(x => x.TxnId).ToList();
+        var txns = await _db.SafeTransactions.AsNoTracking().Where(t => txnIds.Contains(t.Id))
+            .Select(t => new { t.Id, t.Serial, t.OccurredAt, t.Description, Safe = _db.Safes.Where(s => s.Id == t.SafeId).Select(s => s.Name).FirstOrDefault() })
+            .ToListAsync(ct);
+        vm.Payments = txns.Select(t =>
         {
-            vm.PaymentSerial = pay.Serial;
-            vm.PaymentSafe = await _db.Safes.Where(s => s.Id == pay.SafeId).Select(s => s.Name).FirstOrDefaultAsync(ct);
-        }
+            var sh = shares.First(x => x.TxnId == t.Id);
+            return new SalarySheetPaymentRow { TxnId = t.Id, Serial = t.Serial, Date = t.OccurredAt, Safe = t.Safe, Description = t.Description, Amount = sh.Amount, Employees = sh.Count };
+        }).OrderBy(p => p.Date).ThenBy(p => p.Serial).ToList();
         return vm;
     }
 
@@ -377,10 +384,12 @@ public class SalariesController : Controller
         if (line is null) return null;
         var sheet = await _db.SalarySheets.AsNoTracking().FirstAsync(s => s.Id == line.SheetId, ct);
         line.Items = line.Items.OrderBy(i => i.Kind).ThenBy(i => i.Date).ToList();
+        var paid = await _db.SalarySheetPayments.Where(p => p.LineId == line.Id).SumAsync(p => (decimal?)p.Amount, ct) ?? 0;
+        var due = new RealState.Web.Areas.Hr.SalaryPayments.LineDue(line, paid);
         return new SalaryLineDetailsVm
         {
             Line = line, MonthLabel = HrPayroll.MonthLabel(sheet.Year, sheet.Month), PeriodFrom = sheet.PeriodFrom, PeriodTo = sheet.PeriodTo,
-            IsSaved = true, Status = sheet.Status
+            IsSaved = true, Status = due.State, Paid = paid, Remaining = due.Remaining
         };
     }
 }

@@ -1523,3 +1523,30 @@ kbd { font-family: inherit; font-size: 11px; padding: 2px 7px; border-radius: 6p
     .pc-table td.pc-actions .btn-sm { flex: 1; justify-content: center; }
     .pc-table .cancel-owed { margin-inline-start: 105px; }
 }
+
+/* ---- Expenses › البند «رواتب»: pick the employees an expense pays ---- */
+.salpay { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+.salpay-tools { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; }
+.salpay-tools label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.salpay-q { max-width: 260px; }
+.salpay-scroll { max-height: 320px; overflow: auto; }
+.salpay-table th, .salpay-table td { padding: 6px 8px !important; font-size: 13px; vertical-align: middle; }
+.salpay-table td:first-child { width: 28px; text-align: center; }
+.salpay-table .salpay-amt { width: 120px; padding: 4px 8px; }
+.salpay-table .salpay-amt.input-invalid { border-color: var(--critical); }
+.salpay-table tr.salpay-on td { background: rgba(43, 196, 169, .08); }
+.salpay-table tr.salpay-done td { opacity: .55; }
+.salpay-sum { margin-top: 8px; text-align: left; font-size: 13.5px; }
+.sal-state-part { background: rgba(250, 178, 25, .15); color: var(--warning); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.sal-paid-list { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.sal-paid-list li { padding: 6px 0; border-bottom: 1px dashed var(--border); display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+.sal-paid-list li:last-child { border-bottom: 0; }
+@media (max-width:720px) {
+    .salpay-table thead { display: none; }
+    .salpay-table tr { display: grid; grid-template-columns: 28px 1fr; border-bottom: 1px solid var(--border); padding: 6px 0; }
+    .salpay-table td { border: 0 !important; }
+    .salpay-table td:first-child { grid-row: span 5; }
+    .salpay-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-size: 12px; }
+    .salpay-q { max-width: none; }
+    .salpay-table tr.salpay-done td:last-child { display: none; }
+}

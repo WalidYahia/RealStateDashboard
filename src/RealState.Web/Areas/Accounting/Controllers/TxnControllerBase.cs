@@ -8,6 +8,7 @@ using RealState.Application.Entities;
 using RealState.Application.Enums;
 using RealState.Application.Interfaces;
 using RealState.Web.Areas.Accounting.Models;
+using RealState.Web.Areas.Hr;
 
 namespace RealState.Web.Areas.Accounting.Controllers;
 
@@ -298,23 +299,52 @@ public abstract class TxnControllerBase : Controller
 
         if (TxnType == TxnType.Expense && model.Kind == AccountingEntryKind.Salary)
         {
-            // Pays a month's salary sheet: Dr رواتب مستحقة الدفع / Cr الخزنة for its total; the sheet turns «تم الصرف»
-            // and the «مع الراتب» rewards it includes are paid with it.
-            var sheet = await _db.SalarySheets.FirstOrDefaultAsync(s => s.Id == model.SalarySheetId && s.Status == DisbursementStatus.NotDisbursed, ct);
-            if (sheet is null) ModelState.AddModelError(nameof(model.SalarySheetId), "اختر رواتب شهر لم تُصرف.");
-            else if (sheet.Total <= 0) ModelState.AddModelError(nameof(model.SalarySheetId), "إجمالي هذه الرواتب صفر — لا يوجد ما يُصرف.");
-            else if (model.SafeId.HasValue && await Guard.CheckWithdrawalAsync(model.SafeId.Value, sheet.Total, ct) is string overdraw)
+            // Pays chosen employees of a month's salary sheet — one, several, or all that are left — each up to what's still
+            // owed to them (an employee can be paid again later until covered): Dr رواتب مستحقة الدفع / Cr الخزنة for the sum.
+            // Each employee's share is kept (SalarySheetPayment); the sheet turns «صُرف جزئيًا» / «تم الصرف» and an employee's
+            // «مع الراتب» rewards are paid once they are fully paid.
+            var sheet = await _db.SalarySheets.FirstOrDefaultAsync(s => s.Id == model.SalarySheetId && s.Status != DisbursementStatus.Disbursed, ct);
+            var dues = sheet is null ? new List<SalaryPayments.LineDue>() : await SalaryPayments.LinesAsync(_db, sheet.Id, ct);
+            var byLine = dues.ToDictionary(d => d.Line.Id);
+            var picks = model.SalaryPay.Where(p => p.Selected && p.Amount > 0).ToList();
+            if (sheet is null) ModelState.AddModelError(nameof(model.SalarySheetId), "اختر رواتب شهر لم تُصرف بالكامل.");
+            else if (picks.Count == 0) ModelState.AddModelError(nameof(model.SalaryPay), "اختر موظفًا واحدًا على الأقل وحدد المبلغ المصروف له.");
+            foreach (var p in picks)
+            {
+                p.Amount = Math.Round(p.Amount, 2);
+                if (!byLine.TryGetValue(p.LineId, out var d)) { ModelState.AddModelError(nameof(model.SalaryPay), "موظف غير موجود في هذا الكشف."); continue; }
+                if (d.Remaining <= 0) ModelState.AddModelError(nameof(model.SalaryPay), $"تم صرف راتب «{d.Line.EmployeeName}» بالكامل في هذا الكشف.");
+                else if (p.Amount > d.Remaining) ModelState.AddModelError(nameof(model.SalaryPay), $"المبلغ لـ «{d.Line.EmployeeName}» ({p.Amount:N2}) يتجاوز المتبقي له ({d.Remaining:N2}).");
+            }
+            if (picks.Select(p => p.LineId).Distinct().Count() != picks.Count) ModelState.AddModelError(nameof(model.SalaryPay), "الموظف مكرر في نفس المصروف.");
+            var total = picks.Sum(p => p.Amount);
+            if (ModelState.IsValid && model.SafeId.HasValue && await Guard.CheckWithdrawalAsync(model.SafeId.Value, total, ct) is string overdraw)
                 ModelState.AddModelError(nameof(model.SafeId), overdraw);
             if (model.OccurredAt.Date > ClientTime.Today) ModelState.AddModelError(nameof(model.OccurredAt), "لا يمكن التسجيل بتاريخ مستقبلي.");
-            if (!ModelState.IsValid) return PartialView("_TxnForm", model);
+            if (!ModelState.IsValid) return PartialView("_TxnForm", model);   // options and the sheet's employees are loaded already
+
             var label = RealState.Web.Areas.Hr.Controllers.HrPayroll.MonthLabel(sheet!.Year, sheet.Month);
+            var open = dues.Where(d => d.Remaining > 0).ToList();
+            var coversAll = open.All(d => picks.Any(p => p.LineId == d.Line.Id && p.Amount == d.Remaining));
+            var desc = coversAll && open.Count > 1
+                    ? (sheet.Status == DisbursementStatus.PartiallyDisbursed ? $"صرف باقي رواتب شهر {label}" : $"صرف رواتب شهر {label}")
+                : picks.Count == 1
+                    ? $"صرف راتب شهر {label} — {byLine[picks[0].LineId].Line.EmployeeName}" + (picks[0].Amount < byLine[picks[0].LineId].Remaining ? " (جزء)" : "")
+                : $"صرف رواتب شهر {label} — {picks.Count} موظفين";
             var txn = await _accounting.AddTransactionAsync(model.SafeId!.Value, TxnType.Expense, TxnSource.SalaryPayment,
-                sheet.Total, model.OccurredAt, $"صرف رواتب شهر {label}", ct: ct);
+                total, model.OccurredAt, desc, ct: ct);
             await _db.SaveChangesAsync(ct);
-            sheet.Status = DisbursementStatus.Disbursed; sheet.PaymentTxnId = txn.Id; sheet.PaidAt = model.OccurredAt;
-            foreach (var r in await _db.Rewards.Where(r => r.SalarySheetId == sheet.Id).ToListAsync(ct)) r.Status = PayStatus.Paid;
+            foreach (var p in picks)
+                _db.SalarySheetPayments.Add(new SalarySheetPayment
+                {
+                    SheetId = sheet.Id, LineId = p.LineId, EmployeeId = byLine[p.LineId].Line.EmployeeId,
+                    TxnId = txn.Id, Amount = p.Amount, PaidAt = model.OccurredAt
+                });
             await _db.SaveChangesAsync(ct);
-            TempData["StatusMessage"] = $"تم صرف رواتب شهر {label} بإجمالي {sheet.Total:N2} ج.م (مصروف رقم {txn.Serial:D4}).";
+            await SalaryPayments.RecomputeAsync(_db, sheet, ct);
+            await _db.SaveChangesAsync(ct);
+            TempData["StatusMessage"] = $"{desc}: {total:N2} ج.م (مصروف رقم {txn.Serial:D4}) — حالة الكشف «{sheet.Status.Ar()}»"
+                + (sheet.Status == DisbursementStatus.PartiallyDisbursed ? $"، المتبقي {sheet.Total - sheet.PaidTotal:N2} ج.م." : ".");
             return Json(new { ok = true });
         }
 
@@ -352,10 +382,15 @@ public abstract class TxnControllerBase : Controller
             model.AdvanceOptions = advs.Select(a => { amounts[a.Id] = a.Amount; return new SelectListItem { Value = a.Id.ToString(), Text = $"ADV-{a.Number:D4} — {empNames.GetValueOrDefault(a.EmployeeId, "—")} — {a.Amount:N0} ج.م" }; }).ToList();
             var rws = await _db.Rewards.Where(r => r.PayVia == RewardPayVia.Cash && r.Status == PayStatus.NotPaid).OrderBy(r => r.Number).ToListAsync(ct);
             model.RewardOptions = rws.Select(r => { amounts[r.Id] = r.Amount; return new SelectListItem { Value = r.Id.ToString(), Text = $"RWD-{r.Number:D4} — {empNames.GetValueOrDefault(r.EmployeeId, "—")} — {r.Amount:N0} ج.م" }; }).ToList();
-            // Salary sheets saved and not paid yet (البند: رواتب).
-            var sheets = await _db.SalarySheets.Where(s => s.Status == DisbursementStatus.NotDisbursed && s.Total > 0)
+            // Salary sheets saved and not fully paid (البند: رواتب) — each expense pays chosen employees of one.
+            var sheets = await _db.SalarySheets.Where(s => s.Status != DisbursementStatus.Disbursed && s.Total > 0)
                 .OrderBy(s => s.Year).ThenBy(s => s.Month).ToListAsync(ct);
-            model.SalaryOptions = sheets.Select(s => { amounts[s.Id] = s.Total; return new SelectListItem { Value = s.Id.ToString(), Text = $"رواتب شهر {RealState.Web.Areas.Hr.Controllers.HrPayroll.MonthLabel(s.Year, s.Month)} — {s.Total:N2} ج.م" }; }).ToList();
+            model.SalaryOptions = sheets.Select(s => new SelectListItem
+            {
+                Value = s.Id.ToString(),
+                Text = $"رواتب شهر {RealState.Web.Areas.Hr.Controllers.HrPayroll.MonthLabel(s.Year, s.Month)} — "
+                     + (s.PaidTotal > 0 ? $"المتبقي {Math.Max(s.Total - s.PaidTotal, 0):N2} من {s.Total:N2} ج.م" : $"{s.Total:N2} ج.م")
+            }).ToList();
         }
         else // Income: cash advances that are disbursed and not fully repaid
         {
@@ -365,6 +400,24 @@ public abstract class TxnControllerBase : Controller
                 .Select(a => { var rem = a.Amount - paid.GetValueOrDefault(a.Id, 0); amounts[a.Id] = rem; return new SelectListItem { Value = a.Id.ToString(), Text = $"ADV-{a.Number:D4} — {empNames.GetValueOrDefault(a.EmployeeId, "—")} — متبقٍ {rem:N0} ج.م" }; }).ToList();
         }
         model.AmountsJson = System.Text.Json.JsonSerializer.Serialize(amounts.ToDictionary(k => k.Key.ToString(), v => v.Value));
+        await LoadSalaryPayAsync(model, ct);
+    }
+
+    /// <summary>The picked sheet's employees with what's paid / left (re-shown with the posted ticks and amounts).</summary>
+    private async Task LoadSalaryPayAsync(TxnFormModel model, CancellationToken ct)
+    {
+        if (TxnType != TxnType.Expense || model.SalarySheetId is not Guid sid) return;
+        model.SalaryLines = await SalaryPayments.LinesAsync(_db, sid, ct);
+    }
+
+    /// <summary>البند «رواتب»: the employees of the picked sheet — tick who this expense pays and how much.</summary>
+    [HttpGet]
+    public async Task<IActionResult> SalaryLines(Guid sheetId, CancellationToken ct)
+    {
+        if (!Can(CreatePerm) || TxnType != TxnType.Expense) return Forbid();
+        var model = new TxnFormModel { IsExpense = true, SalarySheetId = sheetId };
+        await LoadSalaryPayAsync(model, ct);
+        return PartialView("_SalaryPayLines", model);
     }
 
     [HttpPost]
@@ -415,20 +468,23 @@ public abstract class TxnControllerBase : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        // A salary payment may be deleted to "un-pay" its month: the sheet returns to «لم يُصرف» (editable / deletable from
-        // the salaries page again) and its «مع الراتب» rewards to not paid; the accrual entry stays.
+        // A salary payment may be deleted to "un-pay" what it paid: its employees' shares go back to owed, and the sheet's
+        // state follows («لم يُصرف» again — editable / deletable from the salaries page — once nothing is paid on it);
+        // the accrual entry stays.
         if (t.Source == TxnSource.SalaryPayment)
         {
-            var sheet = await _db.SalarySheets.FirstOrDefaultAsync(s => s.PaymentTxnId == t.Id, ct);
-            if (sheet is not null)
-            {
-                sheet.Status = DisbursementStatus.NotDisbursed; sheet.PaymentTxnId = null; sheet.PaidAt = null;
-                foreach (var r in await _db.Rewards.Where(r => r.SalarySheetId == sheet.Id).ToListAsync(ct)) r.Status = PayStatus.NotPaid;
-            }
+            var shares = await _db.SalarySheetPayments.Where(p => p.TxnId == t.Id).ToListAsync(ct);
+            var sheetIds = shares.Select(p => p.SheetId).Distinct().ToList();
+            var sheets = await _db.SalarySheets.Where(s => sheetIds.Contains(s.Id) || s.PaymentTxnId == t.Id).ToListAsync(ct);
+            _db.SalarySheetPayments.RemoveRange(shares);
+            foreach (var s in sheets) if (s.PaymentTxnId == t.Id) s.PaymentTxnId = null;
             await _accounting.RemoveTransactionAsync(t, ct);
             await _db.SaveChangesAsync(ct);
+            foreach (var s in sheets) await SalaryPayments.RecomputeAsync(_db, s, ct);
+            await _db.SaveChangesAsync(ct);
+            var sheet = sheets.FirstOrDefault();
             TempData["StatusMessage"] = sheet is not null
-                ? $"تم حذف مصروف صرف رواتب شهر {RealState.Web.Areas.Hr.Controllers.HrPayroll.MonthLabel(sheet.Year, sheet.Month)} وإعادته إلى «لم يُصرف»."
+                ? $"تم حذف المصروف رقم {t.Serial:D4} ({t.Amount:N2} ج.م) — رواتب شهر {RealState.Web.Areas.Hr.Controllers.HrPayroll.MonthLabel(sheet.Year, sheet.Month)} أصبحت «{sheet.Status.Ar()}»."
                 : "تم حذف المصروف.";
             return RedirectToAction(nameof(Index));
         }

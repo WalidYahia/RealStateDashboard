@@ -29,7 +29,7 @@
 
 <div class="card-tile">
     <table class="rs-table sal-table">
-        <thead><tr><th>الشهر</th><th>الفترة</th><th>عدد الموظفين</th><th>الإجمالي</th><th>تم الصرف</th><th></th></tr></thead>
+        <thead><tr><th>الشهر</th><th>الفترة</th><th>عدد الموظفين</th><th>الإجمالي</th><th>المصروف</th><th>المتبقي</th><th>الحالة</th><th></th></tr></thead>
         <tbody>
         @foreach (var r in Model.Rows)
         {
@@ -38,14 +38,18 @@
                 <td data-label="الفترة" dir="ltr" style="text-align:right;">@AppCulture.Day(r.PeriodFrom) — @AppCulture.Day(r.PeriodTo)</td>
                 <td data-label="عدد الموظفين">@r.Employees</td>
                 <td data-label="الإجمالي" class="sal-net">@N(r.Total)</td>
-                <td data-label="تم الصرف">
-                    @if (r.IsPaid) { <span class="badge-state state-on">تم الصرف</span> @if (r.PaidAt is DateTime p) { <span class="muted" style="font-size:11.5px;">@AppCulture.Day(p)</span> } }
+                <td data-label="المصروف">@N(r.PaidTotal)</td>
+                <td data-label="المتبقي">@N(r.Remaining)</td>
+                <td data-label="الحالة">
+                    @if (r.IsPaid) { <span class="badge-state state-on">تم الصرف</span> }
+                    else if (r.HasPayments) { <span class="sal-state-part">صُرف جزئيًا</span> }
                     else { <span class="badge-role">لم يُصرف</span> }
+                    @if (r.HasPayments && r.PaidAt is DateTime p) { <span class="muted" style="font-size:11.5px;">@AppCulture.Day(p)</span> }
                 </td>
                 <td class="sal-actions" style="white-space:nowrap;">
                     <a class="btn-sm" asp-action="Details" asp-route-id="@r.Id">التفاصيل</a>
-                    @if (!r.IsPaid && canEdit) { <a class="btn-sm" asp-action="Edit" asp-route-id="@r.Id">✏️ تعديل</a> }
-                    @if (!r.IsPaid && canDelete)
+                    @if (!r.HasPayments && canEdit) { <a class="btn-sm" asp-action="Edit" asp-route-id="@r.Id">✏️ تعديل</a> }
+                    @if (!r.HasPayments && canDelete)
                     {
                         <form asp-action="Delete" asp-route-id="@r.Id" method="post" data-confirm="حذف كشف رواتب شهر @r.Label؟ يُعكس قيد استحقاقه وتعود أقساط السلف والمكافآت المرتبطة." data-danger>
                             @Html.AntiForgeryToken()
@@ -55,7 +59,7 @@
                 </td>
             </tr>
         }
-        @if (Model.Rows.Count == 0) { <tr><td colspan="6" style="color:var(--muted)">لا توجد رواتب محفوظة بعد.</td></tr> }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="8" style="color:var(--muted)">لا توجد رواتب محفوظة بعد.</td></tr> }
         </tbody>
     </table>
     <p style="color:var(--muted);font-size:12px;margin-top:8px;">💡 تُصرف الرواتب من صفحة المصروفات (البند: رواتب) — يتحول الكشف إلى «تم الصرف» ولا يمكن تعديله أو حذفه بعدها.</p>

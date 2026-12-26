@@ -559,7 +559,24 @@ public class SalarySheetRow
     public decimal Total { get; set; }
     public DisbursementStatus Status { get; set; }
     public DateTime? PaidAt { get; set; }
+    public decimal PaidTotal { get; set; }
+    public decimal Remaining => Math.Max(Total - PaidTotal, 0);
+    /// <summary>Fully paid.</summary>
     public bool IsPaid => Status == DisbursementStatus.Disbursed;
+    /// <summary>Anything paid on it — it can no longer be recalculated or deleted.</summary>
+    public bool HasPayments => Status != DisbursementStatus.NotDisbursed;
+}
+
+/// <summary>One expense that paid (part of) a salary sheet.</summary>
+public class SalarySheetPaymentRow
+{
+    public Guid TxnId { get; set; }
+    public long Serial { get; set; }
+    public DateTime Date { get; set; }
+    public string? Safe { get; set; }
+    public string Description { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public int Employees { get; set; }
 }
 
 public class SalarySheetListVm
@@ -596,9 +613,13 @@ public class SalarySheetDetailsVm
     public SalarySheet Sheet { get; set; } = default!;
     public string Label { get; set; } = string.Empty;
     public List<SalarySheetLine> Lines { get; set; } = new();
-    /// <summary>The payment voucher (Expenses page), when paid.</summary>
-    public long? PaymentSerial { get; set; }
-    public string? PaymentSafe { get; set; }
+    /// <summary>Paid so far per line (from the expenses that paid it).</summary>
+    public Dictionary<Guid, decimal> PaidByLine { get; set; } = new();
+    /// <summary>The expenses (Expenses page, البند: رواتب) that paid it.</summary>
+    public List<SalarySheetPaymentRow> Payments { get; set; } = new();
+    public decimal PaidOf(SalarySheetLine l) => PaidByLine.GetValueOrDefault(l.Id);
+    public decimal RemainingOf(SalarySheetLine l) => Math.Max(Math.Max(l.NetSalary, 0) - PaidOf(l), 0);
+    public decimal Remaining => Math.Max(Sheet.Total - Sheet.PaidTotal, 0);
     /// <summary>«ترتيب حسب» on the page / prints / Excel (within each group when grouped).</summary>
     public SalarySort Sort { get; set; }
     /// <summary>Prints / Excel: «التجميع» — a block per department or per الموقع / الفرع, each with its subtotal.</summary>
@@ -694,4 +715,6 @@ public class SalaryLineDetailsVm
     /// <summary>Saved line (prints from the sheet) vs. a preview while adding the month.</summary>
     public bool IsSaved { get; set; }
     public DisbursementStatus? Status { get; set; }
+    public decimal Paid { get; set; }
+    public decimal Remaining { get; set; }
 }

@@ -417,11 +417,31 @@ public class SalarySheet : AuditableEntity, ITenantEntity
     public DateTime PeriodTo { get; set; }
     /// <summary>Sum of the lines' «الراتب المستحق» — what the payment takes out of the safe.</summary>
     public decimal Total { get; set; }
+    /// <summary>لم يُصرف / صُرف جزئيًا / تم الصرف — kept in step with its <see cref="SalarySheetPayment"/> rows.</summary>
     public DisbursementStatus Status { get; set; } = DisbursementStatus.NotDisbursed;
-    /// <summary>The expense movement that paid it (Expenses page, البند: رواتب).</summary>
+    /// <summary>Sheets paid before partial payments: the one expense that paid it all (its share rows are carried over).</summary>
     public Guid? PaymentTxnId { get; set; }
+    /// <summary>The latest payment's date.</summary>
     public DateTime? PaidAt { get; set; }
+    /// <summary>Σ of its payments (the expenses that paid its employees).</summary>
+    public decimal PaidTotal { get; set; }
     public ICollection<SalarySheetLine> Lines { get; set; } = new List<SalarySheetLine>();
+}
+
+/// <summary>
+/// One employee's share of a salary payment (an expense, البند: رواتب). An expense can pay one employee, several, or the
+/// whole remaining sheet; an employee can be paid in several expenses until their «الراتب المستحق» is covered.
+/// </summary>
+public class SalarySheetPayment : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public Guid SheetId { get; set; }
+    public Guid LineId { get; set; }
+    public Guid EmployeeId { get; set; }
+    /// <summary>The expense movement (TxnSource.SalaryPayment).</summary>
+    public Guid TxnId { get; set; }
+    public decimal Amount { get; set; }
+    public DateTime PaidAt { get; set; }
 }
 
 /// <summary>One employee on a salary sheet — a snapshot taken when the sheet was saved (read-only).</summary>

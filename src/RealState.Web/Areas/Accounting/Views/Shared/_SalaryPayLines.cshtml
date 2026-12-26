@@ -1,0 +1,51 @@
+@model TxnFormModel
+@{
+    string N(decimal v) => v.ToString("N2", AppCulture.Ar);
+    var posted = Model.SalaryPay.ToDictionary(p => p.LineId);
+    var open = Model.SalaryLines.Where(l => l.Remaining > 0).ToList();
+    var i = 0;
+}
+@* البند «رواتب»: tick who this expense pays; each amount defaults to what's left for them and can be lowered (a part now,
+   the rest in a later expense). A fully paid employee shows greyed out and can't be ticked. *@
+<div class="salpay">
+    <div class="salpay-tools">
+        <label><input type="checkbox" class="salpay-all" onchange="txnSalaryAll(this)" /> <strong>صرف كل المتبقي</strong> (@open.Count موظف — @N(open.Sum(l => l.Remaining)) ج.م)</label>
+        <input type="search" class="form-control salpay-q" placeholder="🔍 بحث بالاسم أو الكود أو القسم..." oninput="txnSalaryFilter(this)" />
+    </div>
+    <div class="salpay-scroll">
+        <table class="rs-table salpay-table">
+            <thead><tr><th></th><th>الموظف</th><th>المستحق</th><th>المصروف</th><th>المتبقي</th><th>مبلغ هذا المصروف</th></tr></thead>
+            <tbody>
+            @foreach (var d in Model.SalaryLines)
+            {
+                var l = d.Line;
+                posted.TryGetValue(l.Id, out var p);
+                var done = d.Remaining <= 0;
+                var amt = p is not null ? p.Amount : d.Remaining;
+                <tr class="@(done ? "salpay-done" : "")" data-q="@($"{l.EmployeeName} {l.EmployeeCode} {l.Department} {l.Branch}")">
+                    <td>
+                        @if (!done)
+                        {
+                            <input type="hidden" name="SalaryPay[@i].LineId" value="@l.Id" />
+                            <input type="checkbox" name="SalaryPay[@i].Selected" value="true" class="salpay-pick" checked="@(p?.Selected == true)" onchange="txnSalarySum(this.form)" />
+                        }
+                    </td>
+                    <td><strong>@l.EmployeeName</strong> <span class="muted" style="font-size:11.5px;">@l.EmployeeCode@(l.Department is string dep ? " · " + dep : "")</span></td>
+                    <td data-label="المستحق">@N(d.Due)</td>
+                    <td data-label="المصروف">@(d.Paid > 0 ? N(d.Paid) : "—")</td>
+                    <td data-label="المتبقي">@if (done) { <span class="badge-state state-on">تم الصرف</span> } else { @N(d.Remaining) }</td>
+                    <td data-label="مبلغ هذا المصروف">
+                        @if (!done)
+                        {
+                            <input type="number" name="SalaryPay[@i].Amount" class="form-control salpay-amt" dir="ltr" step="0.01" min="0.01" max="@d.Remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                   value="@amt.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" data-max="@d.Remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)" oninput="txnSalarySum(this.form)" />
+                            i++;
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <div class="salpay-sum">المختار: <strong class="salpay-count">0</strong> موظف — إجمالي المصروف: <strong class="salpay-total">0.00</strong> ج.م</div>
+</div>

@@ -462,6 +462,7 @@ public static class ArabicLabels
     {
         DisbursementStatus.NotDisbursed => "لم يُصرف",
         DisbursementStatus.Disbursed => "تم الصرف",
+        DisbursementStatus.PartiallyDisbursed => "صُرف جزئيًا",
         _ => s.ToString()
     };
     public static string Ar(this PayStatus s) => s switch

@@ -17,21 +17,22 @@
     <h1>كشوف الرواتب</h1>
     <div class="sub">@(Model.Year is int y ? $"سنة {y} · " : "")العدد: @Model.Rows.Count · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")</div>
     <table>
-        <thead><tr><th>#</th><th>الشهر</th><th>الفترة</th><th>عدد الموظفين</th><th>الإجمالي</th><th>تم الصرف</th></tr></thead>
+        <thead><tr><th>#</th><th>الشهر</th><th>الفترة</th><th>عدد الموظفين</th><th>الإجمالي</th><th>المصروف</th><th>الحالة</th></tr></thead>
         <tbody>
         @foreach (var r in Model.Rows)
         {
             <tr>
                 <td>@(i++)</td><td>@r.Label</td><td>@AppCulture.Day(r.PeriodFrom) — @AppCulture.Day(r.PeriodTo)</td><td>@r.Employees</td>
                 <td class="net">@N(r.Total)</td>
-                <td>@(r.IsPaid ? "تم الصرف" + (r.PaidAt is DateTime p ? " — " + AppCulture.Day(p) : "") : "لم يُصرف")</td>
+                <td>@N(r.PaidTotal)</td>
+                <td>@r.Status.Ar()@(r.PaidAt is DateTime p && r.HasPayments ? " — " + AppCulture.Day(p) : "")</td>
             </tr>
         }
-        @if (Model.Rows.Count == 0) { <tr><td colspan="6" class="muted">لا توجد رواتب.</td></tr> }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="7" class="muted">لا توجد رواتب.</td></tr> }
         </tbody>
         @if (Model.Rows.Count > 0)
         {
-            <tbody class="sum"><tr><td colspan="4">الإجمالي</td><td>@N(Model.Rows.Sum(r => r.Total))</td><td>المصروف: @N(Model.Rows.Where(r => r.IsPaid).Sum(r => r.Total))</td></tr></tbody>
+            <tbody class="sum"><tr><td colspan="4">الإجمالي</td><td>@N(Model.Rows.Sum(r => r.Total))</td><td>@N(Model.Rows.Sum(r => r.PaidTotal))</td><td>المتبقي: @N(Model.Rows.Sum(r => r.Remaining))</td></tr></tbody>
         }
     </table>
     <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>

@@ -165,8 +165,19 @@ public class TxnFormModel
     [Display(Name = "رواتب الشهر")]
     public Guid? SalarySheetId { get; set; }
     public List<SelectListItem> SalaryOptions { get; set; } = new();
+    /// <summary>The employees this expense pays from the sheet (ticked rows with their amounts).</summary>
+    public List<SalaryPayInput> SalaryPay { get; set; } = new();
+    /// <summary>The picked sheet's employees with what's paid and left (shown to tick).</summary>
+    public List<RealState.Web.Areas.Hr.SalaryPayments.LineDue> SalaryLines { get; set; } = new();
     /// <summary>JSON map of advance/reward/salary-sheet id → amount, for client-side amount auto-fill.</summary>
     public string AmountsJson { get; set; } = "{}";
+}
+
+public class SalaryPayInput
+{
+    public Guid LineId { get; set; }
+    public bool Selected { get; set; }
+    public decimal Amount { get; set; }
 }
 
 public class SafeMovementsVm
@@ -218,7 +229,7 @@ public class TxnRow
     public bool IsAdvanceDisbursement => Source == TxnSource.AdvanceDisbursement;
     /// <summary>An advance repayment income (سداد سلفة) — deletable here to reverse that repayment.</summary>
     public bool IsAdvanceRepayment => Source == TxnSource.AdvanceRepayment;
-    /// <summary>A salary payment (صرف رواتب شهر) — deletable here to return its month to «لم يُصرف».</summary>
+    /// <summary>A salary payment (صرف رواتب) — deletable here to give back what it paid on its sheet.</summary>
     public bool IsSalaryPayment => Source == TxnSource.SalaryPayment;
 
     /// <summary>Safe balance immediately after this transaction (populated on the movements screen).</summary>
