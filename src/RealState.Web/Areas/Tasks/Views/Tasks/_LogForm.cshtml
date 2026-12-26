@@ -1,12 +1,31 @@
 @model LogFormModel
-<form id="appModalForm" asp-area="Tasks" asp-controller="Tasks" asp-action="Log" method="post">
+@* A text log, or a voice note (recorded in the browser — task-voice.js) with an optional statement. *@
+<form id="appModalForm" asp-area="Tasks" asp-controller="Tasks" asp-action="Log" method="post" enctype="multipart/form-data" data-modal-init="taskVoiceInit">
     @Html.AntiForgeryToken()
     <input type="hidden" asp-for="TaskId" />
+    <input type="hidden" asp-for="VoiceSeconds" class="tvoice-secs" />
+    <input type="file" name="voice" class="tvoice-file" accept="audio/*" hidden />
     <div class="form-grid">
         <div class="full">
             <label asp-for="Text" class="form-label"></label>
-            <textarea asp-for="Text" class="form-control" rows="3" placeholder="اكتب البيان..."></textarea>
+            <textarea asp-for="Text" class="form-control" rows="3" placeholder="اكتب البيان... أو سجّل رسالة صوتية"></textarea>
             <span asp-validation-for="Text" class="field-validation-error"></span>
+        </div>
+        <div class="full tvoice">
+            <div class="tvoice-idle">
+                <button type="button" class="btn-sm tvoice-rec">🎤 تسجيل رسالة صوتية</button>
+                <span class="muted tvoice-hint">حتى @(RealState.Web.Areas.Tasks.TaskVoice.MaxSeconds / 60) دقائق</span>
+            </div>
+            <div class="tvoice-live" hidden>
+                <span class="tvoice-dot"></span> <strong class="tvoice-time" dir="ltr">0:00</strong>
+                <button type="button" class="btn-sm tvoice-stop">⏹ إيقاف</button>
+                <button type="button" class="btn-sm btn-danger tvoice-cancel">إلغاء</button>
+            </div>
+            <div class="tvoice-done" hidden>
+                <audio class="tvoice-audio" controls preload="metadata"></audio>
+                <button type="button" class="btn-sm btn-danger tvoice-del" title="حذف التسجيل">🗑</button>
+            </div>
+            <span class="field-validation-error tvoice-err">@Html.ValidationMessage("voice")</span>
         </div>
     </div>
     <div style="margin-top:12px;"><button type="submit" class="btn-primary" style="width:auto;">📝 إضافة</button></div>

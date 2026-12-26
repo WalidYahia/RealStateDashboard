@@ -11,7 +11,8 @@ namespace RealState.Web.Api.Mobile;
 
 public sealed record TaskPersonDto(Guid EmployeeId, string Name, string? Department);
 public sealed record TaskByDto(Guid? UserId, string Name);
-public sealed record TaskLogDto(DateTimeOffset At, string Text, string ByName);
+/// <summary>A log entry; a voice log has VoiceSeconds (its audio: GET /api/mobile/tasks/logs/{Id}/voice).</summary>
+public sealed record TaskLogDto(DateTimeOffset At, string Text, string ByName, Guid? Id = null, int? VoiceSeconds = null, string? VoiceType = null);
 public sealed record TaskAttachmentDto(Guid Id, string FileName, string? ContentType, long Size);
 public sealed record TaskDto(
     Guid Id, string Number, DateOnly AssignedOn, DateOnly? DueAt, DateTimeOffset? StartAt, string Description,
@@ -122,10 +123,12 @@ public sealed class MobileTasksController : MobileApiController
         if (t is null || !CanSee(t, myEmp)) return NotFoundError();
         var dto = (await ToDtosAsync(new() { t }, myEmp, ct))[0];
         var logs = await _db.WorkTaskLogs.AsNoTracking().Where(l => l.WorkTaskId == id).OrderByDescending(l => l.At)
-            .Select(l => new { l.At, l.Text, l.ByName }).ToListAsync(ct);
+            .Select(l => new { l.Id, l.At, l.Text, l.ByName, l.VoiceSeconds }).ToListAsync(ct);
+        var voiceTypes = await _db.WorkTaskLogVoices.AsNoTracking().Where(v => v.WorkTaskId == id)
+            .Select(v => new { v.LogId, v.ContentType }).ToDictionaryAsync(v => v.LogId, v => v.ContentType, ct);
         var files = await _db.WorkTaskAttachments.AsNoTracking().Where(a => a.WorkTaskId == id).OrderBy(a => a.FileName)
             .Select(a => new TaskAttachmentDto(a.Id, a.FileName, a.ContentType, a.Size)).ToListAsync(ct);
-        return Ok(dto with { Logs = logs.Select(l => new TaskLogDto(At(l.At), l.Text, l.ByName)).ToList(), Attachments = files });
+        return Ok(dto with { Logs = logs.Select(l => new TaskLogDto(At(l.At), l.Text, l.ByName, l.Id, l.VoiceSeconds, voiceTypes.GetValueOrDefault(l.Id))).ToList(), Attachments = files });
     }
 
     /// <summary>POST /api/mobile/tasks — create / assign (Tasks.Create). Pushes to the assignee.</summary>
@@ -186,6 +189,7 @@ public sealed class MobileTasksController : MobileApiController
         var t = await _db.WorkTasks.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return NotFoundError();
         foreach (var l in await _db.WorkTaskLogs.Where(x => x.WorkTaskId == id).ToListAsync(ct)) _db.WorkTaskLogs.Remove(l);
+        foreach (var v in await _db.WorkTaskLogVoices.Where(x => x.WorkTaskId == id).ToListAsync(ct)) _db.WorkTaskLogVoices.Remove(v);
         foreach (var a in await _db.WorkTaskAttachments.Where(x => x.WorkTaskId == id).ToListAsync(ct)) _db.WorkTaskAttachments.Remove(a);
         _db.WorkTasks.Remove(t);
         await _db.SaveChangesAsync(ct);
@@ -229,6 +233,32 @@ public sealed class MobileTasksController : MobileApiController
         await _db.SaveChangesAsync(ct);
         await _notify.LogAddedAsync(t, req.Text.Trim(), MyName, ct);
         return NoContent();
+    }
+
+    /// <summary>POST /api/mobile/tasks/{id}/voice — multipart: voice (the recording, ≤ 5 MB / 5 min: m4a, aac, webm, ogg…),
+    /// seconds (its length), text (optional statement). Saved as a voice log entry.</summary>
+    [HttpPost("{id:guid}/voice")]
+    [RequestSizeLimit(RealState.Web.Areas.Tasks.TaskVoice.MaxBytes + 1024 * 1024)]
+    public async Task<IActionResult> AddVoice(Guid id, [FromForm] IFormFile? voice, [FromForm] int? seconds, [FromForm] string? text, CancellationToken ct)
+    {
+        if (RealState.Web.Areas.Tasks.TaskVoice.Validate(voice, seconds) is string bad) return Error(400, "invalid_voice", bad);
+        var (t, error) = await LoadForActAsync(id, ct);
+        if (error is not null) return error;
+        var log = await RealState.Web.Areas.Tasks.TaskVoice.AddAsync(_db, t!.Id, voice!, seconds, text, ClientTime.Now, MyName, Me, ct);
+        await _db.SaveChangesAsync(ct);
+        await _notify.LogAddedAsync(t, RealState.Web.Areas.Tasks.TaskVoice.Describe(log), MyName, ct);
+        return NoContent();
+    }
+
+    /// <summary>GET /api/mobile/tasks/logs/{logId}/voice — a voice log's recording.</summary>
+    [HttpGet("logs/{logId:guid}/voice")]
+    public async Task<IActionResult> Voice(Guid logId, CancellationToken ct)
+    {
+        var v = await _db.WorkTaskLogVoices.AsNoTracking().FirstOrDefaultAsync(x => x.LogId == logId, ct);
+        if (v is null) return NotFoundError();
+        var t = await _db.WorkTasks.AsNoTracking().FirstOrDefaultAsync(x => x.Id == v.WorkTaskId, ct);
+        if (t is null || !CanSee(t, await MyEmployeeIdsAsync(ct))) return NotFoundError();
+        return File(v.Data, v.ContentType, enableRangeProcessing: true);
     }
 
     /// <summary>POST /api/mobile/tasks/{id}/attachments — multipart: files (1..n, ≤ 15 MB each) + text (saved as a log entry).</summary>

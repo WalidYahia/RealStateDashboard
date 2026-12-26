@@ -122,7 +122,7 @@ public class TasksController : Controller
                 Assignee = empNames.GetValueOrDefault(t.AssigneeEmployeeId, "—"),
                 Department = t.DepartmentId.HasValue ? depNames.GetValueOrDefault(t.DepartmentId.Value, "—") : "—",
                 StartAt = t.StartAt, DueAt = t.DueAt, Description = t.Description, Severity = t.Severity, Status = t.Status,
-                Logs = logsByTask.GetValueOrDefault(t.Id, new()).Select(l => new TaskLogLine(l.At, l.Text, l.ByName)).ToList()
+                Logs = logsByTask.GetValueOrDefault(t.Id, new()).Select(l => new TaskLogLine(l.At, RealState.Web.Areas.Tasks.TaskVoice.Describe(l), l.ByName)).ToList()
             }).ToList()
         };
         ViewBag.TenantId = _currentUser.TenantId;
@@ -295,6 +295,7 @@ public class TasksController : Controller
         var t = await _db.WorkTasks.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return NotFound();
         foreach (var l in await _db.WorkTaskLogs.Where(x => x.WorkTaskId == id).ToListAsync(ct)) _db.WorkTaskLogs.Remove(l);
+        foreach (var v in await _db.WorkTaskLogVoices.Where(x => x.WorkTaskId == id).ToListAsync(ct)) _db.WorkTaskLogVoices.Remove(v);
         foreach (var a in await _db.WorkTaskAttachments.Where(x => x.WorkTaskId == id).ToListAsync(ct)) _db.WorkTaskAttachments.Remove(a);
         _db.WorkTasks.Remove(t);
         await _db.SaveChangesAsync(ct);
@@ -346,18 +347,40 @@ public class TasksController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Log(LogFormModel model, CancellationToken ct)
+    [RequestSizeLimit(TaskVoice.MaxBytes + 1024 * 1024)]
+    public async Task<IActionResult> Log(LogFormModel model, IFormFile? voice, CancellationToken ct)
     {
         var t = await _db.WorkTasks.FirstOrDefaultAsync(x => x.Id == model.TaskId, ct);
         if (t is null) return NotFound();
         if (!await CanActAsync(t, ct)) return Forbid();
+        // A text log, or a voice log (the statement is then optional).
+        var hasVoice = voice is { Length: > 0 };
+        if (hasVoice && TaskVoice.Validate(voice, model.VoiceSeconds) is string bad) ModelState.AddModelError("voice", bad);
+        if (!hasVoice && string.IsNullOrWhiteSpace(model.Text)) ModelState.AddModelError(nameof(model.Text), "اكتب البيان أو سجّل رسالة صوتية.");
         if (!ModelState.IsValid) return PartialView("_LogForm", model);
 
-        AddLog(t.Id, model.Text.Trim());
+        string note;
+        if (hasVoice)
+        {
+            var log = await TaskVoice.AddAsync(_db, t.Id, voice!, model.VoiceSeconds, model.Text, ClientTime.Now, CurrentName(), _currentUser.UserId, ct);
+            note = TaskVoice.Describe(log);
+        }
+        else { note = model.Text!.Trim(); AddLog(t.Id, note); }
         await _db.SaveChangesAsync(ct);
-        await _notify.LogAddedAsync(t, model.Text.Trim(), CurrentName(), ct);   // in-app + push to the assigner and assignee
-        TempData["StatusMessage"] = "تمت إضافة السجل.";
+        await _notify.LogAddedAsync(t, note, CurrentName(), ct);   // in-app + push to the assigner and assignee
+        TempData["StatusMessage"] = hasVoice ? "تمت إضافة الرسالة الصوتية." : "تمت إضافة السجل.";
         return Json(new { ok = true });
+    }
+
+    /// <summary>A voice log's recording (whoever may see the task).</summary>
+    [HttpGet]
+    public async Task<IActionResult> LogVoice(Guid id, CancellationToken ct)
+    {
+        var v = await _db.WorkTaskLogVoices.AsNoTracking().FirstOrDefaultAsync(x => x.LogId == id, ct);
+        if (v is null) return NotFound();
+        var t = await _db.WorkTasks.FirstOrDefaultAsync(x => x.Id == v.WorkTaskId, ct);
+        if (t is null || !await CanSeeAsync(t, ct)) return Forbid();
+        return File(v.Data, v.ContentType, enableRangeProcessing: true);
     }
 
     // ---------------- Attachments ----------------

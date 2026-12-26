@@ -78,6 +78,7 @@ public interface IApplicationDbContext
     DbSet<SalarySheetLine> SalarySheetLines { get; }
     DbSet<SalarySheetItem> SalarySheetItems { get; }
     DbSet<SalarySheetPayment> SalarySheetPayments { get; }
+    DbSet<WorkTaskLogVoice> WorkTaskLogVoices { get; }
     DbSet<SaleContract> SaleContracts { get; }
     DbSet<Installment> Installments { get; }
     DbSet<Safe> Safes { get; }

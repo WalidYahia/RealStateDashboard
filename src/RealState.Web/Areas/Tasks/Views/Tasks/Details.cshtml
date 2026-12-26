@@ -89,7 +89,12 @@
             <tr>
                 <td class="log-at" dir="ltr" style="text-align:right;">@DT(l.At)</td>
                 <td class="log-body">
-                    <div style="white-space:pre-wrap;">@l.Text</div>
+                    @if (l.VoiceSeconds is int vs)
+                    {
+                        <div class="log-voice"><audio controls preload="none" src="@Url.Action("LogVoice", new { id = l.Id })"></audio><span class="muted" dir="ltr">@RealState.Web.Areas.Tasks.TaskVoice.Duration(vs)</span></div>
+                        @if (!l.Text.StartsWith("🎤")) { <div style="white-space:pre-wrap;">@l.Text</div> }
+                    }
+                    else { <div style="white-space:pre-wrap;">@l.Text</div> }
                 </td>
                 <td class="log-by">@l.ByName</td>
             </tr>

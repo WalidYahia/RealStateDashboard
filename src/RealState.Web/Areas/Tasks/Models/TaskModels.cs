@@ -107,8 +107,11 @@ public class TaskPrintVm
 public class LogFormModel
 {
     public Guid TaskId { get; set; }
-    [Required(ErrorMessage = "البيان مطلوب")][Display(Name = "البيان")]
-    public string Text { get; set; } = string.Empty;
+    /// <summary>Required unless a voice note is recorded.</summary>
+    [Display(Name = "البيان")]
+    public string? Text { get; set; }
+    /// <summary>The voice note's length (the recording itself is posted as the «voice» file).</summary>
+    public int? VoiceSeconds { get; set; }
 }
 
 /// <summary>«إضافة مرفقات» popup: files for the task + the statement saved as the log entry.</summary>

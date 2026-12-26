@@ -55,6 +55,19 @@ public class WorkTaskLog : AuditableEntity, ITenantEntity
     /// <summary>Name of the person who added the log (auto-set from the current user).</summary>
     public string ByName { get; set; } = string.Empty;
     public Guid? ByUserId { get; set; }
+
+    /// <summary>A voice log: the recording's length in seconds (null = a text-only log). The audio is in <see cref="WorkTaskLogVoice"/>.</summary>
+    public int? VoiceSeconds { get; set; }
+}
+
+/// <summary>The recording of a voice log (kept apart so listing logs doesn't load the audio).</summary>
+public class WorkTaskLogVoice : AuditableEntity, ITenantEntity
+{
+    public Guid TenantId { get; set; }
+    public Guid LogId { get; set; }
+    public Guid WorkTaskId { get; set; }
+    public string ContentType { get; set; } = "audio/webm";
+    public byte[] Data { get; set; } = Array.Empty<byte>();
 }
 
 /// <summary>A file attached to a task (stored in the database).</summary>

@@ -48,7 +48,7 @@
         <tbody>
         @foreach (var l in Model.Logs)
         {
-            <tr><td>@DT(l.At)</td><td>@l.Text</td><td>@l.ByName</td></tr>
+            <tr><td>@DT(l.At)</td><td>@RealState.Web.Areas.Tasks.TaskVoice.Describe(l)</td><td>@l.ByName</td></tr>
         }
         @if (Model.Logs.Count == 0) { <tr><td colspan="3">لا توجد سجلات.</td></tr> }
         </tbody>

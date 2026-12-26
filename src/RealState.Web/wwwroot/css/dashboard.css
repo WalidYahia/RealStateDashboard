@@ -1551,3 +1551,14 @@ kbd { font-family: inherit; font-size: 11px; padding: 2px 7px; border-radius: 6p
     .salpay-q { max-width: none; }
     .salpay-table tr.salpay-done td:last-child { display: none; }
 }
+
+/* ---- Tasks: voice logs ---- */
+.tvoice > div { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.tvoice-hint { font-size: 12px; }
+.tvoice-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--critical); animation: tvoicePulse 1s infinite; }
+@keyframes tvoicePulse { 50% { opacity: .25; } }
+.tvoice-time { font-size: 16px; min-width: 44px; }
+.tvoice-audio, .log-voice audio { height: 36px; max-width: 100%; }
+.tvoice-audio { flex: 1; min-width: 200px; }
+.log-voice { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.log-voice audio { width: 280px; }
