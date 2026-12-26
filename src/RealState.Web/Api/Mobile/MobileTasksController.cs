@@ -236,15 +236,15 @@ public sealed class MobileTasksController : MobileApiController
     }
 
     /// <summary>POST /api/mobile/tasks/{id}/voice — multipart: voice (the recording, ≤ 5 MB / 5 min: m4a, aac, webm, ogg…),
-    /// seconds (its length), text (optional statement). Saved as a voice log entry.</summary>
+    /// seconds (its length). Saved as a voice log entry (the recording alone).</summary>
     [HttpPost("{id:guid}/voice")]
     [RequestSizeLimit(RealState.Web.Areas.Tasks.TaskVoice.MaxBytes + 1024 * 1024)]
-    public async Task<IActionResult> AddVoice(Guid id, [FromForm] IFormFile? voice, [FromForm] int? seconds, [FromForm] string? text, CancellationToken ct)
+    public async Task<IActionResult> AddVoice(Guid id, [FromForm] IFormFile? voice, [FromForm] int? seconds, CancellationToken ct)
     {
         if (RealState.Web.Areas.Tasks.TaskVoice.Validate(voice, seconds) is string bad) return Error(400, "invalid_voice", bad);
         var (t, error) = await LoadForActAsync(id, ct);
         if (error is not null) return error;
-        var log = await RealState.Web.Areas.Tasks.TaskVoice.AddAsync(_db, t!.Id, voice!, seconds, text, ClientTime.Now, MyName, Me, ct);
+        var log = await RealState.Web.Areas.Tasks.TaskVoice.AddAsync(_db, t!.Id, voice!, seconds, ClientTime.Now, MyName, Me, ct);
         await _db.SaveChangesAsync(ct);
         await _notify.LogAddedAsync(t, RealState.Web.Areas.Tasks.TaskVoice.Describe(log), MyName, ct);
         return NoContent();

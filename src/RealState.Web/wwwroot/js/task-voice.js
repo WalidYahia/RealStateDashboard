@@ -1,5 +1,5 @@
 // Tasks › «إضافة سجل»: record a voice note in the browser (MediaRecorder) and send it with the log form as the
-// «voice» file (+ VoiceSeconds). The modal calls taskVoiceInit() through data-modal-init.
+// «voice» file (+ VoiceSeconds) — the recording alone, without a written statement. The modal calls taskVoiceInit() through data-modal-init.
 (function () {
     var MAX = 300; // seconds — matches TaskVoice.MaxSeconds on the server
 
@@ -23,7 +23,12 @@
         var fileIn = form.querySelector('.tvoice-file'), secsIn = form.querySelector('.tvoice-secs');
         var rec = null, stream = null, chunks = [], started = 0, timer = null, cancelled = false, url = null;
 
-        function show(state) { idle.hidden = state !== 'idle'; live.hidden = state !== 'live'; done.hidden = state !== 'done'; }
+        var textBox = form.querySelector('.tvoice-textbox');
+        // A voice log is the recording alone: the statement box hides while recording / once recorded.
+        function show(state) {
+            idle.hidden = state !== 'idle'; live.hidden = state !== 'live'; done.hidden = state !== 'done';
+            if (textBox) textBox.hidden = state !== 'idle';
+        }
         function release() {
             clearInterval(timer); timer = null;
             if (stream) stream.getTracks().forEach(function (t) { t.stop(); });

@@ -1,12 +1,12 @@
 @model LogFormModel
-@* A text log, or a voice note (recorded in the browser — task-voice.js) with an optional statement. *@
+@* A text log, or a voice log (recorded in the browser — task-voice.js; the recording alone, the statement box hides). *@
 <form id="appModalForm" asp-area="Tasks" asp-controller="Tasks" asp-action="Log" method="post" enctype="multipart/form-data" data-modal-init="taskVoiceInit">
     @Html.AntiForgeryToken()
     <input type="hidden" asp-for="TaskId" />
     <input type="hidden" asp-for="VoiceSeconds" class="tvoice-secs" />
     <input type="file" name="voice" class="tvoice-file" accept="audio/*" hidden />
     <div class="form-grid">
-        <div class="full">
+        <div class="full tvoice-textbox">
             <label asp-for="Text" class="form-label"></label>
             <textarea asp-for="Text" class="form-control" rows="3" placeholder="اكتب البيان... أو سجّل رسالة صوتية"></textarea>
             <span asp-validation-for="Text" class="field-validation-error"></span>

@@ -353,7 +353,7 @@ public class TasksController : Controller
         var t = await _db.WorkTasks.FirstOrDefaultAsync(x => x.Id == model.TaskId, ct);
         if (t is null) return NotFound();
         if (!await CanActAsync(t, ct)) return Forbid();
-        // A text log, or a voice log (the statement is then optional).
+        // A text log, or a voice log (the recording alone — any text is ignored).
         var hasVoice = voice is { Length: > 0 };
         if (hasVoice && TaskVoice.Validate(voice, model.VoiceSeconds) is string bad) ModelState.AddModelError("voice", bad);
         if (!hasVoice && string.IsNullOrWhiteSpace(model.Text)) ModelState.AddModelError(nameof(model.Text), "اكتب البيان أو سجّل رسالة صوتية.");
@@ -362,7 +362,7 @@ public class TasksController : Controller
         string note;
         if (hasVoice)
         {
-            var log = await TaskVoice.AddAsync(_db, t.Id, voice!, model.VoiceSeconds, model.Text, ClientTime.Now, CurrentName(), _currentUser.UserId, ct);
+            var log = await TaskVoice.AddAsync(_db, t.Id, voice!, model.VoiceSeconds, ClientTime.Now, CurrentName(), _currentUser.UserId, ct);
             note = TaskVoice.Describe(log);
         }
         else { note = model.Text!.Trim(); AddLog(t.Id, note); }

@@ -5,7 +5,8 @@ namespace RealState.Web.Areas.Tasks;
 
 /// <summary>
 /// Voice logs on tasks: a recorded voice note saved as a log entry (with an optional written statement), from the
-/// web (the browser's recorder) or the mobile app. The audio is kept in <see cref="WorkTaskLogVoice"/>.
+/// web (the browser's recorder) or the mobile app — the recording alone, no written statement. The audio is kept in
+/// <see cref="WorkTaskLogVoice"/>.
 /// </summary>
 public static class TaskVoice
 {
@@ -49,14 +50,14 @@ public static class TaskVoice
         l.VoiceSeconds is int s && !l.Text.StartsWith("🎤") ? $"🎤 ({Duration(s)}) {l.Text}" : l.Text;
 
     /// <summary>Adds a voice log (and its audio) to the task; no SaveChanges. Returns the log.</summary>
-    public static async Task<WorkTaskLog> AddAsync(IApplicationDbContext db, Guid taskId, IFormFile voice, int? seconds, string? text,
+    public static async Task<WorkTaskLog> AddAsync(IApplicationDbContext db, Guid taskId, IFormFile voice, int? seconds,
         DateTime at, string byName, Guid? byUserId, CancellationToken ct)
     {
         var secs = Math.Clamp(seconds ?? 0, 1, MaxSeconds);
         var log = new WorkTaskLog
         {
             WorkTaskId = taskId, At = at, ByName = byName, ByUserId = byUserId, VoiceSeconds = secs,
-            Text = string.IsNullOrWhiteSpace(text) ? DefaultText(secs) : text.Trim()
+            Text = DefaultText(secs)
         };
         db.WorkTaskLogs.Add(log);
         using var ms = new MemoryStream();

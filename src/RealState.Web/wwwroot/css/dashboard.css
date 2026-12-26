@@ -1553,6 +1553,7 @@ kbd { font-family: inherit; font-size: 11px; padding: 2px 7px; border-radius: 6p
 }
 
 /* ---- Tasks: voice logs ---- */
+.tvoice-textbox[hidden] { display: none !important; }
 .tvoice > div { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .tvoice-hint { font-size: 12px; }
 .tvoice-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--critical); animation: tvoicePulse 1s infinite; }
