@@ -484,6 +484,9 @@ public class AttendanceDayRow
     public Guid EmployeeId { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    /// <summary>القسم / الموقع (الفرع) — filled for the attendance page only.</summary>
+    public string? Department { get; set; }
+    public string? Branch { get; set; }
     public TimeSpan? In { get; set; }
     public TimeSpan? Out { get; set; }
     /// <summary>Out − In when both exist and Out is later; otherwise null.</summary>
@@ -503,6 +506,83 @@ public class AttendanceListVm
     public List<SelectListItem> Employees { get; set; } = new();
     public int MonthStartDay { get; set; } = 1;
     public TimeSpan TotalWorked => Rows.Aggregate(TimeSpan.Zero, (t, r) => t + (r.Worked ?? TimeSpan.Zero));
+    /// <summary>The order of the print.</summary>
+    public AttendanceSort Sort { get; set; } = AttendanceSort.Default;
+}
+
+/// <summary>
+/// The attendance page's «الترتيب» on the server, for the prints and Excel: the column label chosen in the filter bar
+/// (sortBy / sortDir, see wwwroot/js/filter-bar.js) or <see cref="BranchAndDepartment"/>. Empty values go last either way and
+/// equal ones keep the default order, as on the page.
+/// </summary>
+public sealed record AttendanceSort(string Column, bool Desc)
+{
+    public const string BranchAndDepartment = "الموقع + القسم";
+    public static readonly AttendanceSort Default = new("", false);
+    private static readonly StringComparer Text = StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("ar"), ignoreCase: true);
+
+    public static AttendanceSort Parse(string? sortBy, string? sortDir) =>
+        new((sortBy ?? "").Trim(), string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase));
+
+    public bool ByDepartment => Column is "القسم" or BranchAndDepartment;
+    public bool ByBranch => Column is "الموقع" or BranchAndDepartment;
+
+    public List<AttendanceDayRow> Order(List<AttendanceDayRow> rows) => Column switch
+    {
+        "التاريخ" => By(rows, r => r.Date, null).ToList(),
+        "الكود" => By(rows, r => r.Code, Text).ToList(),
+        "الاسم" => By(rows, r => r.Name, Text).ToList(),
+        "القسم" => By(rows, r => r.Department, Text).ToList(),
+        "الموقع" => By(rows, r => r.Branch, Text).ToList(),
+        BranchAndDepartment => By(By(rows, r => r.Department, Text), r => r.Branch, Text).ToList(),
+        "الحضور" => By(rows, r => r.In, null).ToList(),
+        "الانصراف" => By(rows, r => r.Out, null).ToList(),
+        "إجمالي ساعات العمل" => By(rows, r => r.Worked, null).ToList(),
+        _ => rows
+    };
+
+    /// <summary>One block per employee: only the employee columns apply; otherwise by name.</summary>
+    public List<AttendanceMonthlyEmployee> OrderEmployees(IEnumerable<AttendanceMonthlyEmployee> employees)
+    {
+        var list = employees.OrderBy(e => e.Name, Text).ToList();
+        return Column switch
+        {
+            "الكود" => By(list, e => e.Code, Text).ToList(),
+            "الاسم" => By(list, e => e.Name, Text).ToList(),
+            "القسم" => By(list, e => e.Department, Text).ToList(),
+            "الموقع" => By(list, e => e.Branch, Text).ToList(),
+            BranchAndDepartment => By(By(list, e => e.Department, Text), e => e.Branch, Text).ToList(),
+            _ => list
+        };
+    }
+
+    /// <summary>Stable sort (LINQ's OrderBy is), so sorting by the second key first and then the first gives both.</summary>
+    private IEnumerable<T> By<T, TKey>(IEnumerable<T> items, Func<T, TKey> key, IComparer<TKey>? comparer)
+    {
+        var emptyLast = items.OrderBy(x => key(x) is null or "");
+        return Desc ? emptyLast.ThenByDescending(key, comparer) : emptyLast.ThenBy(key, comparer);
+    }
+}
+
+/// <summary>طباعة شهرية — a block per employee, the days ten per row.</summary>
+public class AttendanceMonthlyVm
+{
+    public string Company { get; set; } = string.Empty;
+    public DateTime From { get; set; }
+    public DateTime To { get; set; }
+    public DateTime Today { get; set; }
+    public AttendanceSort Sort { get; set; } = AttendanceSort.Default;
+    public List<AttendanceMonthlyEmployee> Employees { get; set; } = new();
+}
+
+public class AttendanceMonthlyEmployee
+{
+    public Guid EmployeeId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? Department { get; set; }
+    public string? Branch { get; set; }
+    public Dictionary<DateTime, AttendanceDayRow> Days { get; set; } = new();
 }
 
 /// <summary>Manual attendance for one employee on a day. Each given time replaces that day's punches of the same direction.</summary>

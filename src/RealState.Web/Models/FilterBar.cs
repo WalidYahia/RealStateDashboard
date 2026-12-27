@@ -87,6 +87,9 @@ public sealed class FilterBarVm
     /// </summary>
     public bool Sortable { get; private set; } = true;
 
+    /// <summary>The print / Excel links follow «الترتيب» (they get the chosen sortBy / sortDir) — for pages whose actions sort by it.</summary>
+    public bool LinksSorted { get; private set; }
+
     /// <summary>Number of non-date filters currently applied (shown as a badge).</summary>
     public int ActiveCount => Fields.Count(f => f.IsActive);
 
@@ -113,6 +116,7 @@ public sealed class FilterBarVm
     public FilterBarVm Reset(string? url) { _resetUrl = url; return this; }
     public FilterBarVm NoReset() { _noReset = true; return this; }
     public FilterBarVm NoSort() { Sortable = false; return this; }
+    public FilterBarVm SortedLinks() { LinksSorted = true; return this; }
     public FilterBarVm WithSummary(IHtmlContent html) { Summary = html; return this; }
 
     /// <summary>From/to range. Values are passed pre-formatted exactly as the page posts them.</summary>

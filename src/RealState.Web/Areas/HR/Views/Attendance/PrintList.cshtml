@@ -4,6 +4,9 @@
     Layout = null;
     string D(DateTime? d) => d is DateTime v ? AppCulture.Day(v) : "—";
     var i = 1;
+    // القسم / الموقع are printed when the list is sorted by them. The code isn't printed.
+    bool dept = Model.Sort.ByDepartment, branch = Model.Sort.ByBranch;
+    var cols = 6 + (dept ? 1 : 0) + (branch ? 1 : 0);
 }
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -30,16 +33,16 @@
         عدد الأيام: @Model.Rows.Count · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
     </div>
     <table>
-        <thead><tr><th>#</th><th>التاريخ</th><th>الكود</th><th>الاسم</th><th>الحضور</th><th>الانصراف</th><th>إجمالي ساعات العمل</th></tr></thead>
+        <thead><tr><th>#</th><th>التاريخ</th><th>الاسم</th>@if (branch) {<th>الموقع</th>}@if (dept) {<th>القسم</th>}<th>الحضور</th><th>الانصراف</th><th>إجمالي ساعات العمل</th></tr></thead>
         <tbody>
         @foreach (var r in Model.Rows)
         {
-            <tr><td>@i</td><td>@D(r.Date)</td><td>@r.Code</td><td>@r.Name</td><td>@AttendanceController.T(r.In)</td><td>@AttendanceController.T(r.Out)</td><td>@AttendanceController.H(r.Worked)</td></tr>
+            <tr><td>@i</td><td>@D(r.Date)</td><td>@r.Name</td>@if (branch) {<td>@(r.Branch ?? "—")</td>}@if (dept) {<td>@(r.Department ?? "—")</td>}<td>@AttendanceController.T(r.In)</td><td>@AttendanceController.T(r.Out)</td><td>@AttendanceController.H(r.Worked)</td></tr>
             i++;
         }
-        @if (Model.Rows.Count == 0) { <tr><td colspan="7">لا توجد حركات حضور.</td></tr> }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="@cols">لا توجد حركات حضور.</td></tr> }
         </tbody>
-        <tfoot><tr><td colspan="6">الإجمالي</td><td>@AttendanceController.H(Model.TotalWorked)</td></tr></tfoot>
+        <tfoot><tr><td colspan="@(cols - 1)">الإجمالي</td><td>@AttendanceController.H(Model.TotalWorked)</td></tr></tfoot>
     </table>
     <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
     @await Component.InvokeAsync("ReportBackground", new { part = "close" })

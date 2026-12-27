@@ -85,6 +85,8 @@
 //    «—» cells go last either way.
 //  • Placeholder rows stay put: the ones before the first data row (e.g. «الرصيد الافتتاحي للفترة») at the top, the
 //    rest at the bottom. Rows marked data-sort-follow move with the data row above them («تفصيلي» item rows).
+//  • A table's data-sort-combos="الموقع + القسم" (several: separated by |) adds a choice that sorts by both columns in turn.
+//  • Links marked data-fb-sorted-link (FilterBarVm.SortedLinks: print / Excel) get the chosen sortBy / sortDir.
 //  • «الترتيب الافتراضي» restores the order the page came in. grid.js re-pages / re-numbers after each sort.
 // The selects post as sortBy / sortDir, so a filter submit (and a reload) keeps the sort.
 (function () {
@@ -124,6 +126,19 @@
         return out;
     }
 
+    // The columns of a choice, in order: one header, or the parts of a data-sort-combos entry. Null = not in this table.
+    function columnsOf(table, text) {
+        var hs = headers(table);
+        function find(t) { return hs.filter(function (x) { return x.text === t; })[0]; }
+        if (find(text)) return [find(text)];
+        if (combos(table).indexOf(text) < 0) return null;
+        var parts = text.split(' + ').map(find);
+        return parts.every(Boolean) ? parts : null;
+    }
+    function combos(table) {
+        return (table.getAttribute('data-sort-combos') || '').split('|').map(function (s) { return s.trim(); }).filter(Boolean);
+    }
+
     function cellAt(tr, col) {
         var c = 0;
         for (var i = 0; i < tr.cells.length; i++) {
@@ -147,9 +162,27 @@
         return m[2] === '-' && m[1].trim() === '' ? -v : v;
     }
 
+    // One column's sort keys, pushed on every unit's keys; returns how they compare (date / number / text).
+    function addKeys(units, col) {
+        var vals = units.map(function (u) {
+            var c = cellAt(u.row, col);
+            var raw = c ? (c.getAttribute('data-sort') || c.textContent || '') : '';
+            var s = norm(raw).replace(/\s+/g, ' ').trim();
+            return s === '' || s === '—' || s === '-' ? null : s;
+        });
+        var present = vals.filter(function (v) { return v !== null; });
+        var kind = present.length && present.every(function (v) { return dateKey(v) !== null; }) ? 'date'
+            : present.length && present.every(function (v) { return numberKey(v) !== null; }) ? 'number' : 'text';
+        units.forEach(function (u, i) {
+            var v = vals[i];
+            u.keys.push(v === null ? null : kind === 'date' ? dateKey(v) : kind === 'number' ? numberKey(v) : v);
+        });
+        return kind;
+    }
+
     function sortTable(table, text, desc) {
         var body = table.tBodies[0];
-        var h = headers(table).filter(function (x) { return x.text === text; })[0];
+        var cols = text ? columnsOf(table, text) : null;
         var rows = Array.prototype.slice.call(body.rows);
         // The page's own order, remembered on first use («الترتيب الافتراضي»).
         var seen = rows.filter(function (r) { return r.__sortOrig !== undefined; }).length;
@@ -161,27 +194,21 @@
             else if (tr.hasAttribute('data-sort-follow') && units.length) units[units.length - 1].follow.push(tr);
             else (units.length ? tail : lead).push(tr);
         });
-        if (!h && text) return;   // this table doesn't have the column
+        if (!cols && text) return;   // this table doesn't have the column
 
         if (!text) units.sort(function (a, b) { return a.row.__sortOrig - b.row.__sortOrig; });
         else {
-            var vals = units.map(function (u) {
-                var c = cellAt(u.row, h.col);
-                var raw = c ? (c.getAttribute('data-sort') || c.textContent || '') : '';
-                var s = norm(raw).replace(/\s+/g, ' ').trim();
-                return s === '' || s === '—' || s === '-' ? null : s;
-            });
-            var present = vals.filter(function (v) { return v !== null; });
-            var kind = present.length && present.every(function (v) { return dateKey(v) !== null; }) ? 'date'
-                : present.length && present.every(function (v) { return numberKey(v) !== null; }) ? 'number' : 'text';
-            units.forEach(function (u, i) {
-                var v = vals[i];
-                u.key = v === null ? null : kind === 'date' ? dateKey(v) : kind === 'number' ? numberKey(v) : v;
-            });
+            units.forEach(function (u) { u.keys = []; });
+            var kinds = cols.map(function (h) { return addKeys(units, h.col); });
             units.sort(function (a, b) {
-                if (a.key === null || b.key === null) return a.key === b.key ? a.row.__sortOrig - b.row.__sortOrig : (a.key === null ? 1 : -1);
-                var d = kind === 'text' ? collator.compare(a.key, b.key) : a.key - b.key;
-                return (desc ? -d : d) || a.row.__sortOrig - b.row.__sortOrig;
+                for (var i = 0; i < kinds.length; i++) {
+                    var x = a.keys[i], y = b.keys[i];
+                    if (x === null && y === null) continue;
+                    if (x === null || y === null) return x === null ? 1 : -1;
+                    var d = kinds[i] === 'text' ? collator.compare(x, y) : x - y;
+                    if (d) return desc ? -d : d;
+                }
+                return a.row.__sortOrig - b.row.__sortOrig;
             });
         }
 
@@ -196,7 +223,17 @@
     function apply(field) {
         var col = field.querySelector('[data-fb-sort-col]'), dir = field.querySelector('[data-fb-sort-dir]');
         field.classList.toggle('fb-on', !!col.value);
+        syncLinks(field, col.value, dir.value);
         tablesOf(field).forEach(function (t) { sortTable(t, col.value, dir.value === 'desc'); });
+    }
+
+    function syncLinks(field, col, dir) {
+        field.closest('.fb').querySelectorAll('a[data-fb-sorted-link]').forEach(function (a) {
+            var url = new URL(a.href, location.href);
+            url.searchParams.delete('sortBy'); url.searchParams.delete('sortDir');
+            if (col) { url.searchParams.set('sortBy', col); url.searchParams.set('sortDir', dir); }
+            a.href = url.href;
+        });
     }
 
     // Fills the column list from the tables' headers (again on open — a tab may have loaded more tables since).
@@ -206,6 +243,9 @@
         var labels = [];
         tablesOf(field).forEach(function (t) {
             headers(t).forEach(function (x) { if (labels.indexOf(x.text) < 0) labels.push(x.text); });
+        });
+        tablesOf(field).forEach(function (t) {
+            combos(t).forEach(function (text) { if (labels.indexOf(text) < 0 && columnsOf(t, text)) labels.push(text); });
         });
         while (col.options.length > 1) col.remove(1);
         labels.forEach(function (text) { col.add(new Option(text, text, false, text === current)); });

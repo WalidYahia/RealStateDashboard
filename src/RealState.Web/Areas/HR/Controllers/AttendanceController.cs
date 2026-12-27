@@ -34,23 +34,63 @@ public class AttendanceController : Controller
         return View(await BuildListAsync(from, to, employeeId, ct));
     }
 
+    /// <summary>طباعة عادية — one line per employee-day, in the order chosen in «الترتيب».</summary>
     [HttpGet]
-    public async Task<IActionResult> PrintList(DateTime? from, DateTime? to, Guid? employeeId, CancellationToken ct)
+    public async Task<IActionResult> PrintList(DateTime? from, DateTime? to, Guid? employeeId, string? sortBy, string? sortDir, CancellationToken ct)
     {
         ViewBag.TenantId = _currentUser.TenantId;
-        return View(await BuildListAsync(from, to, employeeId, ct));
+        var vm = await BuildListAsync(from, to, employeeId, ct);
+        vm.Sort = AttendanceSort.Parse(sortBy, sortDir);
+        vm.Rows = vm.Sort.Order(vm.Rows);
+        return View(vm);
     }
 
+    /// <summary>
+    /// طباعة شهرية — the fingerprint-device layout («Staff's On-Duty/Off-Duty»): a block per employee with the period's days,
+    /// ten per row, and each day's in-out times. Every active employee is printed, also one without any punches.
+    /// </summary>
     [HttpGet]
-    public async Task<IActionResult> Excel(DateTime? from, DateTime? to, Guid? employeeId, CancellationToken ct)
+    public async Task<IActionResult> PrintMonthly(DateTime? from, DateTime? to, Guid? employeeId, string? sortBy, string? sortDir, CancellationToken ct)
+    {
+        var list = await BuildListAsync(from, to, employeeId, ct);
+        var today = ClientTime.Today;
+        // An open-ended filter prints the days that have punches; at most a year.
+        var end = (list.To ?? (list.Rows.Count > 0 ? list.Rows.Max(r => r.Date) : today)).Date;
+        var start = (list.From ?? (list.Rows.Count > 0 ? list.Rows.Min(r => r.Date) : end)).Date;
+        if (start > end) start = end;
+        if ((end - start).Days >= MaxMonthlyDays) start = end.AddDays(1 - MaxMonthlyDays);
+
+        var days = list.Rows.ToLookup(r => r.EmployeeId);
+        var sort = AttendanceSort.Parse(sortBy, sortDir);
+        var employees = await _db.Employees.AsNoTracking()
+            .Where(e => e.IsActive && (employeeId == null || e.Id == employeeId))
+            .Select(e => new AttendanceMonthlyEmployee
+            {
+                EmployeeId = e.Id, Code = e.Code, Name = e.FullName,
+                Department = e.Department != null ? e.Department.Name : null, Branch = e.Branch != null ? e.Branch.Name : null
+            }).ToListAsync(ct);
+        foreach (var e in employees)
+            e.Days = days[e.EmployeeId].Where(r => r.Date >= start && r.Date <= end).ToDictionary(r => r.Date);
+
+        return View(new AttendanceMonthlyVm
+        {
+            Company = await _db.Tenants.Where(t => t.Id == _currentUser.TenantId).Select(t => t.Name).FirstOrDefaultAsync(ct) ?? "",
+            From = start, To = end, Today = today, Sort = sort, Employees = sort.OrderEmployees(employees)
+        });
+    }
+
+    private const int MaxMonthlyDays = 366;
+
+    [HttpGet]
+    public async Task<IActionResult> Excel(DateTime? from, DateTime? to, Guid? employeeId, string? sortBy, string? sortDir, CancellationToken ct)
     {
         var vm = await BuildListAsync(from, to, employeeId, ct);
-        var headers = new[] { "التاريخ", "الكود", "الاسم", "الحضور", "الانصراف", "إجمالي ساعات العمل" };
-        var rows = vm.Rows.Select(r => (IReadOnlyList<object?>)new object?[]
+        var headers = new[] { "التاريخ", "الكود", "الاسم", "القسم", "الموقع", "الحضور", "الانصراف", "إجمالي ساعات العمل" };
+        var rows = AttendanceSort.Parse(sortBy, sortDir).Order(vm.Rows).Select(r => (IReadOnlyList<object?>)new object?[]
         {
-            AppCulture.Day(r.Date), r.Code, r.Name, T(r.In), T(r.Out), H(r.Worked)
+            AppCulture.Day(r.Date), r.Code, r.Name, r.Department, r.Branch, T(r.In), T(r.Out), H(r.Worked)
         });
-        var totals = new object?[] { "الإجمالي", null, null, null, null, H(vm.TotalWorked) };
+        var totals = new object?[] { "الإجمالي", null, null, null, null, null, null, H(vm.TotalWorked) };
         return Common.Xlsx.File($"الحضور والانصراف {ClientTime.Now:yyyy-MM-dd}.xlsx", "الحضور", headers, rows, totals);
     }
 
@@ -65,7 +105,11 @@ public class AttendanceController : Controller
         if (Request.Query.Count == 0) (from, to) = HrSalary.PeriodOf(ClientTime.Today, settings.MonthStartDay);
 
         var employees = await _db.Employees.AsNoTracking().Where(e => e.IsActive).OrderBy(e => e.FullName)
-            .Select(e => new { e.Id, e.FullName, e.Code }).ToListAsync(ct);
+            .Select(e => new
+            {
+                e.Id, e.FullName, e.Code,
+                Department = e.Department != null ? e.Department.Name : null, Branch = e.Branch != null ? e.Branch.Name : null
+            }).ToListAsync(ct);
         var byId = employees.ToDictionary(e => e.Id);
 
         var q = _db.AttendanceRecords.AsNoTracking().Where(a => _db.Employees.Any(e => e.Id == a.EmployeeId && e.IsActive));
@@ -76,6 +120,8 @@ public class AttendanceController : Controller
 
         var rows = ToDayRows(records, id => byId.TryGetValue(id, out var e) ? (e.Code, e.FullName) : null)
             .OrderByDescending(r => r.Date).ThenBy(r => r.Name).ToList();
+        foreach (var r in rows)
+            if (byId.TryGetValue(r.EmployeeId, out var e)) { r.Department = e.Department; r.Branch = e.Branch; }
 
         return new AttendanceListVm
         {

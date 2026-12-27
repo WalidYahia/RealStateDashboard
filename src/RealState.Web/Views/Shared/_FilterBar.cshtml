@@ -144,7 +144,7 @@
             <div class="fb-actions">
                 @foreach (var a in Model.Actions)
                 {
-                    <a class="fb-btn" href="@a.Url" target="@(a.NewTab ? "_blank" : null)"><span aria-hidden="true">@a.Icon</span> @a.Text</a>
+                    <a class="fb-btn" href="@a.Url" target="@(a.NewTab ? "_blank" : null)" data-fb-sorted-link="@(Model.LinksSorted ? "" : null)"><span aria-hidden="true">@a.Icon</span> @a.Text</a>
                 }
                 <button type="submit" class="fb-submit">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>

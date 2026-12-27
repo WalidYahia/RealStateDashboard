@@ -1,0 +1,77 @@
+@model AttendanceMonthlyVm
+@{
+    Layout = null;
+    // The fingerprint device's «Staff's On-Duty/Off-Duty» report: left-to-right, the days ten per row.
+    const int PerRow = 10;
+    var en = System.Globalization.CultureInfo.InvariantCulture;
+    string Iso(DateTime d) => d.ToString("yyyy-MM-dd", en);
+    string Hm(TimeSpan? t) => t is TimeSpan v ? v.ToString(@"hh\:mm", en) : "";
+    var bands = Enumerable.Range(0, (Model.To - Model.From).Days + 1).Select(n => Model.From.AddDays(n)).Chunk(PerRow).ToList();
+    // Longer than a month the day numbers repeat, so the month is printed too.
+    var dayFormat = Model.From.AddMonths(1) <= Model.To ? "MM-dd ddd" : "dd ddd";
+    var no = 0;
+}
+<!DOCTYPE html>
+<html lang="ar" dir="ltr">
+<head>
+    <meta charset="utf-8" />
+    <title>الحضور والانصراف — طباعة شهرية</title>
+    <style>
+        @@page { size: A4; margin: 10mm; }
+        body { font-family: Arial, "Segoe UI", Tahoma, sans-serif; padding: 16px; color: #000; }
+        .head { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; font-size: 13px; margin-bottom: 8px; }
+        .head .co { grid-column: 2; } .head .per { white-space: nowrap; text-align: right; }
+        .emp { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 10.5px; border: 2px solid #000; margin-top: -2px; break-inside: avoid; page-break-inside: avoid; }
+        .emp td { border: 1px solid #000; padding: 2px 1px; height: 13px; white-space: nowrap; overflow: hidden; }
+        .emp .who td { border-left: 0; border-right: 0; font-size: 12px; padding: 3px 2px; text-align: left; text-overflow: ellipsis; }
+        .emp .t { font-size: 10px; text-align: center; }
+        .emp .t.in { text-align: left; }
+        .emp .t.out { text-align: right; }
+        .no-print { margin-bottom: 12px; }
+        @@media print { .no-print { display: none; } body { padding: 0; } }
+    </style>
+</head>
+<body>
+    @await Component.InvokeAsync("ReportBackground", new { part = "open" })
+    <div class="no-print"><button onclick="window.print()">🖨 طباعة / حفظ PDF</button></div>
+    <div class="head">
+        <div class="co">(<bdi>@Model.Company</bdi>)</div>
+        <div class="per">@Iso(Model.From) -- @Iso(Model.To)</div>
+    </div>
+    @foreach (var e in Model.Employees)
+    {
+        no++;
+        // The location is added when the print is sorted by it.
+        var unit = string.Join(" - ", new[] { Model.Sort.ByBranch ? e.Branch : null, e.Department }.Where(x => !string.IsNullOrEmpty(x)));
+        <table class="emp">
+            <tr class="who"><td colspan="4"><bdi>@unit</bdi></td><td>@no</td><td colspan="5"><bdi>@e.Name</bdi></td></tr>
+            @foreach (var band in bands)
+            {
+                <tr>
+                    @for (var c = 0; c < PerRow; c++)
+                    {
+                        <td>@(c < band.Length ? band[c].ToString(dayFormat, en) : "")</td>
+                    }
+                </tr>
+                <tr>
+                    @for (var c = 0; c < PerRow; c++)
+                    {
+                        var r = c < band.Length ? e.Days.GetValueOrDefault(band[c]) : null;
+                        // «-» = a past day without attendance. Days still to come, and an employee without any punches, stay blank.
+                        var text = r is not null ? $"{Hm(r.In)}-{Hm(r.Out)}"
+                            : c < band.Length && band[c] <= Model.Today && e.Days.Count > 0 ? "-" : "";
+                        var side = r is null || (r.In is not null && r.Out is not null) ? "" : r.Out is null ? "in" : "out";
+                        <td class="t @side">@text</td>
+                    }
+                </tr>
+            }
+        </table>
+    }
+    @if (Model.Employees.Count == 0)
+    {
+        <p dir="rtl">لا يوجد موظفون نشطون.</p>
+    }
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+    @await Component.InvokeAsync("ReportBackground", new { part = "close" })
+</body>
+</html>
