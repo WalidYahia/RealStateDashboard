@@ -1430,9 +1430,16 @@ kbd { font-family: inherit; font-size: 11px; padding: 2px 7px; border-radius: 6p
     .sal-total { text-align: center; }
     .sal-month .form-control { max-width: none; }
 }
-.sal-export { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 14px; }
-.sal-export-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-@media (max-width: 720px) { .sal-export-btns { width: 100%; } .sal-export-btns .btn-sm { flex: 1; justify-content: center; } }
+/* Grouped lines: a heading and a subtotal row per department / الموقع. */
+.sal-table tr.sal-grp > td { background: var(--surface-2); font-weight: 700; color: var(--text-strong); }
+.sal-table tr.sal-grp-total > td { font-weight: 700; border-top: 1.5px solid var(--border); border-bottom: 1.5px solid var(--border); }
+@media (max-width: 720px) {
+    .sal-table tbody tr.sal-grp { padding: 0; border: 0; background: none; }
+    .sal-table tr.sal-grp > td { padding: 8px 12px !important; border-radius: 10px; }
+    .sal-table tr.sal-grp-total > td:empty { display: none; }
+}
+.sal-view-pick { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 0; }
+.sal-view-pick .sal-group-pick .form-control { min-width: 0; width: auto; }
 .sal-group-pick { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 .sal-group-pick span { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .sal-group-pick .form-control { min-width: 240px; }

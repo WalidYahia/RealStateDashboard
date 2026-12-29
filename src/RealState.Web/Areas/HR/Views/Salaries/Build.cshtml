@@ -3,7 +3,7 @@
     ViewData["Title"] = Model.IsEdit ? $"تعديل رواتب شهر {Model.MonthLabel}" : "إضافة رواتب";
     string N(decimal v) => v.ToString("N2", AppCulture.Ar);
     var ready = Model.Year.HasValue && Model.Month.HasValue && Model.ExistingSheetId is null;
-    var sortValue = SalaryDepartments.SortValue(Model.Sort);
+    var v = Model.View;
 }
 <div class="page-head">
     <div>
@@ -27,7 +27,9 @@
                 <option value="">— اختر الشهر —</option>
                 @foreach (var o in Model.Months) { <option value="@o.Value" selected="@o.Selected">@o.Text</option> }
             </select>
-            <input type="hidden" name="sort" value="@sortValue" />
+            <input type="hidden" name="group" value="@v.GroupValue" />
+            <input type="hidden" name="sortBy" value="@v.Column" />
+            <input type="hidden" name="sortDir" value="@v.DirValue" />
             <noscript><button type="submit" class="btn-sm">عرض</button></noscript>
         </form>
     </div>
@@ -44,39 +46,70 @@ else if (Model.IsEdit || ready)
     <div class="card-tile">
         <div class="card-head">
             <h3>رواتب شهر @Model.MonthLabel <span style="color:var(--muted);font-size:13px;">(@Model.Lines.Count موظف)</span></h3>
-            @* «ترتيب حسب» re-opens the same month in the chosen order. *@
-            <form method="get" asp-action="@(Model.IsEdit ? "Edit" : "New")" class="sal-group-pick" data-no-loader>
+            @* «التجميع» / «الترتيب» re-open the same month arranged so. No filters: the month is saved for every employee shown. *@
+            <form method="get" asp-action="@(Model.IsEdit ? "Edit" : "New")" class="sal-view-pick" data-no-loader>
                 @if (Model.IsEdit) { <input type="hidden" name="id" value="@Model.SheetId" /> }
                 else { <input type="hidden" name="month" value="@($"{Model.Year:D4}-{Model.Month:D2}")" /> }
-                <span>ترتيب حسب</span>
-                <select name="sort" class="form-control" style="min-width:150px;" onchange="this.form.submit()"
-                        asp-items="SalaryDepartments.SortOptions(Model.Sort)"></select>
+                <label class="sal-group-pick">
+                    <span>التجميع</span>
+                    <select name="group" class="form-control" onchange="this.form.submit()">
+                        <option value="">بدون تجميع</option>
+                        @foreach (var o in SalaryView.GroupOptions()) { <option value="@o.Value" selected="@(o.Value == v.GroupValue)">@o.Text</option> }
+                    </select>
+                </label>
+                <div class="sal-group-pick">
+                    <span>الترتيب</span>
+                    <select name="sortBy" class="form-control" onchange="this.form.submit()" aria-label="ترتيب حسب العمود">
+                        @foreach (var c in SalaryView.BuildColumns) { <option value="@c" selected="@(c == v.Column)">@c</option> }
+                    </select>
+                    <select name="sortDir" class="form-control" onchange="this.form.submit()" aria-label="اتجاه الترتيب">
+                        <option value="asc">تصاعدي ↑</option>
+                        <option value="desc" selected="@v.Desc">تنازلي ↓</option>
+                    </select>
+                </div>
             </form>
         </div>
         <p style="color:var(--muted);font-size:12.5px;margin:-4px 0 10px;">
             إضافات = متغيرات الإضافة ومكافآت «مع الراتب» · استقطاعات = متغيرات الخصم · سداد سلفة = أقساط «خصم من الراتب» المستحقة حتى نهاية الشهر ·
             الراتب المستحق = الراتب الأساسي + الحوافز والعمولات + الإضافات − الاستقطاعات − سداد السلفة. البيانات للعرض فقط.
         </p>
-        <table class="rs-table sal-table">
+        <table class="rs-table sal-table" data-grouped="@(v.IsGrouped ? "" : null)">
             <thead><tr><th>الكود</th><th>الاسم</th><th>القسم</th><th>الموقع</th><th>الراتب الأساسي</th><th>الحوافز والعمولات</th><th>إضافات</th><th>استقطاعات</th><th>سداد سلفة</th><th>الراتب المستحق</th><th></th></tr></thead>
             <tbody>
-            @foreach (var l in Model.Lines)
+            @foreach (var g in v.IsGrouped ? Model.Groups : new List<SalaryGroup> { new("", Model.Lines) })
             {
-                <tr>
-                    <td data-label="الكود" dir="ltr" style="text-align:right;">@l.EmployeeCode</td>
-                    <td data-label="الاسم" class="sal-name">@l.EmployeeName</td>
-                    <td data-label="القسم">@(l.Department ?? "—")</td>
-                    <td data-label="الموقع">@(l.Branch ?? "—")</td>
-                    <td data-label="الراتب الأساسي">@N(l.BasicSalary)</td>
-                    <td data-label="الحوافز والعمولات">@N(l.Incentives)</td>
-                    <td data-label="إضافات" class="tag-up">@N(l.Additions)</td>
-                    <td data-label="استقطاعات" class="tag-down">@N(l.Deductions)</td>
-                    <td data-label="سداد سلفة" class="tag-down">@N(l.AdvanceRepayment)</td>
-                    <td data-label="الراتب المستحق" class="sal-net">@N(l.NetSalary)</td>
-                    <td class="sal-actions">
-                        <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("PreviewLine", new { year = Model.Year, month = Model.Month, employeeId = l.EmployeeId, sheetId = Model.SheetId })', 'تفاصيل راتب @l.EmployeeName')">التفاصيل</button>
-                    </td>
-                </tr>
+                if (v.IsGrouped) { <tr class="sal-grp" data-group-head data-skip-search><td colspan="11">@v.GroupWord: @g.Name (@g.Lines.Count)</td></tr> }
+                foreach (var l in g.Lines)
+                {
+                    <tr>
+                        <td data-label="الكود" dir="ltr" style="text-align:right;">@l.EmployeeCode</td>
+                        <td data-label="الاسم" class="sal-name">@l.EmployeeName</td>
+                        <td data-label="القسم">@(l.Department ?? "—")</td>
+                        <td data-label="الموقع">@(l.Branch ?? "—")</td>
+                        <td data-label="الراتب الأساسي">@N(l.BasicSalary)</td>
+                        <td data-label="الحوافز والعمولات">@N(l.Incentives)</td>
+                        <td data-label="إضافات" class="tag-up">@N(l.Additions)</td>
+                        <td data-label="استقطاعات" class="tag-down">@N(l.Deductions)</td>
+                        <td data-label="سداد سلفة" class="tag-down">@N(l.AdvanceRepayment)</td>
+                        <td data-label="الراتب المستحق" class="sal-net">@N(l.NetSalary)</td>
+                        <td class="sal-actions">
+                            <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("PreviewLine", new { year = Model.Year, month = Model.Month, employeeId = l.EmployeeId, sheetId = Model.SheetId })', 'تفاصيل راتب @l.EmployeeName')">التفاصيل</button>
+                        </td>
+                    </tr>
+                }
+                if (v.IsGrouped)
+                {
+                    <tr class="sal-grp-total" data-group-total data-skip-search>
+                        <td colspan="4">إجمالي @v.GroupWord: @g.Name</td>
+                        <td data-label="الراتب الأساسي">@N(g.Lines.Sum(l => l.BasicSalary))</td>
+                        <td data-label="الحوافز والعمولات">@N(g.Lines.Sum(l => l.Incentives))</td>
+                        <td data-label="إضافات">@N(g.Lines.Sum(l => l.Additions))</td>
+                        <td data-label="استقطاعات">@N(g.Lines.Sum(l => l.Deductions))</td>
+                        <td data-label="سداد سلفة">@N(g.Lines.Sum(l => l.AdvanceRepayment))</td>
+                        <td data-label="الراتب المستحق">@N(g.Lines.Sum(l => l.NetSalary))</td>
+                        <td></td>
+                    </tr>
+                }
             }
             @if (Model.Lines.Count == 0) { <tr><td colspan="11" style="color:var(--muted)">لا يوجد موظفون نشطون.</td></tr> }
             </tbody>

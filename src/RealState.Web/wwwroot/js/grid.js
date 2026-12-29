@@ -3,6 +3,8 @@
 //   • adds a leading index (#) column,
 //   • applies client-side paging (15 rows/page) coordinated with the search.
 // Auto-detects list grids (rs-table with a column header, inside a card, not a form/config grid).
+// A grouped table (data-grouped) isn't paged: each block is a tr[data-group-head], its rows and a tr[data-group-total]
+// (both data-skip-search). Searching hides the blocks left empty, and a block's total while only part of it is shown.
 // Opt out with data-no-grid; force/size with data-grid="N" (or the legacy data-paginate="N").
 (function () {
     var DEFAULT = 15;
@@ -63,7 +65,7 @@
         if (!shouldEnhance(t)) return;
         t.__grid = true;
         ensureId(t);
-        var pageSize = parseInt(t.getAttribute('data-grid') || t.getAttribute('data-paginate'), 10) || DEFAULT;
+        var pageSize = t.hasAttribute('data-grouped') ? Infinity : parseInt(t.getAttribute('data-grid') || t.getAttribute('data-paginate'), 10) || DEFAULT;
         var body = t.tBodies[0];
 
         // --- leading index (#) column (header, body, and a blank leading footer cell to keep totals aligned) ---
@@ -124,6 +126,17 @@
         // --- paging + search coordination (search sets style.display; we page the visible rows) ---
         var current = 1;
         function dataRows() { return Array.prototype.slice.call(body.rows).filter(function (r) { return !isPlaceholder(r); }); }
+        function syncGroups() {
+            var head = null, shown = 0, all = 0;
+            Array.prototype.forEach.call(body.rows, function (r) {
+                if (r.hasAttribute('data-group-head')) { head = r; shown = all = 0; }
+                else if (r.hasAttribute('data-group-total')) {
+                    if (head) head.style.display = shown ? '' : 'none';
+                    r.style.display = shown && shown === all ? '' : 'none';
+                }
+                else if (!isPlaceholder(r)) { all++; if (r.style.display !== 'none') shown++; }
+            });
+        }
         function render() {
             var rows = dataRows();
             var eligible = rows.filter(function (r) { return r.style.display !== 'none'; });
@@ -136,6 +149,7 @@
                 if (r.cells[0] && r.cells[0].classList.contains('grid-idx')) r.cells[0].textContent = onPage ? (i + 1) : '';
             });
             rows.forEach(function (r) { if (r.style.display === 'none') r.classList.remove('grid-hide'); });
+            if (t.hasAttribute('data-grouped')) syncGroups();
             count.textContent = 'الإجمالي: ' + eligible.length;
             buildPager(pager, current, pages, function (p) { current = p; render(); });
         }

@@ -704,8 +704,9 @@ public class SalaryBuildVm
     public List<SalarySheetLine> Lines { get; set; } = new();
     public decimal Total => Lines.Sum(l => l.NetSalary);
     public bool IsEdit => SheetId.HasValue;
-    /// <summary>«ترتيب حسب» — الكود / القسم / الاسم / الموقع.</summary>
-    public SalarySort Sort { get; set; }
+    /// <summary>The grouping and sorting (no filters: a month is always saved for every active employee).</summary>
+    public SalaryView View { get; set; } = default!;
+    public List<SalaryGroup> Groups => View.Groups(Lines);
 }
 
 public class SalarySheetDetailsVm
@@ -720,89 +721,21 @@ public class SalarySheetDetailsVm
     public decimal PaidOf(SalarySheetLine l) => PaidByLine.GetValueOrDefault(l.Id);
     public decimal RemainingOf(SalarySheetLine l) => Math.Max(Math.Max(l.NetSalary, 0) - PaidOf(l), 0);
     public decimal Remaining => Math.Max(Sheet.Total - Sheet.PaidTotal, 0);
-    /// <summary>«ترتيب حسب» on the page / prints / Excel (within each group when grouped).</summary>
-    public SalarySort Sort { get; set; }
-    /// <summary>Prints / Excel: «التجميع» — a block per department or per الموقع / الفرع, each with its subtotal.</summary>
-    public SalaryGrouping Grouping { get; set; }
-    public bool IsGrouped => Grouping != SalaryGrouping.None;
-    /// <summary>The group heading's word: «قسم» / «الموقع».</summary>
-    public string GroupWord => Grouping == SalaryGrouping.Branch ? "الموقع" : "قسم";
+    /// <summary>The filters, grouping and sorting — <see cref="Lines"/> are already filtered and arranged by it.</summary>
+    public SalaryView View { get; set; } = default!;
+    /// <summary>All the sheet's employees (<see cref="Lines"/> are the filtered ones).</summary>
+    public int AllCount { get; set; }
+    public List<SelectListItem> DepartmentOptions { get; set; } = new();
+    public List<SelectListItem> BranchOptions { get; set; } = new();
+    public List<SalaryGroup> Groups => View.Groups(Lines);
 
-    /// <summary>The lines by the chosen grouping (in the shown order within each), the «بدون …» group last.</summary>
-    public IEnumerable<IGrouping<string, SalarySheetLine>> Groups
-    {
-        get
-        {
-            var none = Grouping == SalaryGrouping.Branch ? SalaryDepartments.NoBranch : SalaryDepartments.None;
-            return Lines.GroupBy(l => (Grouping == SalaryGrouping.Branch ? l.Branch : l.Department) ?? none)
-                .OrderBy(g => g.Key == none).ThenBy(g => g.Key);
-        }
-    }
-}
-
-/// <summary>«ترتيب حسب» of the salary lines (the page, the prints and Excel).</summary>
-public enum SalarySort
-{
-    Code = 0,        // الكود
-    Department = 1,  // القسم
-    Name = 2,        // الاسم
-    Branch = 3,      // الموقع
-}
-
-/// <summary>How the salary prints / Excel group the employees.</summary>
-public enum SalaryGrouping
-{
-    None = 0,        // بدون تجميع
-    Department = 1,  // حسب القسم
-    Branch = 2,      // حسب المواقع والفروع
-}
-
-public static class SalaryDepartments
-{
-    public const string None = "بدون قسم";
-    public const string NoBranch = "بدون موقع";
-
-    /// <summary>The «group» query value: "dept" / "branch" (also the old "true" = by department).</summary>
-    public static SalaryGrouping ParseGrouping(string? value) => value?.ToLowerInvariant() switch
-    {
-        "dept" or "department" or "true" => SalaryGrouping.Department,
-        "branch" => SalaryGrouping.Branch,
-        _ => SalaryGrouping.None
-    };
-
-    /// <summary>The «sort» query value: "dept" / "name" / "branch" (anything else = by code).</summary>
-    public static SalarySort ParseSort(string? value) => value?.ToLowerInvariant() switch
-    {
-        "dept" or "department" => SalarySort.Department,
-        "name" => SalarySort.Name,
-        "branch" => SalarySort.Branch,
-        _ => SalarySort.Code
-    };
-
-    /// <summary>The query value of a sort (for links / hidden fields).</summary>
-    public static string SortValue(SalarySort s) => s switch
-    {
-        SalarySort.Department => "dept", SalarySort.Name => "name", SalarySort.Branch => "branch", _ => "code"
-    };
-
-    public static string SortLabel(SalarySort s) => s switch
-    {
-        SalarySort.Department => "القسم", SalarySort.Name => "الاسم", SalarySort.Branch => "الموقع", _ => "الكود"
-    };
-
-    /// <summary>The «ترتيب حسب» options, the chosen one selected.</summary>
-    public static List<SelectListItem> SortOptions(SalarySort current) =>
-        new[] { SalarySort.Code, SalarySort.Department, SalarySort.Name, SalarySort.Branch }
-            .Select(s => new SelectListItem { Value = SortValue(s), Text = SortLabel(s), Selected = s == current }).ToList();
-
-    /// <summary>Lines in the chosen order — the department / الموقع («بدون …» last) or the name first, then the code.</summary>
-    public static List<SalarySheetLine> Order(IEnumerable<SalarySheetLine> lines, SalarySort sort) => sort switch
-    {
-        SalarySort.Department => lines.OrderBy(l => l.Department is null).ThenBy(l => l.Department).ThenBy(l => l.EmployeeCode).ThenBy(l => l.EmployeeName).ToList(),
-        SalarySort.Branch => lines.OrderBy(l => l.Branch is null).ThenBy(l => l.Branch).ThenBy(l => l.EmployeeCode).ThenBy(l => l.EmployeeName).ToList(),
-        SalarySort.Name => lines.OrderBy(l => l.EmployeeName).ThenBy(l => l.EmployeeCode).ToList(),
-        _ => lines.OrderBy(l => l.EmployeeCode).ThenBy(l => l.EmployeeName).ToList()
-    };
+    // Of the shown (filtered) employees; Sheet.Total / PaidTotal / Status are the whole sheet's.
+    public decimal ShownTotal => Lines.Sum(l => l.NetSalary);
+    public decimal ShownPaid => Lines.Sum(PaidOf);
+    public decimal ShownRemaining => Lines.Sum(RemainingOf);
+    public DisbursementStatus ShownStatus => !View.IsFiltered ? Sheet.Status
+        : ShownPaid == 0 ? DisbursementStatus.NotDisbursed
+        : ShownRemaining == 0 ? DisbursementStatus.Disbursed : DisbursementStatus.PartiallyDisbursed;
 }
 
 /// <summary>One employee's salary details (the popup / the employee's slip).</summary>

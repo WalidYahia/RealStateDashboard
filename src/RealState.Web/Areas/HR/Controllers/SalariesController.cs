@@ -61,18 +61,18 @@ public class SalariesController : Controller
 
     // ---------- Add (choose the month → the computed sheet → save) ----------
     [HttpGet]
-    public async Task<IActionResult> New(string? month, string? sort, CancellationToken ct)
+    public async Task<IActionResult> New(string? month, string? group, string? sortBy, string? sortDir, CancellationToken ct)
     {
         if (!Can(PermissionNames.SalariesCreate)) return Forbid();
         var settings = await HrSalary.EnsureSettingsAsync(_db, ct);
-        var vm = new SalaryBuildVm { MonthStartDay = settings.MonthStartDay, Sort = SalaryDepartments.ParseSort(sort) };
+        var vm = new SalaryBuildVm { MonthStartDay = settings.MonthStartDay, View = SalaryView.Parse(group, sortBy, sortDir, SalaryView.BuildColumns) };
         if (TryParseMonth(month, out var y, out var m))
         {
             vm.Year = y; vm.Month = m; vm.MonthLabel = HrPayroll.MonthLabel(y, m);
             vm.ExistingSheetId = await _db.SalarySheets.Where(s => s.Year == y && s.Month == m).Select(s => (Guid?)s.Id).FirstOrDefaultAsync(ct);
             (vm.PeriodFrom, vm.PeriodTo) = HrPayroll.PeriodOf(y, m, settings.MonthStartDay);
             if (vm.ExistingSheetId is null)
-                vm.Lines = SalaryDepartments.Order(await HrPayroll.BuildAsync(_db, vm.PeriodFrom.Value, vm.PeriodTo.Value, null, null, ct), vm.Sort);
+                vm.Lines = vm.View.Arrange(await HrPayroll.BuildAsync(_db, vm.PeriodFrom.Value, vm.PeriodTo.Value, null, null, ct));
         }
         vm.Months = await MonthOptionsAsync(settings.MonthStartDay, vm.Year, vm.Month, ct);
         return View("Build", vm);
@@ -115,7 +115,7 @@ public class SalariesController : Controller
 
     // ---------- Re-calculate an unpaid sheet ----------
     [HttpGet]
-    public async Task<IActionResult> Edit(Guid id, string? sort, CancellationToken ct)
+    public async Task<IActionResult> Edit(Guid id, string? group, string? sortBy, string? sortDir, CancellationToken ct)
     {
         if (!Can(PermissionNames.SalariesEdit)) return Forbid();
         var sheet = await _db.SalarySheets.FirstOrDefaultAsync(s => s.Id == id, ct);
@@ -123,11 +123,12 @@ public class SalariesController : Controller
         if (sheet.Status != DisbursementStatus.NotDisbursed) return Locked(sheet, "تعديل");
         var settings = await HrSalary.EnsureSettingsAsync(_db, ct);
         var (from, to) = HrPayroll.PeriodOf(sheet.Year, sheet.Month, settings.MonthStartDay);
+        var view = SalaryView.Parse(group, sortBy, sortDir, SalaryView.BuildColumns);
         var vm = new SalaryBuildVm
         {
             SheetId = sheet.Id, Year = sheet.Year, Month = sheet.Month, MonthLabel = HrPayroll.MonthLabel(sheet.Year, sheet.Month),
-            PeriodFrom = from, PeriodTo = to, MonthStartDay = settings.MonthStartDay, Sort = SalaryDepartments.ParseSort(sort),
-            Lines = SalaryDepartments.Order(await HrPayroll.BuildAsync(_db, from, to, sheet.Id, null, ct), SalaryDepartments.ParseSort(sort))
+            PeriodFrom = from, PeriodTo = to, MonthStartDay = settings.MonthStartDay, View = view,
+            Lines = view.Arrange(await HrPayroll.BuildAsync(_db, from, to, sheet.Id, null, ct))
         };
         return View("Build", vm);
     }
@@ -173,9 +174,9 @@ public class SalariesController : Controller
     }
 
     // ---------- Details ----------
-    public async Task<IActionResult> Details(Guid id, string? sort, CancellationToken ct)
+    public async Task<IActionResult> Details(Guid id, SalaryViewQuery query, CancellationToken ct)
     {
-        var vm = await BuildDetailsAsync(id, SalaryDepartments.ParseSort(sort), SalaryGrouping.None, ct);
+        var vm = await BuildDetailsAsync(id, query, ct);
         return vm is null ? NotFound() : View(vm);
     }
 
@@ -205,21 +206,21 @@ public class SalariesController : Controller
 
     // ---------- Prints ----------
     /// <summary>طباعة تفصيلية: code, name, department, basic salary, incentives, additions, deductions, advance repayment, net.
-    /// <paramref name="sort"/>: "code" / "dept" / "name" / "branch"; <paramref name="group"/>: "dept" / "branch" — a block per department / الموقع with its subtotal.</summary>
+    /// Filtered, grouped and sorted as the page it was opened from (<see cref="SalaryView"/>), like all the prints / Excel.</summary>
     [HttpGet]
-    public async Task<IActionResult> PrintDetailed(Guid id, string? sort, string? group, CancellationToken ct)
+    public async Task<IActionResult> PrintDetailed(Guid id, SalaryViewQuery query, CancellationToken ct)
     {
-        var vm = await BuildDetailsAsync(id, SalaryDepartments.ParseSort(sort), SalaryDepartments.ParseGrouping(group), ct);
+        var vm = await BuildDetailsAsync(id, query, ct);
         if (vm is null) return NotFound();
         ViewBag.TenantId = _currentUser.TenantId;
         return View(vm);
     }
 
-    /// <summary>طباعة: code, name, department, net salary (same ordering / grouping options).</summary>
+    /// <summary>طباعة: code, name, department, net salary (same filters / grouping / sorting).</summary>
     [HttpGet]
-    public async Task<IActionResult> Print(Guid id, string? sort, string? group, CancellationToken ct)
+    public async Task<IActionResult> Print(Guid id, SalaryViewQuery query, CancellationToken ct)
     {
-        var vm = await BuildDetailsAsync(id, SalaryDepartments.ParseSort(sort), SalaryDepartments.ParseGrouping(group), ct);
+        var vm = await BuildDetailsAsync(id, query, ct);
         if (vm is null) return NotFound();
         ViewBag.TenantId = _currentUser.TenantId;
         return View(vm);
@@ -227,17 +228,17 @@ public class SalariesController : Controller
 
     /// <summary>Excel of the sheet — the same columns and options as the prints (<paramref name="detailed"/> = تفصيلي).</summary>
     [HttpGet]
-    public async Task<IActionResult> Excel(Guid id, bool detailed, string? sort, string? group, CancellationToken ct)
+    public async Task<IActionResult> Excel(Guid id, bool detailed, SalaryViewQuery query, CancellationToken ct)
     {
-        var vm = await BuildDetailsAsync(id, SalaryDepartments.ParseSort(sort), SalaryDepartments.ParseGrouping(group), ct);
+        var vm = await BuildDetailsAsync(id, query, ct);
         if (vm is null) return NotFound();
 
         var headers = detailed
             ? new[] { "#", "الكود", "الاسم", "القسم", "الموقع", "الراتب الأساسي", "الحوافز والعمولات", "إضافات", "استقطاعات", "سداد سلفة", "الراتب المستحق" }
             : new[] { "#", "الكود", "الاسم", "القسم", "الموقع", "الراتب المستحق" };
         object?[] Row(int? n, SalarySheetLine l) => detailed
-            ? new object?[] { n, l.EmployeeCode, l.EmployeeName, l.Department ?? SalaryDepartments.None, l.Branch ?? SalaryDepartments.NoBranch, l.BasicSalary, l.Incentives, l.Additions, l.Deductions, l.AdvanceRepayment, l.NetSalary }
-            : new object?[] { n, l.EmployeeCode, l.EmployeeName, l.Department ?? SalaryDepartments.None, l.Branch ?? SalaryDepartments.NoBranch, l.NetSalary };
+            ? new object?[] { n, l.EmployeeCode, l.EmployeeName, l.Department ?? SalaryView.NoDepartment, l.Branch ?? SalaryView.NoBranch, l.BasicSalary, l.Incentives, l.Additions, l.Deductions, l.AdvanceRepayment, l.NetSalary }
+            : new object?[] { n, l.EmployeeCode, l.EmployeeName, l.Department ?? SalaryView.NoDepartment, l.Branch ?? SalaryView.NoBranch, l.NetSalary };
         object?[] Sum(string label, IReadOnlyCollection<SalarySheetLine> ls) => detailed
             ? new object?[] { null, label, null, null, null, ls.Sum(l => l.BasicSalary), ls.Sum(l => l.Incentives), ls.Sum(l => l.Additions), ls.Sum(l => l.Deductions), ls.Sum(l => l.AdvanceRepayment), ls.Sum(l => l.NetSalary) }
             : new object?[] { null, label, null, null, null, ls.Sum(l => l.NetSalary) };
@@ -245,18 +246,19 @@ public class SalariesController : Controller
         var rows = new List<IReadOnlyList<object?>>();
         var emphasized = new List<int>();
         var n = 1;
-        if (vm.IsGrouped)
+        if (vm.View.IsGrouped)
             foreach (var g in vm.Groups)
             {
-                var ls = g.ToList();
+                var ls = g.Lines;
                 foreach (var l in ls) rows.Add(Row(n++, l));
                 emphasized.Add(rows.Count);
-                rows.Add(Sum($"إجمالي {vm.GroupWord} {g.Key} ({ls.Count})", ls));
+                rows.Add(Sum($"إجمالي {vm.View.GroupWord}: {g.Name} ({ls.Count})", ls));
             }
         else
             foreach (var l in vm.Lines) rows.Add(Row(n++, l));
 
-        var name = $"رواتب {vm.Label}{(detailed ? " تفصيلي" : "")}";
+        var name = $"رواتب {vm.Label}{(detailed ? " تفصيلي" : "")}{(vm.View.FilterLabel is string fl ? " - " + fl.Replace(": ", " ").Replace(" · ", " - ") : "")}";
+        foreach (var c in "\\/:*?\"<>|") name = name.Replace(c, '-');   // names typed by the user
         return RealState.Web.Common.Xlsx.File($"{name}.xlsx", $"رواتب {vm.Label}", headers, rows, Sum("الإجمالي", vm.Lines), emphasized);
     }
 
@@ -352,17 +354,24 @@ public class SalariesController : Controller
         _db.SalarySheetLines.RemoveRange(await _db.SalarySheetLines.Where(l => l.SheetId == sheetId).ToListAsync(ct));
     }
 
-    private async Task<SalarySheetDetailsVm?> BuildDetailsAsync(Guid id, SalarySort sort, SalaryGrouping grouping, CancellationToken ct)
+    private async Task<SalarySheetDetailsVm?> BuildDetailsAsync(Guid id, SalaryViewQuery query, CancellationToken ct)
     {
         var sheet = await _db.SalarySheets.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
         if (sheet is null) return null;
         var vm = new SalarySheetDetailsVm
         {
             Sheet = sheet, Label = HrPayroll.MonthLabel(sheet.Year, sheet.Month),
-            Sort = sort, Grouping = grouping,
-            Lines = SalaryDepartments.Order(await _db.SalarySheetLines.AsNoTracking().Where(l => l.SheetId == id).ToListAsync(ct), sort)
+            PaidByLine = await RealState.Web.Areas.Hr.SalaryPayments.PaidByLineAsync(_db, id, ct)
         };
-        vm.PaidByLine = await RealState.Web.Areas.Hr.SalaryPayments.PaidByLineAsync(_db, id, ct);
+        var all = await _db.SalarySheetLines.AsNoTracking().Where(l => l.SheetId == id).ToListAsync(ct);
+        vm.AllCount = all.Count;
+        vm.DepartmentOptions = SalaryView.DepartmentOptions(all);
+        vm.BranchOptions = SalaryView.BranchOptions(all);
+        // A name that isn't on this sheet (an old link) filters nothing.
+        vm.View = SalaryView.Parse(query.Group, query.SortBy, query.SortDir, SalaryView.SheetColumns,
+            vm.DepartmentOptions.Any(o => o.Value == query.Department) ? query.Department : null,
+            vm.BranchOptions.Any(o => o.Value == query.Branch) ? query.Branch : null);
+        vm.Lines = vm.View.Arrange(all, vm.PaidByLine);
         // The expenses that paid it (each: how much, how many employees).
         var shares = await _db.SalarySheetPayments.AsNoTracking().Where(p => p.SheetId == id)
             .GroupBy(p => p.TxnId).Select(g => new { TxnId = g.Key, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToListAsync(ct);

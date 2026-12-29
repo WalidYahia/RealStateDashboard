@@ -85,7 +85,7 @@
                         @switch (f.Type)
                         {
                             case FilterFieldType.Select:
-                                <select name="@f.Name" class="form-control fb-input" data-searchable="@(f.Searchable ? "" : null)"
+                                <select name="@f.Name" class="form-control fb-input" data-searchable="@(f.Searchable ? "" : null)" data-fb-autosubmit="@(f.IsView ? "" : null)"
                                         data-search-placeholder="🔍 @(f.AllText ?? "ابحث…")">
                                     @if (f.AllText is not null)
                                     {
@@ -121,7 +121,22 @@
                     </div>
                 }
 
-                @if (Model.Sortable)
+                @if (Model.SortColumns is { } columns)
+                {
+                    <div class="fb-field fb-sort @(Model.SortColumn != columns[0] || Model.SortDesc ? "fb-on" : "")">
+                        <span class="fb-label">الترتيب</span>
+                        <div class="fb-sort-box">
+                            <select name="sortBy" class="form-control fb-input" data-fb-sort-col data-fb-autosubmit aria-label="ترتيب حسب العمود">
+                                @foreach (var c in columns) { <option value="@c" selected="@(c == Model.SortColumn)">@c</option> }
+                            </select>
+                            <select name="sortDir" class="form-control fb-input" data-fb-sort-dir data-fb-autosubmit aria-label="اتجاه الترتيب">
+                                <option value="asc">تصاعدي ↑</option>
+                                <option value="desc" selected="@Model.SortDesc">تنازلي ↓</option>
+                            </select>
+                        </div>
+                    </div>
+                }
+                else if (Model.Sortable)
                 {
                     <div class="fb-field fb-sort @(sortBy.Length > 0 ? "fb-on" : "")" data-fb-sort hidden>
                         <span class="fb-label">الترتيب</span>

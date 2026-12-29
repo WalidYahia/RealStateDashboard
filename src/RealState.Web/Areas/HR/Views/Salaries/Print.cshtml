@@ -5,7 +5,7 @@
     string N(decimal v) => v.ToString("N2", AppCulture.Ar);
     var i = 1;
 }
-@* طباعة: code, name, department, net salary (+ a signature column) — ordered by department / code, optionally grouped. *@
+@* طباعة: code, name, department, net salary (+ a signature column) — filtered, grouped and sorted as the page. *@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -19,22 +19,22 @@
     <h1>كشف رواتب شهر @Model.Label</h1>
     <div class="sub">
         الفترة @AppCulture.Day(s.PeriodFrom) — @AppCulture.Day(s.PeriodTo) · @Model.Lines.Count موظف ·
-        @(Model.IsGrouped ? (Model.Grouping == SalaryGrouping.Branch ? "مجمّع حسب المواقع والفروع · " : "مجمّع حسب القسم · ") : "")مرتب حسب @SalaryDepartments.SortLabel(Model.Sort) ·@ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
+        @Model.View.Label · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
     </div>
     <table>
         <thead><tr><th>#</th><th>الكود</th><th>الاسم</th><th>القسم</th><th>الموقع</th><th>الراتب المستحق</th><th style="width:130px;">التوقيع</th></tr></thead>
         <tbody>
-        @if (Model.IsGrouped)
+        @if (Model.View.IsGrouped)
         {
             foreach (var g in Model.Groups)
             {
-                var ls = g.ToList();
-                <tr class="grp"><td colspan="7">@Model.GroupWord: @g.Key (@ls.Count)</td></tr>
+                var ls = g.Lines;
+                <tr class="grp"><td colspan="7">@Model.View.GroupWord: @g.Name (@ls.Count)</td></tr>
                 foreach (var l in ls)
                 {
                     <tr><td>@(i++)</td><td dir="ltr">@l.EmployeeCode</td><td>@l.EmployeeName</td><td>@(l.Department ?? "—")</td><td>@(l.Branch ?? "—")</td><td class="net">@N(l.NetSalary)</td><td></td></tr>
                 }
-                <tr class="grp-total"><td colspan="5">إجمالي @Model.GroupWord @g.Key</td><td>@N(ls.Sum(l => l.NetSalary))</td><td></td></tr>
+                <tr class="grp-total"><td colspan="5">إجمالي @Model.View.GroupWord: @g.Name</td><td>@N(ls.Sum(l => l.NetSalary))</td><td></td></tr>
             }
         }
         else
@@ -45,7 +45,7 @@
             }
         }
         </tbody>
-        <tbody class="sum"><tr><td colspan="5">الإجمالي</td><td>@N(s.Total)</td><td></td></tr></tbody>
+        <tbody class="sum"><tr><td colspan="5">الإجمالي</td><td>@N(Model.ShownTotal)</td><td></td></tr></tbody>
     </table>
     <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
     @await Component.InvokeAsync("ReportBackground", new { part = "close" })

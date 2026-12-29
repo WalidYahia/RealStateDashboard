@@ -25,30 +25,22 @@
 
 @if (TempData["StatusMessage"] is string status) { <div class="status-message">@status</div> }
 
-@* Print / Excel — the same options for both: the table's current «ترتيب حسب» and «التجميع»
-   (by department / by الموقع والفرع — a block with its subtotal each, sorted within it). *@
-<form method="get" target="_blank" class="card-tile sal-export">
-    <input type="hidden" name="id" value="@s.Id" />
-    <input type="hidden" name="sort" value="@SalaryDepartments.SortValue(Model.Sort)" />
-    <label class="sal-group-pick">
-        <span>التجميع</span>
-        <select name="group" class="form-control">
-            <option value="">بدون تجميع</option>
-            <option value="dept">حسب القسم (إجمالي لكل قسم)</option>
-            <option value="branch">حسب المواقع والفروع (إجمالي لكل موقع)</option>
-        </select>
-    </label>
-    <div class="sal-export-btns">
-        <button type="submit" class="btn-sm" formaction="@Url.Action("PrintDetailed")">🖨 طباعة تفصيلية</button>
-        <button type="submit" class="btn-sm" formaction="@Url.Action("Print")">🖨 طباعة</button>
-        @* The file downloads in place — no preloader (it would wait for a page that never comes). *@
-        <button type="submit" class="btn-sm" formaction="@Url.Action("Excel")" formtarget="_self" name="detailed" value="true" data-no-loader>📊 Excel تفصيلي</button>
-        <button type="submit" class="btn-sm" formaction="@Url.Action("Excel")" formtarget="_self" name="detailed" value="false" data-no-loader>📊 Excel</button>
-    </div>
-</form>
-
+@{
+    // Page, prints and Excel share one arrangement (SalaryView): filters, then grouping, then sorting inside each group.
+    var v = Model.View;
+    object Q(bool? detailed = null) => new { id = s.Id, detailed, department = v.Department, branch = v.Branch, group = v.GroupValue, sortBy = v.Column, sortDir = v.DirValue };
+    var filter = FilterBarVm.For(Url.Action("Details", new { id = s.Id }))
+        .Select("department", "القسم", Model.DepartmentOptions, v.Department)
+        .Select("branch", "الموقع", Model.BranchOptions, v.Branch)
+        .GroupBy(SalaryView.GroupOptions(), v.GroupValue)
+        .ServerSort(SalaryView.SheetColumns, v.Column, v.Desc)
+        .Print(Url.Action("PrintDetailed", Q()), "طباعة تفصيلية")
+        .Print(Url.Action("Print", Q()), "طباعة")
+        .Excel(Url.Action("Excel", Q(true)), "Excel تفصيلي")
+        .Excel(Url.Action("Excel", Q(false)), "Excel");
+}
 <div class="sal-head-grid">
-    <div><span class="k">عدد الموظفين</span><span class="v">@Model.Lines.Count</span></div>
+    <div><span class="k">عدد الموظفين</span><span class="v">@Model.AllCount</span></div>
     <div><span class="k">إجمالي الرواتب المستحقة</span><span class="v">@N(s.Total) ج.م</span></div>
     <div><span class="k">المصروف</span><span class="v">@N(s.PaidTotal) ج.م</span></div>
     <div><span class="k">المتبقي</span><span class="v">@N(Model.Remaining) ج.م</span></div>
@@ -78,47 +70,63 @@
     </div>
 }
 
+<partial name="_FilterBar" model="filter" />
+
 <div class="card-tile">
     <div class="card-head">
-        <h3>الموظفون (@Model.Lines.Count)</h3>
-        <form method="get" asp-action="Details" class="sal-group-pick" data-no-loader>
-            <input type="hidden" name="id" value="@s.Id" />
-            <span>ترتيب حسب</span>
-            <select name="sort" class="form-control" style="min-width:150px;" onchange="this.form.submit()"
-                    asp-items="SalaryDepartments.SortOptions(Model.Sort)"></select>
-        </form>
+        <h3>الموظفون (@(v.IsFiltered ? $"{Model.Lines.Count} من {Model.AllCount}" : Model.AllCount))</h3>
+        @if (v.FilterLabel is string fl) { <span class="pill">@fl</span> }
     </div>
-    <table class="rs-table sal-table">
+    <table class="rs-table sal-table" data-grouped="@(v.IsGrouped ? "" : null)">
         <thead><tr><th>الكود</th><th>الاسم</th><th>القسم</th><th>الموقع</th><th>الراتب الأساسي</th><th>الحوافز والعمولات</th><th>إضافات</th><th>استقطاعات</th><th>سداد سلفة</th><th>الراتب المستحق</th><th>المصروف</th><th>المتبقي</th><th>الحالة</th><th></th></tr></thead>
         <tbody>
-        @foreach (var l in Model.Lines)
+        @foreach (var g in v.IsGrouped ? Model.Groups : new List<SalaryGroup> { new("", Model.Lines) })
         {
-            <tr>
-                <td data-label="الكود" dir="ltr" style="text-align:right;">@l.EmployeeCode</td>
-                <td data-label="الاسم" class="sal-name">@l.EmployeeName</td>
-                <td data-label="القسم">@(l.Department ?? "—")</td>
-                    <td data-label="الموقع">@(l.Branch ?? "—")</td>
-                <td data-label="الراتب الأساسي">@N(l.BasicSalary)</td>
-                <td data-label="الحوافز والعمولات">@N(l.Incentives)</td>
-                <td data-label="إضافات" class="tag-up">@N(l.Additions)</td>
-                <td data-label="استقطاعات" class="tag-down">@N(l.Deductions)</td>
-                <td data-label="سداد سلفة" class="tag-down">@N(l.AdvanceRepayment)</td>
-                <td data-label="الراتب المستحق" class="sal-net">@N(l.NetSalary)</td>
-                <td data-label="المصروف">@N(Model.PaidOf(l))</td>
-                <td data-label="المتبقي">@N(Model.RemainingOf(l))</td>
-                <td data-label="الحالة">
-                    @if (Model.RemainingOf(l) == 0) { <span class="badge-state state-on">تم الصرف</span> }
-                    else if (Model.PaidOf(l) > 0) { <span class="sal-state-part">صُرف جزئيًا</span> }
-                    else { <span class="badge-role">لم يُصرف</span> }
-                </td>
-                <td class="sal-actions" style="white-space:nowrap;">
-                    <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("LineDetails", new { id = l.Id })', 'تفاصيل راتب @l.EmployeeName')">التفاصيل</button>
-                    <a class="btn-sm" asp-action="PrintLine" asp-route-id="@l.Id" target="_blank" title="طباعة تفاصيل راتب الموظف">🖨 طباعة</a>
-                </td>
-            </tr>
+            if (v.IsGrouped) { <tr class="sal-grp" data-group-head data-skip-search><td colspan="14">@v.GroupWord: @g.Name (@g.Lines.Count)</td></tr> }
+            foreach (var l in g.Lines)
+            {
+                <tr>
+                    <td data-label="الكود" dir="ltr" style="text-align:right;">@l.EmployeeCode</td>
+                    <td data-label="الاسم" class="sal-name">@l.EmployeeName</td>
+                    <td data-label="القسم">@(l.Department ?? "—")</td>
+                        <td data-label="الموقع">@(l.Branch ?? "—")</td>
+                    <td data-label="الراتب الأساسي">@N(l.BasicSalary)</td>
+                    <td data-label="الحوافز والعمولات">@N(l.Incentives)</td>
+                    <td data-label="إضافات" class="tag-up">@N(l.Additions)</td>
+                    <td data-label="استقطاعات" class="tag-down">@N(l.Deductions)</td>
+                    <td data-label="سداد سلفة" class="tag-down">@N(l.AdvanceRepayment)</td>
+                    <td data-label="الراتب المستحق" class="sal-net">@N(l.NetSalary)</td>
+                    <td data-label="المصروف">@N(Model.PaidOf(l))</td>
+                    <td data-label="المتبقي">@N(Model.RemainingOf(l))</td>
+                    <td data-label="الحالة">
+                        @if (Model.RemainingOf(l) == 0) { <span class="badge-state state-on">تم الصرف</span> }
+                        else if (Model.PaidOf(l) > 0) { <span class="sal-state-part">صُرف جزئيًا</span> }
+                        else { <span class="badge-role">لم يُصرف</span> }
+                    </td>
+                    <td class="sal-actions" style="white-space:nowrap;">
+                        <button type="button" class="btn-sm" onclick="appOpenModal('@Url.Action("LineDetails", new { id = l.Id })', 'تفاصيل راتب @l.EmployeeName')">التفاصيل</button>
+                        <a class="btn-sm" asp-action="PrintLine" asp-route-id="@l.Id" target="_blank" title="طباعة تفاصيل راتب الموظف">🖨 طباعة</a>
+                    </td>
+                </tr>
+            }
+            if (v.IsGrouped)
+            {
+                <tr class="sal-grp-total" data-group-total data-skip-search>
+                    <td colspan="4">إجمالي @v.GroupWord: @g.Name</td>
+                    <td data-label="الراتب الأساسي">@N(g.Lines.Sum(l => l.BasicSalary))</td>
+                    <td data-label="الحوافز والعمولات">@N(g.Lines.Sum(l => l.Incentives))</td>
+                    <td data-label="إضافات">@N(g.Lines.Sum(l => l.Additions))</td>
+                    <td data-label="استقطاعات">@N(g.Lines.Sum(l => l.Deductions))</td>
+                    <td data-label="سداد سلفة">@N(g.Lines.Sum(l => l.AdvanceRepayment))</td>
+                    <td data-label="الراتب المستحق">@N(g.Lines.Sum(l => l.NetSalary))</td>
+                    <td data-label="المصروف">@N(g.Lines.Sum(Model.PaidOf))</td>
+                    <td data-label="المتبقي">@N(g.Lines.Sum(Model.RemainingOf))</td>
+                    <td colspan="2"></td>
+                </tr>
+            }
         }
-        @if (Model.Lines.Count == 0) { <tr><td colspan="14" style="color:var(--muted)">لا توجد بنود.</td></tr> }
+        @if (Model.Lines.Count == 0) { <tr><td colspan="14" style="color:var(--muted)">@(v.IsFiltered ? "لا يوجد موظفون بهذه الفلاتر في الكشف." : "لا توجد بنود.")</td></tr> }
         </tbody>
     </table>
-    <div class="sal-total">إجمالي الرواتب المستحقة: <strong>@N(s.Total) ج.م</strong> · المصروف: <strong>@N(s.PaidTotal) ج.م</strong> · المتبقي: <strong>@N(Model.Remaining) ج.م</strong></div>
+    <div class="sal-total">@(v.IsFiltered ? "إجمالي المعروض" : "إجمالي الرواتب المستحقة"): <strong>@N(Model.ShownTotal) ج.م</strong> · المصروف: <strong>@N(Model.ShownPaid) ج.م</strong> · المتبقي: <strong>@N(Model.ShownRemaining) ج.م</strong></div>
 </div>

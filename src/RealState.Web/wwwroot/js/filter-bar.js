@@ -63,6 +63,13 @@
             field.classList.toggle('fb-on', !!field.querySelector('input[type="checkbox"]:checked') && !!field.querySelector('input[type="checkbox"]:not(:checked)'));
     });
 
+    // «التجميع» and a server-side «الترتيب» (FilterBarVm.GroupBy / ServerSort) re-open the page as soon as they change.
+    document.addEventListener('change', function (e) {
+        var el = e.target;
+        if (!el || !el.matches || !el.matches('select[data-fb-autosubmit]') || !el.form) return;
+        if (el.form.requestSubmit) el.form.requestSubmit(); else el.form.submit();
+    });
+
     // Phones: tapping the header (or its chevron) folds / unfolds the filters; the reset link keeps its own job.
     document.addEventListener('click', function (e) {
         var head = e.target.closest ? e.target.closest('.fb-collapsible .fb-head') : null;

@@ -6,7 +6,7 @@
     var i = 1;
 }
 @* طباعة تفصيلية: code, name, department, basic salary, incentives, additions, deductions, advance repayment, net —
-   ordered by department / code, optionally grouped by department with a subtotal each. *@
+   filtered, grouped (a subtotal each) and sorted as the page. *@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -30,8 +30,8 @@
     <h1>كشف رواتب شهر @Model.Label — تفصيلي</h1>
     <div class="sub">
         الفترة @AppCulture.Day(s.PeriodFrom) — @AppCulture.Day(s.PeriodTo) · @Model.Lines.Count موظف ·
-        @s.Status.Ar()@(s.Status == DisbursementStatus.PartiallyDisbursed ? $" (المصروف {s.PaidTotal:N2} من {s.Total:N2})" : "")@(s.PaidAt is DateTime p && s.Status != DisbursementStatus.NotDisbursed ? " " + AppCulture.Day(p) : "") ·
-        @(Model.IsGrouped ? (Model.Grouping == SalaryGrouping.Branch ? "مجمّع حسب المواقع والفروع · " : "مجمّع حسب القسم · ") : "")مرتب حسب @SalaryDepartments.SortLabel(Model.Sort) ·@ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
+        @Model.ShownStatus.Ar()@(Model.ShownStatus == DisbursementStatus.PartiallyDisbursed ? $" (المصروف {Model.ShownPaid:N2} من {Model.ShownTotal:N2})" : "")@(!Model.View.IsFiltered && s.PaidAt is DateTime p && s.Status != DisbursementStatus.NotDisbursed ? " " + AppCulture.Day(p) : "") ·
+        @Model.View.Label · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
     </div>
     <table>
         <colgroup>
@@ -40,18 +40,18 @@
         </colgroup>
         <thead><tr><th>#</th><th>الكود</th><th>الاسم</th><th>القسم</th><th>الموقع</th><th>الراتب الأساسي</th><th>الحوافز والعمولات</th><th>إضافات</th><th>استقطاعات</th><th>سداد سلفة</th><th>الراتب المستحق</th></tr></thead>
         <tbody>
-        @if (Model.IsGrouped)
+        @if (Model.View.IsGrouped)
         {
             foreach (var g in Model.Groups)
             {
-                var ls = g.ToList();
-                <tr class="grp"><td colspan="11">@Model.GroupWord: @g.Key (@ls.Count)</td></tr>
+                var ls = g.Lines;
+                <tr class="grp"><td colspan="11">@Model.View.GroupWord: @g.Name (@ls.Count)</td></tr>
                 foreach (var l in ls)
                 {
                     <partial name="_PrintDetailedRow" model="(i++, l)" />
                 }
                 <tr class="grp-total">
-                    <td colspan="5">إجمالي @Model.GroupWord @g.Key</td>
+                    <td colspan="5">إجمالي @Model.View.GroupWord: @g.Name</td>
                     <td>@N(ls.Sum(l => l.BasicSalary))</td><td>@N(ls.Sum(l => l.Incentives))</td>
                     <td>@N(ls.Sum(l => l.Additions))</td><td>@N(ls.Sum(l => l.Deductions))</td><td>@N(ls.Sum(l => l.AdvanceRepayment))</td>
                     <td>@N(ls.Sum(l => l.NetSalary))</td>
@@ -71,7 +71,7 @@
                 <td colspan="5">الإجمالي</td>
                 <td>@N(Model.Lines.Sum(l => l.BasicSalary))</td><td>@N(Model.Lines.Sum(l => l.Incentives))</td>
                 <td>@N(Model.Lines.Sum(l => l.Additions))</td><td>@N(Model.Lines.Sum(l => l.Deductions))</td><td>@N(Model.Lines.Sum(l => l.AdvanceRepayment))</td>
-                <td>@N(s.Total)</td>
+                <td>@N(Model.ShownTotal)</td>
             </tr>
         </tbody>
     </table>

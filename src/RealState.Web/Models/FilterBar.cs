@@ -34,6 +34,8 @@ public sealed class FilterField
     public string? AllText { get; init; } = "الكل";
     public string? Placeholder { get; init; }
     public bool Searchable { get; init; } = true;
+    /// <summary>How the rows are shown (e.g. «التجميع»), not which: applied as soon as it's changed and not counted as a filter.</summary>
+    public bool IsView { get; init; }
     /// <summary>Spans two grid columns (long option texts, e.g. accounts).</summary>
     public bool Wide { get; init; }
 
@@ -90,8 +92,14 @@ public sealed class FilterBarVm
     /// <summary>The print / Excel links follow «الترتيب» (they get the chosen sortBy / sortDir) — for pages whose actions sort by it.</summary>
     public bool LinksSorted { get; private set; }
 
+    /// <summary>«الترتيب» done by the page's action (sortBy / sortDir) instead of in the browser: its columns, the first one the default.
+    /// For grouped tables, whose order the prints / Excel must match exactly. Applied as soon as it's changed.</summary>
+    public IReadOnlyList<string>? SortColumns { get; private set; }
+    public string? SortColumn { get; private set; }
+    public bool SortDesc { get; private set; }
+
     /// <summary>Number of non-date filters currently applied (shown as a badge).</summary>
-    public int ActiveCount => Fields.Count(f => f.IsActive);
+    public int ActiveCount => Fields.Count(f => f.IsActive && !f.IsView);
 
     /// <summary>"Clear filters" link: the page itself with only its hidden route values — i.e. a fresh open
     /// (which applies the page's default range, e.g. today).</summary>
@@ -117,6 +125,21 @@ public sealed class FilterBarVm
     public FilterBarVm NoReset() { _noReset = true; return this; }
     public FilterBarVm NoSort() { Sortable = false; return this; }
     public FilterBarVm SortedLinks() { LinksSorted = true; return this; }
+    public FilterBarVm ServerSort(IReadOnlyList<string> columns, string column, bool desc)
+    {
+        SortColumns = columns; SortColumn = column; SortDesc = desc;
+        return this;
+    }
+    /// <summary>«التجميع»: a block per value with its subtotal — grouped by the page's action.</summary>
+    public FilterBarVm GroupBy(IEnumerable<SelectListItem> options, string? value, string name = "group")
+    {
+        Fields.Add(new FilterField
+        {
+            Name = name, Label = "التجميع", Type = FilterFieldType.Select, Value = value, Options = options.ToList(),
+            AllText = "بدون تجميع", Searchable = false, IsView = true
+        });
+        return this;
+    }
     public FilterBarVm WithSummary(IHtmlContent html) { Summary = html; return this; }
 
     /// <summary>From/to range. Values are passed pre-formatted exactly as the page posts them.</summary>
