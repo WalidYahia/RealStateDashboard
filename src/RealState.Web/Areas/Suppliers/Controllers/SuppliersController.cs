@@ -162,13 +162,13 @@ public class SuppliersController : Controller
     }
 
     // ---------- Account statement (كشف الحساب) ----------
-    public async Task<IActionResult> Details(Guid id, DateTime? from, DateTime? to, bool detailed, CancellationToken ct)
+    public async Task<IActionResult> Details(Guid id, DateTime? from, DateTime? to, Guid? projectId, bool detailed, CancellationToken ct)
     {
         var supplier = await _db.Suppliers.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (supplier is null) return NotFound();
         // «عميل ومورد»: the party has one merged statement (both accounts, net balance) — shown on the customer side.
         if (await LinkedCustomerIdAsync(id, ct) is Guid customerId)
-            return RedirectToAction("Statement", "Customers", new { area = "CRM", id = customerId, from = Day(from), to = Day(to), detailed = detailed ? "true" : null });
+            return RedirectToAction("Statement", "Customers", new { area = "CRM", id = customerId, from = Day(from), to = Day(to), projectId, detailed = detailed ? "true" : null });
         (from, to) = DateFilterDefaults.TodayIfFresh(Request, from, to);
         // «تفصيلي»: every invoice's lines open (kept across filtering; each row can still be opened / closed on its own).
         ViewData["Detailed"] = detailed;
@@ -176,19 +176,19 @@ public class SuppliersController : Controller
         ViewData["CanViewInvoices"] = Can(PermissionNames.PurchaseInvoicesView);
         // The whole account's balance (not the filtered period) — «سداد» only opens when something is owed to the supplier.
         ViewData["AccountBalance"] = (await SupplierLedger.BuildAsync(_db, supplier.Id, ct)).Balance;
-        return View(await BuildStatementAsync(supplier, from, to, ct));
+        return View(await BuildStatementAsync(supplier, from, to, projectId, ct));
     }
 
     [HttpGet]
-    public async Task<IActionResult> PrintStatement(Guid id, DateTime? from, DateTime? to, bool detailed, CancellationToken ct)
+    public async Task<IActionResult> PrintStatement(Guid id, DateTime? from, DateTime? to, Guid? projectId, bool detailed, CancellationToken ct)
     {
         var supplier = await _db.Suppliers.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (supplier is null) return NotFound();
         if (await LinkedCustomerIdAsync(id, ct) is Guid customerId)
-            return RedirectToAction("PrintLedger", "Customers", new { area = "CRM", id = customerId, from = Day(from), to = Day(to), detailed = detailed ? "true" : null });
+            return RedirectToAction("PrintLedger", "Customers", new { area = "CRM", id = customerId, from = Day(from), to = Day(to), projectId, detailed = detailed ? "true" : null });
         ViewBag.TenantId = _currentUser.TenantId;
         ViewData["Detailed"] = detailed;
-        return View("PrintStatement", await BuildStatementAsync(supplier, from, to, ct));
+        return View("PrintStatement", await BuildStatementAsync(supplier, from, to, projectId, ct));
     }
 
     /// <summary>The customer record of a «عميل ومورد» supplier — when the user may see customers (else the supplier-only statement).</summary>
@@ -199,10 +199,23 @@ public class SuppliersController : Controller
 
     private static string? Day(DateTime? d) => d?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
-    private async Task<SupplierStatementVm> BuildStatementAsync(Supplier supplier, DateTime? from, DateTime? to, CancellationToken ct)
+    private async Task<SupplierStatementVm> BuildStatementAsync(Supplier supplier, DateTime? from, DateTime? to, Guid? projectId, CancellationToken ct)
     {
         var data = await SupplierLedger.BuildAsync(_db, supplier.Id, ct);
         var rows = data.Rows;
+        var projects = await StatementProject.OptionsAsync(_db, rows.Select(r => r.ProjectId), projectId, ct);
+
+        // One project: only its movements, with their own running balance (the cards stay the whole account's).
+        StatementProject? project = null;
+        if (await StatementProject.NameAsync(_db, projectId, ct) is string projectName)
+        {
+            rows = rows.Where(r => r.ProjectId == projectId).ToList();
+            decimal Sum(Func<SupplierLedgerRow, bool> kind) => rows.Where(kind).Sum(r => r.Amount);
+            project = new StatementProject(projectId!.Value, projectName,
+                Up: Sum(r => r.IsObligation) - Sum(r => r.Kind == SupplierLedgerKind.Return),
+                Down: Sum(r => r.Kind == SupplierLedgerKind.Payment) - Sum(r => r.Kind == SupplierLedgerKind.Refund),
+                "المستحقات (بعد المرتجعات)", "المسدَّد على فواتيره");
+        }
 
         // Chronological running balance (owed to supplier) over ALL rows — obligations before payments on
         // the same date — so each row's balance stays correct even when the list is date-filtered.
@@ -222,7 +235,7 @@ public class SuppliersController : Controller
             ? running
             : ordered.Where(r => r.Date < to.Value.Date.AddDays(1)).Select(r => r.Balance).DefaultIfEmpty(0m).Last();
 
-        var shown = WithPeriodOpening(ordered, from, ordered.Where(r => InRange(r.Date)).ToList());
+        var shown = WithPeriodOpening(ordered, from, ordered.Where(r => InRange(r.Date)).ToList(), project is not null);
         await SupplierLedger.AttachItemsAsync(_db, shown, ct);
 
         return new SupplierStatementVm
@@ -236,6 +249,8 @@ public class SuppliersController : Controller
             PaymentsCount = data.PaymentsCount,
             Rows = shown,
             ClosingBalance = closing,
+            Project = project,
+            Projects = projects,
         };
     }
 
@@ -243,14 +258,14 @@ public class SuppliersController : Controller
     /// A period that starts after the account's first movement opens with «الرصيد الافتتاحي للفترة»: the balance
     /// accumulated by every movement before <paramref name="from"/>.
     /// </summary>
-    private static List<SupplierLedgerRow> WithPeriodOpening(List<SupplierLedgerRow> all, DateTime? from, List<SupplierLedgerRow> inRange)
+    private static List<SupplierLedgerRow> WithPeriodOpening(List<SupplierLedgerRow> all, DateTime? from, List<SupplierLedgerRow> inRange, bool project)
     {
         if (from is null || all.LastOrDefault(r => r.Date < from.Value) is not { } last) return inRange;
         inRange.Insert(0, new SupplierLedgerRow
         {
             Kind = SupplierLedgerKind.PeriodOpening, Date = from.Value,
             Source = "الرصيد الافتتاحي للفترة",
-            Statement = $"رصيد الحساب المُرحَّل قبل {AppCulture.Day(from.Value)}",
+            Statement = $"{(project ? "رصيد المشروع" : "رصيد الحساب")} المُرحَّل قبل {AppCulture.Day(from.Value)}",
             Amount = last.Balance, BalanceBefore = last.Balance, Balance = last.Balance
         });
         return inRange;

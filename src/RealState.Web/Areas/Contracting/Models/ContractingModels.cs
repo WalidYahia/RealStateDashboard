@@ -124,6 +124,8 @@ public class ContractorLedgerRow
     public long Number { get; set; }             // WO number / receipt no (receipts are 11-digit, e.g. 20260000001)
     public DateTime Date { get; set; }
     public string Project { get; set; } = "—";
+    /// <summary>The work order's project (also of a payment made on the order); null = none.</summary>
+    public Guid? ProjectId { get; set; }
     public string Statement { get; set; } = "";  // البيان
     public decimal Total { get; set; }           // الإجمالي (work order row)
     public decimal ExecutionPercent { get; set; }
@@ -148,4 +150,10 @@ public class ContractorStatementVm
     public bool HasPayableOrders { get; set; }
     public List<ContractorLedgerRow> Rows { get; set; } = new();
     public decimal ClosingBalance { get; set; }
+    /// <summary>Filtered by project: the rows and their running balance are the project's movements only.</summary>
+    public RealState.Web.Models.StatementProject? Project { get; set; }
+    public List<SelectListItem> Projects { get; set; } = new();
+    /// <summary>The table's totals: the project's when filtered by one, else the account's.</summary>
+    public decimal TableObligations => Project?.Up ?? TotalObligations;
+    public decimal TablePaid => Project?.Down ?? TotalPaid;
 }

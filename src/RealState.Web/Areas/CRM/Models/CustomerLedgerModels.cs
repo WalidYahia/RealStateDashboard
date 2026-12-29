@@ -21,6 +21,8 @@ public class CustomerLedgerRow
     public string Source { get; set; } = string.Empty;
     public DateTime Date { get; set; }
     public string Statement { get; set; } = string.Empty;
+    /// <summary>The sale contract's project, or the supplier document's («عميل ومورد»); null = none.</summary>
+    public Guid? ProjectId { get; set; }
     public decimal Amount { get; set; }
     public decimal BalanceBefore { get; set; }
     public decimal Balance { get; set; }
@@ -74,6 +76,9 @@ public class CustomerLedgerVm
     // «عميل ومورد»: the linked supplier account merged into this statement (null when not linked, or not shown to the user).
     public Supplier? LinkedSupplier { get; set; }
     public bool IsMerged => LinkedSupplier is not null;
+    /// <summary>Merged statement filtered by project: the rows and their running balance are the project's movements only.</summary>
+    public RealState.Web.Models.StatementProject? Project { get; set; }
+    public List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> Projects { get; set; } = new();
     public decimal SupplierObligations { get; set; }
     public decimal SupplierPaid { get; set; }
     /// <summary>What's owed to the party as a supplier (− = owed by them).</summary>

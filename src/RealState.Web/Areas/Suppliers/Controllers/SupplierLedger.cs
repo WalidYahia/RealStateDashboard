@@ -10,7 +10,7 @@ namespace RealState.Web.Areas.Suppliers.Controllers;
 
 /// <summary>An obligation (purchase invoice, or legacy order) with its total and what's been paid on it.</summary>
 /// <summary>Paid is net of refunds; Returned is the value of the invoice's purchase returns.</summary>
-internal sealed record Obligation(SupplierLedgerKind Kind, Guid Id, string Label, DateTime Date, string Statement, decimal Total, decimal Paid, decimal Returned = 0)
+internal sealed record Obligation(SupplierLedgerKind Kind, Guid Id, string Label, DateTime Date, string Statement, decimal Total, decimal Paid, decimal Returned = 0, Guid? ProjectId = null)
 {
     public decimal Remaining => Total - Returned - Paid;
 }
@@ -112,17 +112,17 @@ internal static class SupplierLedger
                 var r = returns.GetValueOrDefault(i.Id);
                 return (i.SupplierId, Obligation: new Obligation(SupplierLedgerKind.Invoice, i.Id, $"فاتورة مشتريات رقم {PI(i.Number)}", i.InvoiceDate,
                     Names(items.Select(x => x.Name), "فاتورة مشتريات"), items.Sum(x => x.LineTotal),
-                    paidByInvoice.GetValueOrDefault(i.Id, 0) - r.Refunded, r.Returned));
+                    paidByInvoice.GetValueOrDefault(i.Id, 0) - r.Refunded, r.Returned, i.ProjectId));
             })
             .Concat(orders.Select(o =>
             {
                 var items = ordItems.GetValueOrDefault(o.Id, new());
                 return (SupplierId: o.SupplierId!.Value, Obligation: new Obligation(SupplierLedgerKind.Order, o.Id, $"أمر توريد رقم {PO(o.Number)}", o.OrderDate,
-                    Names(items.Select(x => x.Name), "أمر توريد"), Math.Round(items.Sum(x => x.Cost * x.Quantity), 2), paidByOrder.GetValueOrDefault(o.Id, 0)));
+                    Names(items.Select(x => x.Name), "أمر توريد"), Math.Round(items.Sum(x => x.Cost * x.Quantity), 2), paidByOrder.GetValueOrDefault(o.Id, 0), ProjectId: o.ProjectId));
             }))
             .Concat(estates.Select(e => (e.SupplierId, Obligation: new Obligation(SupplierLedgerKind.EstatePurchase, e.ProjectId,
                 $"عقد شراء عقار — مشروع {e.ProjectName}", e.PurchaseDate, $"{e.Description} (مشروع «{e.ProjectName}»)",
-                e.TotalPrice, 0m))))
+                e.TotalPrice, 0m, ProjectId: e.ProjectId))))
             .GroupBy(x => x.SupplierId)
             .ToDictionary(g => g.Key, g => g.Select(x => x.Obligation).ToList());
     }
@@ -139,6 +139,10 @@ internal static class SupplierLedger
         var retTotals = await retItemsQ.GroupBy(i => i.PurchaseReturnId)
             .Select(g => new { g.Key, Sum = g.Sum(x => x.LineTotal) }).ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
         var invNos = await db.PurchaseInvoices.Where(i => only == null || i.SupplierId == only).ToDictionaryAsync(i => i.Id, i => i.Number, ct);
+        // The project of each invoice / legacy order — its payments, returns and refunds belong to it too.
+        var docProjects = obligations.Values.SelectMany(l => l).Where(o => o.Kind is SupplierLedgerKind.Invoice or SupplierLedgerKind.Order)
+            .ToDictionary(o => o.Id, o => o.ProjectId);
+        Guid? ProjectOf(Guid? docId) => docId is Guid d ? docProjects.GetValueOrDefault(d) : null;
         string InvLabel(Guid id) => invNos.TryGetValue(id, out var n) ? PI(n) : "—";
         // The opening balance (الأرصدة الافتتاحية): credit = owed to the supplier (+), debit = owed by them (−).
         var openings = (await db.AccountOpeningBalances.AsNoTracking()
@@ -170,7 +174,7 @@ internal static class SupplierLedger
             // Build one ledger row per obligation (+) and per payment (settlement, −).
             var rows = obl.Select(o => new SupplierLedgerRow
             {
-                Kind = o.Kind, Id = o.Id, Source = o.Label, Date = o.Date, Statement = o.Statement, Amount = o.Total
+                Kind = o.Kind, Id = o.Id, Source = o.Label, Date = o.Date, Statement = o.Statement, Amount = o.Total, ProjectId = o.ProjectId
             }).ToList();
             rows.AddRange(pays.Select(p => new SupplierLedgerRow
             {
@@ -180,6 +184,7 @@ internal static class SupplierLedger
                 Date = p.PaidDate,
                 Statement = $"إيصال صرف نقدية رقم {p.ReceiptNo:D5}",
                 ReceiptNo = p.ReceiptNo,
+                ProjectId = ProjectOf(p.PurchaseInvoiceId ?? p.SupplierOrderId),
                 Amount = p.Amount
             }));
             // Purchase returns (debit notes, −) and the cash the supplier refunded through them (+).
@@ -187,13 +192,13 @@ internal static class SupplierLedger
             {
                 Kind = SupplierLedgerKind.Return, Id = r.Id, Source = $"مرتجع مشتريات رقم PR-{r.Number}", Date = r.ReturnDate,
                 Statement = $"مرتجع على الفاتورة {InvLabel(r.PurchaseInvoiceId)}" + (string.IsNullOrWhiteSpace(r.Notes) ? "" : $" — {r.Notes}"),
-                Amount = retTotals.GetValueOrDefault(r.Id)
+                Amount = retTotals.GetValueOrDefault(r.Id), ProjectId = ProjectOf(r.PurchaseInvoiceId)
             }));
             rows.AddRange(supRets.Where(r => r.RefundAmount > 0).Select(r => new SupplierLedgerRow
             {
                 Kind = SupplierLedgerKind.Refund, Id = r.Id, Source = "إيصال استلام نقدية", Date = r.ReturnDate,
                 Statement = $"استرداد نقدية عن مرتجع المشتريات PR-{r.Number} (إيصال استلام نقدية رقم {r.RefundVoucherNo})",
-                ReceiptNo = r.RefundVoucherNo ?? 0, Amount = r.RefundAmount
+                ReceiptNo = r.RefundVoucherNo ?? 0, Amount = r.RefundAmount, ProjectId = ProjectOf(r.PurchaseInvoiceId)
             }));
             if (opening is not null)
                 rows.Add(new SupplierLedgerRow

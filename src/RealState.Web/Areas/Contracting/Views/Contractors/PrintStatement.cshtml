@@ -28,14 +28,15 @@
     <h1>كشف حساب مقاول — @Model.Contractor.Name</h1>
     <div class="sub">
         @if (Model.From.HasValue || Model.To.HasValue) { <text>الفترة @D(Model.From ?? DateTime.MinValue) — @D(Model.To ?? DateTime.MaxValue) · </text> }
-        الرصيد الختامي: @N(Model.ClosingBalance) ج.م · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
+        @(Model.Project is null ? "الرصيد الختامي" : "الرصيد الختامي للمشروع"): @N(Model.ClosingBalance) ج.م · @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
     </div>
+    @if (Model.Project is not null) { <partial name="_StatementProject" model="Model.Project" /> }
     <table>
         <thead>
             <tr>
                 <th>م</th><th>المشروع</th><th>التاريخ</th><th>البيان</th><th>الإجمالي</th>
                 <th>نسبة التنفيذ</th><th>المستحق</th><th>التعلية</th><th>الخصومات</th><th>المستحق بعد التعلية</th>
-                <th>الدفعة</th><th>الرصيد</th><th>ملاحظات</th>
+                <th>الدفعة</th><th>@(Model.Project is null ? "الرصيد" : "رصيد المشروع")</th><th>ملاحظات</th>
             </tr>
         </thead>
         <tbody>
@@ -67,7 +68,7 @@
         @if (Model.Rows.Count == 0) { <tr><td colspan="13">لا توجد حركات في هذه الفترة.</td></tr> }
         </tbody>
         <tfoot>
-            <tr><th colspan="9" style="text-align:start;">الإجمالي</th><th>@N(Model.TotalObligations)</th><th>@N(Model.TotalPaid)</th><th>@N(Model.ClosingBalance)</th><th></th></tr>
+            <tr><th colspan="9" style="text-align:start;">الإجمالي</th><th>@N(Model.TableObligations)</th><th>@N(Model.TablePaid)</th><th>@N(Model.ClosingBalance)</th><th></th></tr>
         </tfoot>
     </table>
     <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>

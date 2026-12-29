@@ -124,7 +124,7 @@ public class ContractorsController : Controller
     }
 
     // ---------- Account statement (كشف حساب مقاول) ----------
-    public async Task<IActionResult> Details(Guid id, DateTime? from, DateTime? to, CancellationToken ct)
+    public async Task<IActionResult> Details(Guid id, DateTime? from, DateTime? to, Guid? projectId, CancellationToken ct)
     {
         var contractor = await _db.Contractors.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (contractor is null) return NotFound();
@@ -132,7 +132,7 @@ public class ContractorsController : Controller
         ViewData["CanPay"] = Can(PermissionNames.ContractingPay);
         // The whole account's balance (not the filtered period) — «سداد» only opens when something is owed to the contractor.
         ViewData["AccountBalance"] = await BalanceAsync(contractor, ct);
-        return View(await BuildStatementAsync(contractor, from, to, ct));
+        return View(await BuildStatementAsync(contractor, from, to, projectId, ct));
     }
 
     [HttpGet]
@@ -143,20 +143,20 @@ public class ContractorsController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> PrintStatement(Guid id, DateTime? from, DateTime? to, CancellationToken ct)
+    public async Task<IActionResult> PrintStatement(Guid id, DateTime? from, DateTime? to, Guid? projectId, CancellationToken ct)
     {
         var contractor = await _db.Contractors.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (contractor is null) return NotFound();
         ViewBag.TenantId = _currentUser.TenantId;
-        return View("PrintStatement", await BuildStatementAsync(contractor, from, to, ct));
+        return View("PrintStatement", await BuildStatementAsync(contractor, from, to, projectId, ct));
     }
 
     [HttpGet]
-    public async Task<IActionResult> StatementCsv(Guid id, DateTime? from, DateTime? to, CancellationToken ct)
+    public async Task<IActionResult> StatementCsv(Guid id, DateTime? from, DateTime? to, Guid? projectId, CancellationToken ct)
     {
         var contractor = await _db.Contractors.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (contractor is null) return NotFound();
-        var vm = await BuildStatementAsync(contractor, from, to, ct);
+        var vm = await BuildStatementAsync(contractor, from, to, projectId, ct);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         string P(decimal v) => v.ToString("0.##", inv) + "%";
         var headers = new[] { "م", "المشروع", "التاريخ", "البيان", "الإجمالي", "نسبة التنفيذ", "المستحق", "التعلية", "الخصومات", "المستحق بعد التعلية", "الدفعة", "الرصيد", "ملاحظات" };
@@ -182,8 +182,8 @@ public class ContractorsController : Controller
                 r.Notes ?? ""
             };
         });
-        var totals = new object?[] { "الإجمالي", null, null, null, null, null, null, null, null, vm.TotalObligations, vm.TotalPaid, vm.ClosingBalance, null };
-        return RealState.Web.Common.Xlsx.File($"كشف حساب {contractor.Name} {ClientTime.Now:yyyy-MM-dd}.xlsx", "كشف حساب مقاول", headers, data, totals);
+        var totals = new object?[] { "الإجمالي", null, null, null, null, null, null, null, null, vm.TableObligations, vm.TablePaid, vm.ClosingBalance, null };
+        return RealState.Web.Common.Xlsx.File($"كشف حساب {contractor.Name}{(vm.Project is null ? "" : $" - مشروع {vm.Project.Name}")} {ClientTime.Now:yyyy-MM-dd}.xlsx", "كشف حساب مقاول", headers, data, totals);
     }
 
     // ---------- Pay from the statement: a سند صرف on the contractor's account ----------
@@ -255,13 +255,15 @@ public class ContractorsController : Controller
 
     /// <summary>What is owed to the contractor now (the whole account, unfiltered): + owed to them, − owed by them.</summary>
     private async Task<decimal> BalanceAsync(Contractor contractor, CancellationToken ct)
-        => (await BuildStatementAsync(contractor, null, null, ct)).ClosingBalance;
+        => (await BuildStatementAsync(contractor, null, null, null, ct)).ClosingBalance;
 
-    private async Task<ContractorStatementVm> BuildStatementAsync(Contractor contractor, DateTime? from, DateTime? to, CancellationToken ct)
+    private async Task<ContractorStatementVm> BuildStatementAsync(Contractor contractor, DateTime? from, DateTime? to, Guid? projectId, CancellationToken ct)
     {
         var orders = await _db.WorkOrders.Include(o => o.Items).Where(o => o.ContractorId == contractor.Id).ToListAsync(ct);
         var projNames = await _db.Projects.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
         var payments = await _db.WorkOrderPayments.Where(p => p.ContractorId == contractor.Id).ToListAsync(ct);
+
+        var orderProjects = orders.ToDictionary(o => o.Id, o => o.ProjectId);
 
         var rows = new List<ContractorLedgerRow>();
         // One statement line per work order row (البيان prefixed with the order number when the order has several rows).
@@ -270,7 +272,7 @@ public class ContractorsController : Controller
                 rows.Add(new ContractorLedgerRow
                 {
                     Kind = ContractorLedgerKind.Order, Id = o.Id, Number = o.Number, Date = o.OrderDate,
-                    Project = projNames.GetValueOrDefault(o.ProjectId, "—"),
+                    Project = projNames.GetValueOrDefault(o.ProjectId, "—"), ProjectId = o.ProjectId,
                     Statement = $"WO-{o.Number} — {it.Description}", Total = it.Total,
                     ExecutionPercent = it.ExecutionPercent, Due = it.Due, UpliftPercent = it.UpliftPercent,
                     Deductions = it.Deductions, ActualTotal = it.ActualTotal, Notes = o.Notes
@@ -279,7 +281,8 @@ public class ContractorsController : Controller
             rows.Add(new ContractorLedgerRow
             {
                 Kind = ContractorLedgerKind.Payment, Id = p.Id, Number = p.ReceiptNo, Date = p.PaidDate,
-                Statement = $"إيصال صرف نقدية رقم {p.ReceiptNo:D5}", Payment = p.Amount
+                Statement = $"إيصال صرف نقدية رقم {p.ReceiptNo:D5}", Payment = p.Amount,
+                ProjectId = p.WorkOrderId is Guid wo && orderProjects.TryGetValue(wo, out var woProject) ? woProject : null
             });
 
         // The opening balance (الأرصدة الافتتاحية): credit = owed to the contractor (+), debit = owed by them (−).
@@ -322,6 +325,16 @@ public class ContractorsController : Controller
                 Payment = a.Increase ? 0 : a.Amount
             });
 
+        var projects = await StatementProject.OptionsAsync(_db, rows.Select(r => r.ProjectId), projectId, ct);
+        // One project: only its movements, with their own running balance (the cards stay the whole account's).
+        StatementProject? project = null;
+        if (await StatementProject.NameAsync(_db, projectId, ct) is string projectName)
+        {
+            rows = rows.Where(r => r.ProjectId == projectId).ToList();
+            project = new StatementProject(projectId!.Value, projectName, rows.Sum(r => r.ActualTotal), rows.Sum(r => r.Payment),
+                "المستحق بعد التعلية", "المدفوع على أوامر شغله");
+        }
+
         // Chronological running balance (owed to contractor): the opening balance first, then orders before payments on
         // the same date. Each row adds what it owes the contractor (ActualTotal) and takes off what settles it (Payment).
         var ordered = rows.OrderBy(r => r.Date)
@@ -354,8 +367,8 @@ public class ContractorsController : Controller
                         + adjustments.Where(a => !a.Increase).Sum(a => a.Amount),
             OrdersCount = orders.Count, PaymentsCount = payments.Count + accountVouchers.Count(t => t.Type == TxnType.Expense),
             HasPayableOrders = hasPayable,
-            Rows = WithPeriodOpening(ordered, from, ordered.Where(r => InRange(r.Date)).ToList()),
-            ClosingBalance = closing
+            Rows = WithPeriodOpening(ordered, from, ordered.Where(r => InRange(r.Date)).ToList(), project is not null),
+            ClosingBalance = closing, Project = project, Projects = projects
         };
     }
 
@@ -363,13 +376,13 @@ public class ContractorsController : Controller
     /// A period that starts after the account's first movement opens with «الرصيد الافتتاحي للفترة»: the balance
     /// accumulated by every movement before <paramref name="from"/>.
     /// </summary>
-    private static List<ContractorLedgerRow> WithPeriodOpening(List<ContractorLedgerRow> all, DateTime? from, List<ContractorLedgerRow> inRange)
+    private static List<ContractorLedgerRow> WithPeriodOpening(List<ContractorLedgerRow> all, DateTime? from, List<ContractorLedgerRow> inRange, bool project)
     {
         if (from is null || all.LastOrDefault(r => r.Date < from.Value) is not { } last) return inRange;
         inRange.Insert(0, new ContractorLedgerRow
         {
             Kind = ContractorLedgerKind.PeriodOpening, Date = from.Value,
-            Statement = $"الرصيد الافتتاحي للفترة — رصيد الحساب المُرحَّل قبل {RealState.Web.AppCulture.Day(from.Value)}",
+            Statement = $"الرصيد الافتتاحي للفترة — {(project ? "رصيد المشروع" : "رصيد الحساب")} المُرحَّل قبل {RealState.Web.AppCulture.Day(from.Value)}",
             Balance = last.Balance
         });
         return inRange;

@@ -127,7 +127,7 @@ public class CustomersController : Controller
 
     // ---------- Running-balance account statement (كشف حساب — same layout as the supplier's) ----------
     [Authorize(Policy = PermissionNames.CustomersView)]
-    public async Task<IActionResult> Statement(Guid id, DateTime? from, DateTime? to, bool detailed, CancellationToken ct)
+    public async Task<IActionResult> Statement(Guid id, DateTime? from, DateTime? to, Guid? projectId, bool detailed, CancellationToken ct)
     {
         var customer = await _db.Customers.FirstOrDefaultAsync(c => c.Id == id && !c.IsLead, ct);
         if (customer is null) return NotFound();
@@ -138,18 +138,18 @@ public class CustomersController : Controller
         var noContracts = !await HasContractsAsync(customer.Id, ct);
         ViewData["ShowInvoiceActions"] = noContracts;
         ViewData["CanCollect"] = noContracts && Can(PermissionNames.SalesInvoicesCollect);
-        return View(await BuildLedgerAsync(customer, from, to, ct));
+        return View(await BuildLedgerAsync(customer, from, to, projectId, ct));
     }
 
     [HttpGet]
     [Authorize(Policy = PermissionNames.CustomersView)]
-    public async Task<IActionResult> PrintLedger(Guid id, DateTime? from, DateTime? to, bool detailed, CancellationToken ct)
+    public async Task<IActionResult> PrintLedger(Guid id, DateTime? from, DateTime? to, Guid? projectId, bool detailed, CancellationToken ct)
     {
         var customer = await _db.Customers.FirstOrDefaultAsync(c => c.Id == id && !c.IsLead, ct);
         if (customer is null) return NotFound();
         ViewBag.TenantId = _currentUser.TenantId;
         ViewData["Detailed"] = detailed;
-        return View("PrintLedger", await BuildLedgerAsync(customer, from, to, ct));
+        return View("PrintLedger", await BuildLedgerAsync(customer, from, to, projectId, ct));
     }
 
     // ---------- Collect from the statement (customers without contracts): a سند قبض on the customer's account ----------
@@ -222,7 +222,7 @@ public class CustomersController : Controller
     /// it (−: installment / invoice collections, sales returns) as one chronological ledger with a running balance —
     /// computed over ALL rows so each row's balance is right even when the list is date-filtered.
     /// </summary>
-    private async Task<CustomerLedgerVm> BuildLedgerAsync(Customer customer, DateTime? from, DateTime? to, CancellationToken ct)
+    private async Task<CustomerLedgerVm> BuildLedgerAsync(Customer customer, DateTime? from, DateTime? to, Guid? projectId, CancellationToken ct)
     {
         var rows = await CustomerLedger.RowsAsync(_db, customer.Id, ct);
 
@@ -237,11 +237,26 @@ public class CustomersController : Controller
             rows.AddRange(supplierData.Rows.Select(s => new CustomerLedgerRow
             {
                 Kind = CustomerLedgerKind.SupplierSide, SupplierRow = s, Id = s.Id,
-                Source = s.Source, Date = s.Date, Statement = s.Statement, Amount = s.Amount
+                Source = s.Source, Date = s.Date, Statement = s.Statement, Amount = s.Amount, ProjectId = s.ProjectId
             }));
         }
 
-        var ordered = rows.Where(r => r.Amount != 0).OrderBy(r => r.Date).ThenBy(r => r.DayOrder).ToList();
+        var all = rows.Where(r => r.Amount != 0).OrderBy(r => r.Date).ThenBy(r => r.DayOrder).ToList();
+        // The project filter is the supplier statement's, so it's offered on the merged one only: the project's movements
+        // with their own running balance (the cards stay the whole account's).
+        var ordered = all;
+        StatementProject? project = null;
+        var projects = new List<SelectListItem>();
+        if (linkedSupplier is not null)
+        {
+            projects = await StatementProject.OptionsAsync(_db, all.Select(r => r.ProjectId), projectId, ct);
+            if (await StatementProject.NameAsync(_db, projectId, ct) is string projectName)
+            {
+                ordered = all.Where(r => r.ProjectId == projectId).ToList();
+                project = new StatementProject(projectId!.Value, projectName,
+                    ordered.Where(r => !r.Decreases).Sum(r => r.Amount), ordered.Where(r => r.Decreases).Sum(r => r.Amount), "مدين (عليه)", "دائن (له)");
+            }
+        }
         decimal running = 0;
         foreach (var r in ordered)
         {
@@ -255,23 +270,25 @@ public class CustomersController : Controller
             ? running
             : ordered.Where(r => r.Date < to.Value.Date.AddDays(1)).Select(r => r.Balance).DefaultIfEmpty(0m).Last();
 
-        var shown = WithPeriodOpening(ordered, from, ordered.Where(r => InRange(r.Date)).ToList());
+        var shown = WithPeriodOpening(ordered, from, ordered.Where(r => InRange(r.Date)).ToList(), project is not null);
         await CustomerLedger.AttachItemsAsync(_db, shown, ct);
 
         return new CustomerLedgerVm
         {
             Customer = customer, From = from, To = to,
             // Adjustments change what's owed (not what's collected).
-            TotalObligations = ordered.Where(r => r.Kind is CustomerLedgerKind.Contract or CustomerLedgerKind.Invoice or CustomerLedgerKind.OpeningDebit or CustomerLedgerKind.CancelFee or CustomerLedgerKind.AdjustmentUp).Sum(r => r.Amount)
-                               - ordered.Where(r => r.Kind is CustomerLedgerKind.Return or CustomerLedgerKind.ContractCancel or CustomerLedgerKind.AdjustmentDown).Sum(r => r.Amount),
-            TotalPaid = ordered.Where(r => r.Kind is CustomerLedgerKind.InstallmentCollection or CustomerLedgerKind.InvoiceCollection or CustomerLedgerKind.AccountReceipt or CustomerLedgerKind.OpeningCredit).Sum(r => r.Amount)
-                        - ordered.Where(r => r.Kind is CustomerLedgerKind.Refund or CustomerLedgerKind.AccountPayment).Sum(r => r.Amount),
+            TotalObligations = all.Where(r => r.Kind is CustomerLedgerKind.Contract or CustomerLedgerKind.Invoice or CustomerLedgerKind.OpeningDebit or CustomerLedgerKind.CancelFee or CustomerLedgerKind.AdjustmentUp).Sum(r => r.Amount)
+                               - all.Where(r => r.Kind is CustomerLedgerKind.Return or CustomerLedgerKind.ContractCancel or CustomerLedgerKind.AdjustmentDown).Sum(r => r.Amount),
+            TotalPaid = all.Where(r => r.Kind is CustomerLedgerKind.InstallmentCollection or CustomerLedgerKind.InvoiceCollection or CustomerLedgerKind.AccountReceipt or CustomerLedgerKind.OpeningCredit).Sum(r => r.Amount)
+                        - all.Where(r => r.Kind is CustomerLedgerKind.Refund or CustomerLedgerKind.AccountPayment).Sum(r => r.Amount),
             // Contracts still in force (each cancelled one also has a ContractCancel row) + sales invoices.
             DocumentsCount = rows.Count(r => r.Kind is CustomerLedgerKind.Contract or CustomerLedgerKind.Invoice) - rows.Count(r => r.Kind == CustomerLedgerKind.ContractCancel),
-            CollectionsCount = ordered.Count(r => r.Kind is CustomerLedgerKind.InstallmentCollection or CustomerLedgerKind.InvoiceCollection or CustomerLedgerKind.AccountReceipt),
+            CollectionsCount = all.Count(r => r.Kind is CustomerLedgerKind.InstallmentCollection or CustomerLedgerKind.InvoiceCollection or CustomerLedgerKind.AccountReceipt),
             Rows = shown,
             ClosingBalance = closing,
             LinkedSupplier = linkedSupplier,
+            Project = project,
+            Projects = projects,
             SupplierObligations = supplierData?.TotalObligations ?? 0,
             SupplierPaid = supplierData?.TotalPaid ?? 0,
             SupplierInvoicesCount = supplierData?.InvoicesCount ?? 0,
@@ -282,14 +299,14 @@ public class CustomersController : Controller
     /// A period that starts after the account's first movement opens with «الرصيد الافتتاحي للفترة»: the balance
     /// accumulated by every movement before <paramref name="from"/>.
     /// </summary>
-    private static List<CustomerLedgerRow> WithPeriodOpening(List<CustomerLedgerRow> all, DateTime? from, List<CustomerLedgerRow> inRange)
+    private static List<CustomerLedgerRow> WithPeriodOpening(List<CustomerLedgerRow> all, DateTime? from, List<CustomerLedgerRow> inRange, bool project)
     {
         if (from is null || all.LastOrDefault(r => r.Date < from.Value) is not { } last) return inRange;
         inRange.Insert(0, new CustomerLedgerRow
         {
             Kind = CustomerLedgerKind.PeriodOpening, Id = Guid.Empty, Date = from.Value,
             Source = "الرصيد الافتتاحي للفترة",
-            Statement = $"رصيد الحساب المُرحَّل قبل {RealState.Web.AppCulture.Day(from.Value)}",
+            Statement = $"{(project ? "رصيد المشروع" : "رصيد الحساب")} المُرحَّل قبل {RealState.Web.AppCulture.Day(from.Value)}",
             Amount = last.Balance, BalanceBefore = last.Balance, Balance = last.Balance
         });
         return inRange;

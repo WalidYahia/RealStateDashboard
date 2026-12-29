@@ -42,20 +42,22 @@
 <div class="kpi-grid" style="grid-template-columns: repeat(3, 1fr);">
     <div class="kpi k-reserve"><div class="kpi-label">إجمالي المستحقات</div><div class="kpi-value">@N(Model.TotalObligations) <span class="kpi-unit">ج.م</span></div><div class="kpi-foot">المستحق بعد التعلية</div></div>
     <div class="kpi k-collect"><div class="kpi-label">إجمالي المدفوع</div><div class="kpi-value">@N(Model.TotalPaid) <span class="kpi-unit">ج.م</span></div></div>
-    <div class="kpi k-alerts"><div class="kpi-label">الرصيد (المستحق للمقاول)</div><div class="kpi-value">@N(Model.ClosingBalance) <span class="kpi-unit">ج.م</span></div></div>
+    <div class="kpi k-alerts"><div class="kpi-label">الرصيد (المستحق للمقاول)</div><div class="kpi-value">@N(Model.Project is null ? Model.ClosingBalance : (ViewData["AccountBalance"] as decimal?) ?? 0m) <span class="kpi-unit">ج.م</span></div></div>
 </div>
 
 @{
     var filter = FilterBarVm.For(Url.Action("Details"))
         .Hide("id", Model.Contractor.Id)
         .WithTitle("تصفية كشف الحساب")
-        .DateRange(F(Model.From), F(Model.To))
-        .Print(Url.Action("PrintStatement", new { id = Model.Contractor.Id, from = F(Model.From), to = F(Model.To) }), "طباعة كشف الحساب")
-        .Excel(Url.Action("StatementCsv", new { id = Model.Contractor.Id, from = F(Model.From), to = F(Model.To) }));
+        .DateRange(F(Model.From), F(Model.To), presets: FilterPresets.Standard().Append(FilterPresets.All()))
+        .Select("projectId", "المشروع", Model.Projects, Model.Project?.Id, allText: "كل المشاريع")
+        .Print(Url.Action("PrintStatement", new { id = Model.Contractor.Id, from = F(Model.From), to = F(Model.To), projectId = Model.Project?.Id }), "طباعة كشف الحساب")
+        .Excel(Url.Action("StatementCsv", new { id = Model.Contractor.Id, from = F(Model.From), to = F(Model.To), projectId = Model.Project?.Id }));
 }
 <partial name="_FilterBar" model="filter" />
 
 <div class="card-tile">
+    @if (Model.Project is not null) { <partial name="_StatementProject" model="Model.Project" /> }
     <div class="list-search-bar"><input class="form-control list-search" data-target="#conLedger" placeholder="🔍 بحث في القائمة..." /></div>
     <div style="overflow-x:auto;">
         <table class="rs-table" id="conLedger" style="white-space:nowrap;">
@@ -63,7 +65,7 @@
                 <tr>
                     <th>م</th><th>المشروع</th><th>التاريخ</th><th>البيان</th><th>الإجمالي</th>
                     <th>نسبة التنفيذ</th><th>المستحق</th><th>التعلية</th><th>الخصومات</th><th>المستحق بعد التعلية</th>
-                    <th>الدفعة</th><th>الرصيد</th><th>ملاحظات</th>
+                    <th>الدفعة</th><th>@(Model.Project is null ? "الرصيد" : "رصيد المشروع")</th><th>ملاحظات</th>
                 </tr>
             </thead>
             <tbody>
@@ -113,8 +115,8 @@
             <tfoot>
                 <tr>
                     <th colspan="9" style="text-align:start;">الإجمالي</th>
-                    <th>@N(Model.TotalObligations)</th>
-                    <th>@N(Model.TotalPaid)</th>
+                    <th>@N(Model.TableObligations)</th>
+                    <th>@N(Model.TablePaid)</th>
                     <th>@N(Model.ClosingBalance)</th>
                     <th></th>
                 </tr>

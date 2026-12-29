@@ -1,0 +1,9 @@
+@model RealState.Web.Models.StatementProject
+@* A statement filtered by project: the project's totals and what the filter leaves out (page + print). *@
+@{
+    string N(decimal v) => v.ToString("#,0.##", RealState.Web.AppCulture.Ar);
+}
+<div class="stmt-project" style="margin-bottom:12px;font-size:13px;line-height:1.8;">
+    <strong>مشروع «@Model.Name»</strong> — @Model.UpLabel: <strong>@N(Model.Up)</strong> ج.م · @Model.DownLabel: <strong>@N(Model.Down)</strong> ج.م · الصافي: <strong>@N(Model.Net)</strong> ج.م
+    <div style="opacity:.75;font-size:12px;">الكشف يعرض الحركات المرتبطة بالمشروع فقط. السداد على الحساب والرصيد الافتتاحي والتسويات لا ترتبط بمشروع فلا تدخل فيه، لذلك قد يختلف الصافي عن المتبقي الفعلي في الحساب.</div>
+</div>

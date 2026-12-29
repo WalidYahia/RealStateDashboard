@@ -230,6 +230,8 @@ public class SupplierLedgerRow
     public string Source { get; set; } = string.Empty;    // المصدر — e.g. "فاتورة مشتريات رقم PI-2026000001" / "إيصال صرف نقدية"
     public DateTime Date { get; set; }
     public string Statement { get; set; } = string.Empty; // البيان
+    /// <summary>The project of the document (or of the invoice / order a payment, return or refund is on); null = none.</summary>
+    public Guid? ProjectId { get; set; }
     public long ReceiptNo { get; set; }             // for payments / refunds
     public decimal Amount { get; set; }
     public decimal BalanceBefore { get; set; }      // running amount owed before this row
@@ -265,6 +267,9 @@ public class SupplierStatementVm
     public DateTime? From { get; set; }
     public DateTime? To { get; set; }
     public List<SupplierLedgerRow> Rows { get; set; } = new();
+    /// <summary>Filtered by project: the rows and their running balance are the project's movements only.</summary>
+    public RealState.Web.Models.StatementProject? Project { get; set; }
+    public List<SelectListItem> Projects { get; set; } = new();
     // Closing balance as of the end of the selected range (not necessarily the current total).
     public decimal ClosingBalance { get; set; }
 

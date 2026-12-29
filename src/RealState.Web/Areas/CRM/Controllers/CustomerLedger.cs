@@ -76,7 +76,7 @@ internal static class CustomerLedger
             Add(c.CustomerId, new CustomerLedgerRow
             {
                 Kind = CustomerLedgerKind.Contract, Id = c.Id, Source = $"عقد بيع {c.Code}", Date = c.ContractDate,
-                Statement = $"{projNames.GetValueOrDefault(c.ProjectId, "—")} / {unitNames.GetValueOrDefault(c.UnitId, "—")}", Amount = c.TotalPrice
+                Statement = $"{projNames.GetValueOrDefault(c.ProjectId, "—")} / {unitNames.GetValueOrDefault(c.UnitId, "—")}", Amount = c.TotalPrice, ProjectId = c.ProjectId
             });
 
         var installments = only == null
@@ -97,7 +97,7 @@ internal static class CustomerLedger
                 Add(c.CustomerId, new CustomerLedgerRow
                 {
                     Kind = CustomerLedgerKind.InstallmentCollection, Id = i.SaleContractId, VoucherId = t.Id,
-                    Source = $"سند قبض رقم {t.Serial}", Date = t.OccurredAt, Statement = phrase, Amount = t.Amount
+                    Source = $"سند قبض رقم {t.Serial}", Date = t.OccurredAt, Statement = phrase, Amount = t.Amount, ProjectId = c.ProjectId
                 });
             // Older collections recorded on the installment without a voucher still count.
             var missing = i.PaidAmount - instCollections.Sum(t => t.Amount);
@@ -105,7 +105,7 @@ internal static class CustomerLedger
                 Add(c.CustomerId, new CustomerLedgerRow
                 {
                     Kind = CustomerLedgerKind.InstallmentCollection, Id = i.SaleContractId,
-                    Source = i.ReceiptNo is int r ? $"إيصال رقم {r}" : "تحصيل", Date = i.PaidDate ?? i.DueDate, Statement = phrase, Amount = missing
+                    Source = i.ReceiptNo is int r ? $"إيصال رقم {r}" : "تحصيل", Date = i.PaidDate ?? i.DueDate, Statement = phrase, Amount = missing, ProjectId = c.ProjectId
                 });
         }
 
@@ -119,12 +119,12 @@ internal static class CustomerLedger
                 Kind = CustomerLedgerKind.ContractCancel, Id = c.Id, Source = $"فسخ عقد بيع {c.Code}", Date = at,
                 Statement = $"فسخ التعاقد — {projNames.GetValueOrDefault(c.ProjectId, "—")} / {unitNames.GetValueOrDefault(c.UnitId, "—")}"
                             + (string.IsNullOrWhiteSpace(c.CancelReason) ? "" : $" — {c.CancelReason}"),
-                Amount = c.TotalPrice
+                Amount = c.TotalPrice, ProjectId = c.ProjectId
             });
             Add(c.CustomerId, new CustomerLedgerRow
             {
                 Kind = CustomerLedgerKind.CancelFee, Id = c.Id, Source = $"رسوم فسخ {c.Code}", Date = at,
-                Statement = $"رسوم فسخ التعاقد {c.CancelFeePercent:0.##}% من المدفوع ({c.CancelPaidAmount:N2} ج.م)", Amount = c.CancelFeeAmount
+                Statement = $"رسوم فسخ التعاقد {c.CancelFeePercent:0.##}% من المدفوع ({c.CancelPaidAmount:N2} ج.م)", Amount = c.CancelFeeAmount, ProjectId = c.ProjectId
             });
         }
         var cancelRefundsQ = db.SafeTransactions.Where(t => t.Source == TxnSource.ContractCancelRefund && t.SaleContractId != null);
@@ -136,7 +136,7 @@ internal static class CustomerLedger
                 {
                     Kind = CustomerLedgerKind.Refund, Id = c.Id, VoucherId = t.Id,
                     Source = $"سند صرف رقم {t.Serial}", Date = t.OccurredAt,
-                    Statement = $"رد مستحقات عن فسخ عقد البيع {c.Code}", Amount = t.Amount
+                    Statement = $"رد مستحقات عن فسخ عقد البيع {c.Code}", Amount = t.Amount, ProjectId = c.ProjectId
                 });
 
         // Product sales invoices, their collections, returns and refunds.

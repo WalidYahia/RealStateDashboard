@@ -46,9 +46,10 @@
         }
         · تاريخ الطباعة @ClientTime.Now.ToString("yyyy/MM/dd HH:mm")
     </div>
+    @if (Model.Project is not null) { <partial name="_StatementProject" model="Model.Project" /> }
 
     <table>
-        <thead><tr><th>المصدر</th><th>التاريخ</th><th>البيان</th><th>رصيد قبل</th><th>المبلغ</th><th>الرصيد</th></tr></thead>
+        <thead><tr><th>المصدر</th><th>التاريخ</th><th>البيان</th><th>رصيد قبل</th><th>المبلغ</th><th>@(Model.Project is null ? "الرصيد" : "رصيد المشروع")</th></tr></thead>
         <tbody>
         @foreach (var r in Model.Rows)
         {
@@ -78,7 +79,7 @@
         }
         </tbody>
         <tfoot>
-            <tr><td colspan="5">الرصيد الختامي للفترة</td><td>@N(Model.ClosingBalance) ج.م</td></tr>
+            <tr><td colspan="5">@(Model.Project is null ? "الرصيد الختامي للفترة" : "الرصيد الختامي للمشروع")</td><td>@N(Model.ClosingBalance) ج.م</td></tr>
         </tfoot>
     </table>
 

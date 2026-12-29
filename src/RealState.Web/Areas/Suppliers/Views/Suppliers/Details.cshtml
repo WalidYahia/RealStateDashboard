@@ -55,16 +55,18 @@
 @{
     var filter = FilterBarVm.For(Url.Action("Details", new { id = Model.Supplier.Id }))
         .WithTitle("تصفية كشف الحساب")
-        .DateRange(F(Model.From), F(Model.To))
-        .Print(Url.Action("PrintStatement", "Suppliers", new { id = Model.Supplier.Id, from = F(Model.From), to = F(Model.To), detailed = detailed ? "true" : null }), "طباعة كشف الحساب");
+        .DateRange(F(Model.From), F(Model.To), presets: FilterPresets.Standard().Append(FilterPresets.All()))
+        .Select("projectId", "المشروع", Model.Projects, Model.Project?.Id, allText: "كل المشاريع")
+        .Print(Url.Action("PrintStatement", "Suppliers", new { id = Model.Supplier.Id, from = F(Model.From), to = F(Model.To), projectId = Model.Project?.Id, detailed = detailed ? "true" : null }), "طباعة كشف الحساب");
 }
 <partial name="_FilterBar" model="filter" />
 
 <div class="card-tile">
+    @if (Model.Project is not null) { <partial name="_StatementProject" model="Model.Project" /> }
     <label class="stmt-detail-toggle"><input type="checkbox" data-items-all="#supLedger" data-print-key="PrintStatement" checked="@detailed" /> تفصيلي <span>— أصناف كل فاتورة تحت سطرها (وفي الطباعة)</span></label>
     <div class="list-search-bar"><input class="form-control list-search" data-target="#supLedger" placeholder="🔍 بحث في القائمة..." /></div>
     <table class="rs-table" id="supLedger">
-        <thead><tr><th>المصدر</th><th>التاريخ</th><th>البيان</th><th>رصيد قبل</th><th>المبلغ</th><th>الرصيد</th></tr></thead>
+        <thead><tr><th>المصدر</th><th>التاريخ</th><th>البيان</th><th>رصيد قبل</th><th>المبلغ</th><th>@(Model.Project is null ? "الرصيد" : "رصيد المشروع")</th></tr></thead>
         <tbody>
         @foreach (var r in Model.Rows)
         {
@@ -141,7 +143,7 @@
         </tbody>
         <tfoot>
             <tr>
-                <td colspan="5" style="text-align:start;font-weight:700;">الرصيد الختامي للفترة</td>
+                <td colspan="5" style="text-align:start;font-weight:700;">@(Model.Project is null ? "الرصيد الختامي للفترة" : "الرصيد الختامي للمشروع")</td>
                 <td style="font-weight:800;white-space:nowrap;">@N(Model.ClosingBalance) ج.م</td>
             </tr>
         </tfoot>
